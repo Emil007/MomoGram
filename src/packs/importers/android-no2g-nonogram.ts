@@ -4,15 +4,9 @@
 // `assets/packages/`: 161 `.pkg` files, one per pack (theme / story / UGC pack). Each `.pkg` is a
 // ZipCrypto (PKWARE "traditional", general-purpose flag 0x1) encrypted zip.
 //
-// The shared ZipCrypto password is not a stored literal; it is derived per package at runtime:
-//
-//     password = "~!@#$%^&*()_+"  +  base64( SHA1( "com.mkene.no2g." + <package stem> ) )
-//
-// (Package::Package(string,bool) in libMyGame.so 2.119.3 copies a 13-byte rodata prefix
-// "~!@#$%^&*()_+", SHA1s "com.mkene.no2g." + the package name, base64-encodes the 20-byte digest
-// and appends; cocos2d::ZipFile uses that whole string as minizip's unzOpenCurrentFilePassword.
-// All 161 shipped packages open with this scheme — every entry of every package decodes; see the
-// _code extract and VERIFIED.md for the evidence, plus the SHA1 / ZipCrypto and pack build maps.)
+// MomoGram decrypts nothing, so the player unpacks the packages first: the importer reads a folder
+// assets/packages/<package>/ for each (the files of that .pkg), or .pkg files that are not encrypted. Encrypted
+// packages are skipped, with a message saying so when nothing else is there.
 //
 // Each package zip holds:
 //   index.json   the pack's localised metadata: "__pkg_name__" per language (en, ko, ja) is the
@@ -46,7 +40,7 @@
 // Container-agnostic by design (owner requirement): detect/read never gate on the file extension
 // (.apk / .xapk / .apkm / .zip / a picked folder are all fine). The real markers that decide are
 //   - the binary AndroidManifest.xml with the package "com.mkene.no2g" (and versionName 2.119.3),
-//   - the packages: assets/packages/<stem>.pkg ZipCrypto zips whose index.json carries "__pkg_name__"
+//   - the packages (unpacked by the player, see above) whose index.json carries "__pkg_name__"
 //     and whose puzzle PNGs decode as square black/white grids; several packages must decode.
 // .xapk / .apkm are zips holding the base APK (com.mkene.no2g.apk — itself a zip with those assets)
 // next to language/abi splits, so unzipping recursively and matching the markers works for every
@@ -62,6 +56,8 @@ import { unzipSync, inflateSync, unzlibSync } from 'fflate';
 type Entry = { name: string; data: Uint8Array };
 
 const PKG_RE = /^assets\/packages\/([^\/]+)\.pkg$/i;
+/** a file of a package the player unpacked: assets/packages/<package>/<file> */
+const PKG_DIR_RE = /^assets\/packages\/([^\/]+?)(?:\.pkg)?\/([^\/]+)$/i;
 
 function containsAscii(d: Uint8Array, needle: string): boolean {
   const nd = new TextEncoder().encode(needle);
@@ -88,7 +84,7 @@ function hasManifestPackage(entries: Entry[]): boolean {
 
 /** true when a good spread of the game's packages is present (+ the manifest, or enough other markers). */
 function looksLike(entries: Entry[]): boolean {
-  const pkgs = entries.filter(e => PKG_RE.test(e.name)).length;
+  const pkgs = entries.filter(e => PKG_RE.test(e.name) || PKG_DIR_RE.test(e.name)).length;
   const plists = entries.filter(e => /^assets\/no2g\d?\.plist$/i.test(e.name)).length;
   return pkgs >= 1 && (hasManifestPackage(entries) || pkgs >= 2 || plists >= 2);
 }
@@ -112,96 +108,11 @@ export function entriesOf(data: Uint8Array, depth = 0): Entry[] {
   return entries;
 }
 
-// ---------------------------------------------------------------- SHA-1 (pure JS)
-
-/** SHA-1 digest of a byte string (RFC 3174), as bytes. Pure JS, works in Node and the browser. */
-function sha1Bytes(msg: Uint8Array): Uint8Array {
-  const rl = (n: number, s: number) => ((n << s) | (n >>> (32 - s))) >>> 0;
-  let H0 = 0x67452301, H1 = 0xEFCDAB89, H2 = 0x98BADCFE, H3 = 0x10325476, H4 = 0xC3D2E1F0;
-  const l = msg.length;
-  const M = new Uint8Array((((l + 8) >> 6) + 1) << 6);
-  M.set(msg, 0); M[l] = 0x80;
-  const dv = new DataView(M.buffer);
-  dv.setUint32(M.length - 8, Math.floor(l / 0x20000000) >>> 0);
-  dv.setUint32(M.length - 4, (l * 8) >>> 0);
-  const W = new Array<number>(80);
-  for (let B = 0; B < M.length; B += 64) {
-    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(B + i * 4);
-    for (let i = 16; i < 80; i++) W[i] = rl((W[i - 3] ^ W[i - 8] ^ W[i - 14] ^ W[i - 16]) >>> 0, 1);
-    let a = H0, b = H1, c = H2, d = H3, e = H4;
-    for (let i = 0; i < 80; i++) {
-      let f: number, k: number;
-      if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
-      else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
-      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
-      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
-      const T = (rl(a, 5) + (f >>> 0) + e + k + W[i]) >>> 0;
-      e = d; d = c; c = rl(b, 30); b = a; a = T;
-    }
-    H0 = (H0 + a) >>> 0; H1 = (H1 + b) >>> 0; H2 = (H2 + c) >>> 0; H3 = (H3 + d) >>> 0; H4 = (H4 + e) >>> 0;
-  }
-  const o = new Uint8Array(20);
-  const put = (n: number, i: number) => { o[i] = n >>> 24; o[i + 1] = (n >>> 16) & 0xff; o[i + 2] = (n >>> 8) & 0xff; o[i + 3] = n & 0xff; };
-  put(H0, 0); put(H1, 4); put(H2, 8); put(H3, 12); put(H4, 16);
-  return o;
-}
-
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function b64Encode(d: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < d.length; i += 3) {
-    const a = d[i], b = i + 1 < d.length ? d[i + 1] : 0, c = i + 2 < d.length ? d[i + 2] : 0;
-    s += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)] + (i + 1 < d.length ? B64[((b & 15) << 2) | (c >> 6)] : '=') + (i + 2 < d.length ? B64[c & 63] : '=');
-  }
-  return s;
-}
-
-/** the shared ZipCrypto password for a package: "~!@#$%^&*()_+" + base64(SHA1("com.mkene.no2g." + stem)). */
-export function zipPassword(stem: string): Uint8Array {
-  const digest = sha1Bytes(new TextEncoder().encode('com.mkene.no2g.' + stem));
-  return new TextEncoder().encode('~!@#$%^&*()_+' + b64Encode(digest));
-}
-
-// ---------------------------------------------------------------- ZipCrypto (traditional)
-
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
-  return t;
-})();
-
-/**
- * Decrypt ZipCrypto streams. The 12-byte encryption header and the ciphertext are ONE keystream:
- * pass them as consecutive parts (header first). The keystream continues across the parts.
- */
-function zipCryptoDecrypt(password: Uint8Array, parts: Array<Uint8Array>): Array<Uint8Array> {
-  let k0 = 0x12345678 >>> 0, k1 = 0x23456789 >>> 0, k2 = 0x34567890 >>> 0;
-  const crcByte = (crc: number, ch: number) => ((crc >>> 8) ^ CRC_TABLE[(crc ^ ch) & 0xff]) >>> 0;
-  const upd = (ch: number) => {
-    k0 = crcByte(k0, ch);
-    k1 = (k1 + (k0 & 0xff)) >>> 0;
-    k1 = (Math.imul(k1, 134775813) + 1) >>> 0;
-    k2 = crcByte(k2, (k1 >>> 24) & 0xff);
-  };
-  for (let i = 0; i < password.length; i++) upd(password[i]);
-  return parts.map(part => {
-    const out = new Uint8Array(part.length);
-    for (let i = 0; i < part.length; i++) {
-      const k = k2 | 2;
-      const d = (Math.imul(k, k ^ 1) >>> 8) & 0xff;
-      const p = part[i] ^ d;
-      upd(p);
-      out[i] = p;
-    }
-    return out;
-  });
-}
-
-// ---------------------------------------------------------------- a zip reader for the encrypted packages
+// ---------------------------------------------------------------- a zip reader for the packages
 
 interface ZipEntry { name: string; method: number; encrypted: boolean; csize: number; usize: number; local: number }
 
-/** read every entry of a (possibly ZipCrypto) zip from its central directory. */
+/** read every entry of a zip from its central directory (encrypted entries are flagged, never read). */
 export function zipEntries(d: Uint8Array): ZipEntry[] {
   let eocd = -1;
   for (let p = d.length - 22; p >= Math.max(0, d.length - 70000); p--) {
@@ -229,21 +140,15 @@ export function zipEntries(d: Uint8Array): ZipEntry[] {
   return out;
 }
 
-/** decrypt + decompress one entry into its plaintext (method 0 stored / method 8 deflate). */
-export function readZipEntry(d: Uint8Array, e: ZipEntry, password: Uint8Array): Uint8Array | null {
-  if (e.name.endsWith('/')) return null;
+/** one unencrypted entry (method 0 stored / method 8 deflate); null for an encrypted one */
+export function readZipEntry(d: Uint8Array, e: ZipEntry): Uint8Array | null {
+  if (e.name.endsWith('/') || e.encrypted) return null;
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   if (e.local + 30 > d.length) return null;
   const fnl = dv.getUint16(e.local + 26, true), exl = dv.getUint16(e.local + 28, true);
   const dataStart = e.local + 30 + fnl + exl;
   if (dataStart + e.csize > d.length) return null;
-  let plain: Uint8Array;
-  if (e.encrypted) {
-    const [, body] = zipCryptoDecrypt(password, [d.subarray(dataStart, dataStart + 12), d.subarray(dataStart + 12, dataStart + e.csize)]);
-    plain = body;
-  } else {
-    plain = d.subarray(dataStart, dataStart + e.csize);
-  }
+  const plain = d.subarray(dataStart, dataStart + e.csize);
   if (e.method === 8) { try { return inflateSync(plain); } catch { return null; } }
   if (e.method === 0) return plain;
   return null;
@@ -391,19 +296,25 @@ function parseIndex(idxData: Uint8Array | null): Map<string, TextMap> {
 
 interface PkgPart { id: string; title: TextMap; puzzles: PackPuzzle[]; theme: Pack['theme']; icon?: PackIcon; iconPng?: Uint8Array }
 
-/** decode one package zip into a MomoGram pack-part (its group). */
-function partOfPackage(zipBytes: Uint8Array, stem: string, containerIcon?: Uint8Array): PkgPart | null {
+/** one package's files: an unencrypted .pkg zip, or a folder the player unpacked it into. Null when encrypted. */
+function packageFiles(zipBytes: Uint8Array): Entry[] | null {
   const entries = zipEntries(zipBytes);
+  if (!entries.length || entries.some(e => e.encrypted)) return null;
+  const out: Entry[] = [];
+  for (const e of entries) { const data = readZipEntry(zipBytes, e); if (data) out.push({ name: e.name, data }); }
+  return out;
+}
+
+/** decode one package's files into a MomoGram pack-part (its group). */
+function partOfPackage(entries: Entry[], stem: string, containerIcon?: Uint8Array): PkgPart | null {
   if (!entries.length) return null;
-  const pw = zipPassword(stem);
   let idxData: Uint8Array | null = null;
   let pkgTitle: TextMap | null = null;
   let iconPng: Uint8Array | null = containerIcon ?? null;
   const pngs: Array<{ name: string; rows: string[]; w: number; h: number }> = [];
 
   for (const e of entries) {
-    const plain = readZipEntry(zipBytes, e, pw);
-    if (!plain) continue;
+    const plain = e.data;
     const low = e.name.toLowerCase();
     if (low === 'index.json') {
       idxData = plain;
@@ -474,16 +385,42 @@ function partOfPackage(zipBytes: Uint8Array, stem: string, containerIcon?: Uint8
 
 const stemOf = (name: string) => (PKG_RE.exec(name) as RegExpExecArray)[1].toLowerCase();
 
-function packFromEntries(entries: Entry[]): Pack {
-  const pkgs = entries.filter(e => PKG_RE.test(e.name));
-  if (!pkgs.length) throw new Error('No No2g package files found (assets/packages/*.pkg).');
-  const seen = new Set<string>();
-  const parts: PkgPart[] = [];
-  for (const e of pkgs) {
+/** the packages: unencrypted .pkg zips, and folders assets/packages/<package>/ the player unpacked them into */
+function packagesOf(entries: Entry[]): { packages: Map<string, Entry[]>; encrypted: number } {
+  const packages = new Map<string, Entry[]>();
+  let encrypted = 0;
+  for (const e of entries) {
+    const f = PKG_DIR_RE.exec(e.name);
+    if (!f) continue;
+    const stem = f[1].toLowerCase();
+    packages.set(stem, [...(packages.get(stem) ?? []), { name: f[2], data: e.data }]);
+  }
+  for (const e of entries) {
+    if (!PKG_RE.test(e.name)) continue;
     const stem = stemOf(e.name);
-    if (seen.has(stem)) continue;
-    seen.add(stem);
-    const part = partOfPackage(e.data, stem);
+    if (packages.has(stem)) continue;
+    const files = packageFiles(e.data);
+    if (files) packages.set(stem, files); else encrypted++;
+  }
+  return { packages, encrypted };
+}
+
+function packFromEntries(entries: Entry[]): Pack {
+  const { packages, encrypted } = packagesOf(entries);
+  if (!packages.size && encrypted) {
+    throw new Error('The puzzle packages (assets/packages/*.pkg) are encrypted. MomoGram decrypts nothing: unpack them first, into assets/packages/<package>/.');
+  }
+  if (!packages.size) throw new Error('No No2g package files found (assets/packages/*.pkg).');
+  // the packages in the order the files come in (the APK's own order)
+  const order: string[] = [];
+  for (const e of entries) {
+    const m = PKG_RE.exec(e.name) ?? PKG_DIR_RE.exec(e.name);
+    const stem = m?.[1].toLowerCase();
+    if (stem && packages.has(stem) && !order.includes(stem)) order.push(stem);
+  }
+  const parts: PkgPart[] = [];
+  for (const stem of order) {
+    const part = partOfPackage(packages.get(stem)!, stem);
     if (part) parts.push(part);
   }
   if (!parts.length) throw new Error('No No2g puzzle packages decoded (wrong APK or unreadable packages).');
@@ -556,7 +493,7 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (PKG_RE.test(n)) {
+      if (PKG_RE.test(n) || PKG_DIR_RE.test(n)) {
         const r = n.slice(0, n.indexOf('assets/'));
         roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
       }

@@ -3,7 +3,8 @@
 // Like SherloCAT, the game derives the puzzle grid from a solution image. The 162 built-in
 // paintings live as Texture2D assets in `<game>_Data/resources.assets` (Unity 4.7, no type
 // tree). Each texture is named after the painting title, and the room/title order is stored
-// in the game's own code (`RoomsInfo` in Assembly-CSharp.dll) — 15 exhibit rooms.
+// in the game's own code (`RoomsInfo` in Assembly-CSharp.dll), which is read at import time (rom/dotnet.ts):
+// nothing of the game's content is kept in this file.
 //
 // Reading: every object is a serialized Texture2D whose embedded image (m_CompleteImageSize)
 // is at the end of the object. A cell is filled when its pixel is NOT (near-)white, matching
@@ -14,9 +15,7 @@
 // uses light-gray/beige fills that still count as painted cells (measuring with the repo's
 // puzzleScore: 157/158 RGB24 puzzles are line-solvable at 250 vs only 123 at 200).
 //
-// The 4 Election-room portraits stored as ETC_RGB4 (format 10: Vermin Supreme, Donald Trump,
-// Hillary Clinton, Lincoln Chafee + Martin O'Malley) are not decodable without an ETC1
-// decoder; they are skipped and reported in the pack's source note.
+// A few portraits are stored as ETC_RGB4 (format 10), which needs an ETC1 decoder; they are skipped.
 //
 //   File (recognised by)                  Puzzles
 //   resources.assets (serialized, v9)     158 nonograms across 15 exhibit rooms
@@ -28,60 +27,32 @@ import { registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, Text } from '../format';
 import { serializedFiles, readSerialized } from '../../rom/unity';
 import { objectName, textureSize, gridFromTexture } from '../../rom/unity-texture';
+import { ldstrLiterals } from '../../rom/dotnet';
 
-interface RoomDef { id: string; title: string; paintings: string[] }
+interface RoomDef { id: string; title: string; paintings: Array<{ file: string; title: string }> }
 
-// extracted from RoomsInfo (Assembly-CSharp.dll); the order matches the in-game exhibit halls
-const ROOMS: RoomDef[] = [
-  { id: 'training-hall', title: 'Training Hall', paintings: [
-    'Sunflower', 'Sunrise at the Beach', "Frankenstein's Monster", 'Volcano Island', 'A Girl with a Ponytail', 'High Heel', 'Ostrich',
-  ] },
-  { id: 'portraits', title: 'Portraits', paintings: [
-    'Skinny Santa', 'The Matchsticks Mia, Milo and Mitch(left to right)', 'Calisthenics with Farmer Joe', 'Portrait of a Guy Watching TV Way Too Close', 'Pony Close-up', 'Man vs. Duck', 'Falling Log Flattening Man', 'The Face of Halloween', 'Conjoined Twins in a Turtleneck',
-  ] },
-  { id: 'the-nature-of-things', title: 'The Nature of Things', paintings: [
-    'Fourth Thursday Fowl', 'A Pony Crossing the Rio Grande', 'Supersized Seed', "Duckling's First Steps", 'Surfing Elephant', 'A Camel Poolside at the Oasis', "Why the Chicken Didn't Cross the Road", 'One Billion Volt Surprise', 'Deer Taking the Alligator Ferry', 'Prickly Green Desert Canteen', 'Friendly Fire', "It's a Banana Bonanza!", 'Film of a Sunrise', "It's a Totally Turtle Day!", 'Lab Rat Forcing a Smile',
-  ] },
-  { id: 'having-a-bad-day', title: 'Having a Bad Day', paintings: [
-    'Puppy Walking the Plank', 'Shirt and Tie and Mustard Gone Awry', 'Big Trouble in Math Class', "The Children Escaped and I'm Out of Toadstool", "What's that Hissing Sound?", 'Surprise Visitor Makes a Big Impression', 'Outfoxed by a Rabbit', 'Mugged While Tightrope Walking', 'Damsel in Distress', 'Late for Work, the Ninja Forgets his Nunchuks', 'Referee Gets Issued New Stripes',
-  ] },
-  { id: 'good-advice', title: 'Good Advice', paintings: [
-    'Righty Tighty, Lefty Loosey', 'Swipe This Side', 'Never Catch a Falling Star Bare-Handed', 'Avoid the Deathstick', 'Stay the Rays From Your Gaze', 'Be Careful What You Fish For', 'On the Day of the Apocalypse, Treat Yourself to a Popsicle', "Everything Looks Better with a Flame Job", "Don't Waste Your Time Trying This", "Don't Shake Hands with a Polar Bear", 'Keep Both Hands On the Wheel',
-  ] },
-  { id: 'big-time-bugs', title: 'Big Time Bugs', paintings: [
-    'Ant Wearing a Top hat', 'Enormous Ant Goes Sightseeing', 'Gnat Singing Nobody Does it Better', 'Ladybug Laying Off a Leafcutter Ant', 'Deer Tick Flying First Class', 'Locust Driving a Lotus', 'Ant in Pants', 'B.B. Bee', 'Butterfly Looting a Watermelon', 'Monarch Monarchy', 'Walking Stick Smoking a Cigar',
-  ] },
-  { id: 'animal-dilemmas', title: 'Animal Dilemmas', paintings: [
-    'Stallion Caught Wearing High Heels', 'Baby Mouse Plays with a Rattle', 'The Over-Privileged Pony Avoids Eye Contact with a Mixed-Breed', 'A Clue in the Case of the Burglarized Beehive', 'Bat Awakens Next to a Black Hole', 'Giraffe Learns He Has Jury Duty', 'Pregnant Again, Mr. Seahorse?', 'Suspects in the Hen House Incursion', 'Dragonfly Wants a Piece of Pie', 'Emily Worm Wishes the Waiter Would Bring More Tea', 'Panda Caught in a Lie',
-  ] },
-  { id: 'scenes-from-dreams', title: 'Scenes from Dreams', paintings: [
-    'Infinite Roadtrip', 'Pencil Rain', 'Secret Agent Crab Zip-lining to Safety', 'Stairway to Kevin', 'Snowman is an Island', 'Bubblegum Skycar Highway', 'Clouds On Fire', 'March of the Drumsticks', 'Meandering Tulip', " 'No Soliciting' Reads the Sign to the Twister",
-  ] },
-  { id: 'home-sweet-home', title: 'Home Sweet Home', paintings: [
-    'Wine and Cheese and Window', 'Balloon Makes Its Getaway', "I Think It's Lemonade", 'Le Parfum Tres Cher', 'Broken Window, Angry Neighbor', "What's He Building in There?", 'Time to Set the Time', 'Mailbox Security Cam', 'Leopard Skin Lamp', 'Where the Streets Have No Name', 'Satan is My Neighbor',
-  ] },
-  { id: 'forgeries', title: 'Forgeries', paintings: [
-    'Tomato Pop', 'Gentlemen Prefer Strawberries', 'Mondo Boxes', 'The Resultant Vocalization of Uncontainable Inner Turbulence', 'Nude Gracefully Fleeing from Bees', "The 'Dreaming' Mistress", 'Girl with a Pearl Handled Snub Nose .38', 'Crazy Stairs', 'Self-Portrait of a Self-Debaser', 'Modern Day Water Lilies',
-  ] },
-  { id: 'curiosities', title: 'Curiosities', paintings: [
-    'Parking Brake of the Sea', 'The Antidote', 'Double Rainbow!!', 'Autopsy of an Orange', 'Busted Sun', 'Rabbit Skull Ring', 'Sensible Bling', 'Future Wine', 'A Lovestruck Leaf', 'Viking Ship Chapeau', 'Hazardous Love', 'Unreliable Clock', 'Zipper Parade', 'Jupiter Hollowed',
-  ] },
-  { id: 'portraits-ii', title: 'Portraits II', paintings: [
-    'Idiot Dancing', 'Portrait of Candy Cane with Her Son', 'Usher at the Circus Wedding', 'A Patrician and His Killer View of Vesuvius', 'Lincoln On His Inaugural Train Ride', 'Baby Beatnik with Rubber Ducky', 'Creep of the Deep', 'Daydreaming Whale', 'Talk Show Host Regains Consciousness in the Midwest', 'Meet the Profiles',
-  ] },
-  { id: 'sports-of-sorts', title: 'Sports of Sorts', paintings: [
-    'Tennis Essential', 'Easy Six', 'The Eleven and the One', 'Winner by Ringer!', 'Ski Jump Wrestling', 'Weightlifter Lifting Too Much Weight', 'Hit and Run in the Alley', 'Unsportsmanlike Conduct at the Chess Match', 'The Feminization of Football, Phase I', 'The Feminization of Football, Phase II',
-  ] },
-  { id: 'the-archives', title: 'The Archives', paintings: [
-    'Voyeuristic Demon', 'Why is This Man Slowly and Loudly Counting?', 'Little Powerhouse', 'Near-Sighted Cichlid', 'The Enchanted Chablis', 'Naked Multinational Piggyback Dueling at Ten Paces', 'Officer Axe', 'Clouds Thinking About Cotton', 'From Chicago to Santa Monica', 'The End of a Day in the Life of a Chord', "Satan Explaining to Bigfoot Why He Should've Gotten Baptized", "You'd Better Smile for the Smile Patrol",
-  ] },
-  { id: '2016-us-election', title: '2016 US Election', paintings: [
-    'Bernie Sanders', 'Chris Christie', 'Vermin Supreme', 'Mike Pence', 'Donald Trump', 'Jimmy McMillan', 'Tim Kaine', 'Hillary Clinton', "Lincoln Chafee and Martin O'Malley", 'Ted Cruz',
-  ] },
-];
-
-// the game ships with 162 built-in paintings; 4 are ETC-compressed (format 10) and skipped:
-const ETC_PORTRAITS = new Set(['Vermin Supreme', 'Donald Trump', 'Hillary Clinton', "Lincoln Chafee and Martin O'Malley"]);
+/**
+ * The exhibit rooms, read from the game's code: RoomsInfo loads a path "Paintings/<NNN><room>/" and then, per
+ * painting, its texture name and its display title as two string literals. The literals of one room follow
+ * each other closely in the code; a long gap ends the last room.
+ */
+function roomsFromCode(dll: Uint8Array): RoomDef[] {
+  const lits = ldstrLiterals(dll);
+  const rooms: RoomDef[] = [];
+  for (let i = 0; i < lits.length; i++) {
+    const m = /^Paintings\/\d{3}(.+)\/$/.exec(lits[i].text);
+    if (!m) continue;
+    const room: RoomDef = { id: slug(m[1]), title: m[1], paintings: [] };
+    let j = i + 1;
+    while (j + 1 < lits.length && lits[j].at - lits[j - 1].at < 0x80 && lits[j + 1].at - lits[j].at < 0x80 && !/^Paintings\//.test(lits[j].text) && !/^Paintings\//.test(lits[j + 1].text)) {
+      room.paintings.push({ file: lits[j].text, title: lits[j + 1].text });
+      j += 2;
+    }
+    if (room.paintings.length) rooms.push(room);
+    i = j - 1;
+  }
+  return rooms;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 const WHITE = 250; // near-white only counts as empty; the art uses light beige/gray fills
@@ -102,13 +73,18 @@ registerSetImporter({
       if (rootOf !== root && rootOf !== '.') continue;
       const data = await files.get(c);
       if (!data) continue;
-      try { return [await readPack(data)]; } catch { /* try the next candidate */ }
+      const dllName = files.names.find(n => n === (rootOf === '.' ? '' : rootOf + '/') + 'Managed/Assembly-CSharp.dll');
+      const dll = dllName ? await files.get(dllName) : null;
+      if (!dll) throw new Error('Pick the whole game folder: the rooms are read from Managed/Assembly-CSharp.dll.');
+      const rooms = roomsFromCode(dll);
+      if (rooms.length < 5) throw new Error('The exhibit rooms were not found in Assembly-CSharp.dll.');
+      try { return [await readPack(data, rooms)]; } catch { /* try the next candidate */ }
     }
     throw new Error('Paint it Back resources.assets could not be read.');
   },
 });
 
-function readPack(data: Uint8Array): Pack {
+function readPack(data: Uint8Array, ROOMS: RoomDef[]): Pack {
   const sf = serializedFiles(data);
   // index textures by normalized title (last occurrence wins; names are fairly unique)
   const tex = new Map<string, { o: any; w: number; h: number; fmt: number; complete?: number }>();
@@ -123,10 +99,10 @@ function readPack(data: Uint8Array): Pack {
   const skipped: string[] = [];
   const levels: PackLevel[] = ROOMS.map((room, i) => {
     const puzzles: PackLevel['puzzles'] = [];
-    for (const title of room.paintings) {
-      const e = tex.get(norm(title)) ?? tex.get(norm(title.replace(/['']/g, "'")));
+    for (const { file, title } of room.paintings) {
+      const e = tex.get(norm(file)) ?? tex.get(norm(title));
       if (!e) { skipped.push(title); continue; }
-      if (ETC_PORTRAITS.has(title)) { skipped.push(title); continue; }
+      // ETC-compressed textures (a few portraits) can't be decoded: gridFromTexture returns null for them
       const rows = gridFromTexture(e.o, e.w, e.h, e.fmt, e.complete, WHITE, true);
       if (!rows) { skipped.push(title); continue; }
       const id = `pib-${room.id}-${i}-${slug(title)}`;

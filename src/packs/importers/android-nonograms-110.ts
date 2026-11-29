@@ -46,8 +46,8 @@
 //   - the binary AndroidManifest.xml containing the UTF-16LE package name "com.white.black.nonogram"
 //     (versionName "1.110", versionCode 110),
 //   - the puzzle store: a res/drawable-nodpi-v4/ set carrying the game's own puzzle PNGs
-//     (>= 200 of the 248 known names, the byte pattern of the shipped build), and
-//   - (optional, name enrichment) resources.arsc whose string pool yields the localized names.
+//     (>= 200 puzzle pictures), and
+//   - resources.arsc and classes*.dex, which name the puzzles and list them per category.
 // .xapk / .apkm are zips that hold the same base APK as a .apk (next to ABI/language splits), so
 // unzipping recursively and matching the markers works for every distribution. An already-extracted
 // base APK / a picked folder is handled by the Set variant below (same read path).
@@ -57,14 +57,15 @@
 // game's sub-puzzle order, see addSubPuzzles). Stable and already used by the game, so player progress
 // survives re-imports. Names are the game's string
 // resources per puzzle (en / fr / ru, the three locales the game actually ships the name table in;
-// other locales fall back to English) — embedded here as the extracted table, and re-read live from
-// resources.arsc when the picked file carries it (same strings).
+// other locales fall back to English), read from resources.arsc at import time. The categories and their
+// order are read from the game's code (see catalogue()); nothing of the game's content is kept in this file.
 //
 // Icon: res/mipmap-*/ic_launcher.png (plain PNG, not the adaptive foreground/background layers);
 // the biggest density (192×192, res/mipmap-xxxhdpi-v4) is decoded to RGBA and shipped as pack icon.
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon, Text } from '../format';
 import { numberedLevels } from './android';
+import { Resources } from '../../rom/apk';
 
 type Name = Text & { ru?: string };
 import { unzipSync, unzlibSync } from 'fflate';
@@ -73,268 +74,77 @@ type Entry = { name: string; data: Uint8Array };
 
 const PKG = 'com.white.black.nonogram';
 
-// the game's own puzzle drawables per category, in the order the game lists them (Puzzles.java load*Puzzles).
-// [drawable, en, fr, ru] — from resources.arsc string table (app_name "Nonograms" / "Picross" / "Японские кроссворды").
-const PUZZLES: Record<string, [string, string, string, string][]> = {
-  Small: [
-    ['smile_5', 'Smile', 'Sourire', 'Улыбка'],
-    ['stairs_5', 'Stairs', 'Escaliers', 'Лестница'],
-    ['hashtag_12', 'Hashtag', 'Hashtag', 'Хэштег'],
-    ['ticket_11', 'Ticket', 'Ticket', 'Билет'],
-    ['screen_13', 'Screen', 'Ecran', 'Экран'],
-    ['charged_battery_14', 'Charged Battery', 'Batterie chargée', 'Заряженная батарея'],
-    ['box_14', 'Box', 'Boîte', 'Коробка'],
-    ['binoculars_12', 'Binoculars', 'Jumelles', 'Бинокль'],
-    ['flag_13', 'Flag', 'Drapeau', 'Флаг'],
-    ['bus_13', 'Bus', 'Bus', 'Автобус'],
-    ['mail_12', 'Mail', 'Courrier', 'Почта'],
-    ['hourglass_14', 'Hourglass', 'Sablier', 'Песочные часы'],
-    ['keyboard_13', 'Keyboard', 'Clavier', 'Клавиатура'],
-    ['camera_12', 'Camera', 'Caméra', 'Камера'],
-    ['lock_12', 'Lock', 'Serrure', 'Замок'],
-    ['human_18', 'Human', 'Humain', 'Человек'],
-    ['trash_can_13', 'Trash Can', 'Poubelle', 'Мусорный бак'],
-    ['game_boy_11', 'Gameboy', 'Gameboy', 'Геймбой'],
-    ['calculator_13', 'Calculator', 'Calculette', 'Калькулятор'],
-    ['gun_12', 'Gun', 'Pistolet', 'Оружие'],
-    ['store_13', 'Store', 'Magasin', 'Магазин'],
-    ['kennel_12', 'Kennel', 'Chenil', 'Питомник'],
-    ['musical_note_13', 'Musical Note', 'Note de musique', 'Музыкальная нота'],
-    ['glasses_13', 'Glasses', 'Lunettes', 'Очки'],
-    ['dumbbell_13', 'Dumbbell', 'Haltère', 'Гантель'],
-    ['no_entrance_12', 'No Entrance', 'Entrée interdite', 'Входа нет'],
-    ['eye_13', 'Eye', 'Oeil', 'Глаз'],
-    ['monster_10', 'Monster', 'Monstre', 'Чудовище'],
-    ['key_12', 'Key', 'Clé', 'Ключ'],
-    ['wifi_14', 'Wi-Fi', 'Wi-Fi', 'Wi-Fi'],
-    ['clock_12', 'Clock', 'Horloge', 'Часы'],
-    ['smile_12', 'Smile', 'Sourire', 'Улыбка'],
-    ['microphone_14', 'Microphone', 'Micro', 'Микрофон'],
-    ['moon_13', 'Moon', 'Lune', 'Луна'],
-  ],
-  Normal: [
-    ['toolbox_14', 'Toolbox', 'Boîte à outils', 'Ящик для инструментов'],
-    ['dispenser_16', 'Dispenser', 'Distributeur', 'Диспенсер'],
-    ['bell_16', 'Bell', 'Cloche', 'Колокол'],
-    ['chocolate_bar_16', 'Chocolate Bar', 'Barre de chocolat', 'Батончик'],
-    ['cheesecake_16', 'Cheesecake', 'Cheesecake', 'чизкейк'],
-    ['gift_16', 'Gift', 'Cadeau', 'Подарок'],
-    ['heart_balloon_16', 'Balloon', 'Ballon', 'Шарик'],
-    ['crown_16', 'Crown', 'Couronne', 'Корона'],
-    ['cake_16', 'Cake', 'Gateau', 'Пирожное'],
-    ['cat_16', 'Cat', 'Chat', 'Кот'],
-    ['camera_16', 'Camera', 'Caméra', 'Камера'],
-    ['shop_16', 'Shop', 'Boutique', 'Магазин'],
-    ['octopus_16', 'Octopus', 'Pieuvre', 'Осьминог'],
-    ['lock_18', 'Lock', 'Serrure', 'Замок'],
-    ['fox_15', 'Fox', 'Renard', 'Лиса'],
-    ['coat_16', 'Coat', 'Manteau', 'Пальто'],
-    ['bottle_of_water_16', 'Bottle of Water', 'Bouteille', 'Бутылка воды'],
-    ['golf_ball_16', 'Golf Ball', 'Balle de golf', 'Мяч для гольфа'],
-    ['mosque_16', 'Mosque', 'Mosquée', 'Мечеть'],
-    ['skull_16', 'Skull', 'Crane', 'Череп'],
-    ['heart_16', 'Heart', 'Coeur', 'Сердце'],
-    ['gatling_gun_19', 'Gatling Gun', 'Mitrailleuse Gatling', 'Пулемёт'],
-    ['mitten_16', 'Mitten', 'Mitaine', 'Варежка'],
-    ['hamburger_13', 'Hamburger', 'Hamburger', 'Гамбургер'],
-    ['manager_16', 'Manager', 'Directeur', 'Мэнеджер'],
-    ['clock_16', 'Clock', 'Horloge', 'Часы'],
-    ['fax_16', 'Fax', 'Fax', 'факс'],
-    ['rat_16', 'Rat', 'Rat', 'Крыса'],
-    ['pointing_finger_16', 'Pointing Finger', 'Doigt pointé', 'Указательный палец'],
-    ['torch_16', 'Torch', 'Torche', 'Факел'],
-    ['fighter_jet_16', 'Fighter Jet', 'Avion de chasse', 'Истребитель'],
-    ['twitter_16', 'Twitter', 'Twitter', 'Twitter'],
-    ['gas_station_16', 'Gas Station', 'Station-essence', 'Заправка'],
-    ['santa_16', 'Santa Claus', 'Père Noel', 'Санта Клаус'],
-    ['scooter_16', 'Scooter', 'Scooter', 'Скутер'],
-    ['car_16', 'Car', 'Voiture', 'Машина'],
-    ['bus_16', 'Bus', 'Bus', 'Автобус'],
-    ['doughnut_14', 'Doughnut', 'Donut', 'Пончик'],
-    ['emoji_15', 'Emoji', 'Emoji', 'Emoji'],
-  ],
-  Large: [
-    ['android_24', 'Android', 'Android', 'Android'],
-    ['trash_can_24', 'Trash Can', 'Poubelle', 'Мусорный бак'],
-    ['candles_24', 'Candles', 'Bougies', 'Свечи'],
-    ['pig_24', 'Pig', 'Cochon', 'Поросёнок'],
-    ['corgi_24', 'Corgi', 'Corgi', 'Корги'],
-    ['bug_24', 'Virus', 'Virus', 'Вирус'],
-    ['rucksack_24', 'Rucksack', 'Sac à dos', 'Рюкзак'],
-    ['coffee_maker_24', 'Coffee Maker', 'Machine à café', 'Кофемашина'],
-    ['butterfly_24', 'Butterfly', 'Papillon', 'Бабочка'],
-    ['gorilla_24', 'Gorilla', 'Gorille', 'Горилла'],
-    ['elephant_24', 'Elephant', 'Eléphant', 'Слон'],
-    ['bear_24', 'Bear', 'Ours', 'Медведь'],
-    ['charcoal_24', 'Charcoal', 'Charbon', 'Уголь'],
-    ['snail_24', 'Snail', 'Escargot', 'Улитка'],
-    ['alcohol_free_24', 'Alcohol Free', 'Sans alcool', 'Безалкогольный напиток'],
-    ['fire_extinguisher_24', 'Fire Extinguisher', 'Extincteur', 'Огнетушитель'],
-    ['female_model_24', 'Female Model', 'Top modèle', 'Женщина-модель'],
-    ['office_chair_24', 'Office Chair', 'Siège de bureau', 'Офисный стул'],
-    ['cat_24', 'Cat', 'Chat', 'Кот'],
-    ['cherry_24', 'Cherry', 'Cerise', 'Вишневый'],
-    ['coffee_pot_24', 'Coffee Pot', 'Cafetière', 'Кофейный кувшин'],
-    ['phone_23', 'Phone', 'Téléphone', 'Телефон'],
-    ['anonymous_24', 'Anonymous', 'Anonymous', 'Аноним'],
-    ['octopus_24', 'Octopus', 'Pieuvre', 'Осьминог'],
-    ['tire_24', 'Tire', 'Pneu', 'Шина'],
-    ['alligator_24', 'Alligator', 'Alligator', 'Аллигатор'],
-    ['firefighter_24', 'Firefighter', 'Pompier', 'Пожарный'],
-    ['cards_24', 'Cards', 'Cartes', 'Карты'],
-    ['linux_24', 'Linux', 'Linux', 'Linux'],
-    ['panda_24', 'Panda', 'Panda', 'Панда'],
-    ['bowling_24', 'Bowling', 'Bowling', 'Боулинг'],
-    ['grenade_24', 'Grenade', 'Grenade', 'Граната'],
-    ['ninja_24', 'Ninja', 'Ninja', 'Ниндзя'],
-    ['icq_24', 'ICQ', 'ICQ', 'ICQ'],
-    ['yin_yang_24', 'Yin Yang', 'Yin Yang', 'Yin Yang'],
-    ['dice_24', 'Dice', 'Dé', 'Игральная кость'],
-  ],
-  Complex: [
-    ['snapchat_50', 'Snapchat', 'Snapchat', 'Snapchat'],
-    ['puzzle_50', 'Puzzle', 'Puzzle', 'Кусочек головоломки'],
-    ['credit_card_50', 'Credit Card', 'Carte de crédit', 'Кредитная карта'],
-    ['nail_50', 'Nail', "L' ongle", 'Ноготь'],
-    ['mailbox_50', 'Mailbox', 'Boîte aux lettres', 'Почтовый ящик'],
-    ['jacket_50', 'Jacket', 'Jacket', 'Куртка'],
-    ['piano_50', 'Piano', 'Piano', 'Пианино'],
-    ['stapler_50', 'Stapler', 'Agrafeuse', 'Степлер'],
-    ['kimono_50', 'Kimono', 'Kimono', 'Кимоно'],
-    ['crow_50', 'Crow', 'Corbeau', 'Ворона'],
-    ['birthday_present_50', 'Birthday Present', 'Birthday Present', 'Birthday Present'],
-    ['starfish_50', 'Starfish', 'Étoile de mer', 'Морская звезда'],
-    ['wizard_50', 'Wizard', 'Wizard', 'Wizard'],
-    ['treasure_chest_50', 'Treasure Chest', 'Coffre au trésor', 'Сундук с сокровищами'],
-    ['bandit_50', 'Bandit', 'Bandit', 'Бандит'],
-    ['pelican_50', 'Pelican', 'Pélican', 'Пеликан'],
-    ['ace_50', 'Ace', 'As (carte à jouer)', 'Туз'],
-    ['fort_50', 'Fort', 'Fort', 'Форт'],
-    ['work_boot_50', 'Work Boot', 'Botte de travail', 'Рабочая обувь'],
-    ['mask_50', 'Mask', 'Mask', 'Mask'],
-    ['rabbit_50', 'Rabbit', 'Lapin', 'Кролик'],
-    ['bulletproof_vest_50', 'Bulletproof Vest', 'Bulletproof Vest', 'Bulletproof Vest'],
-    ['dinosaur_50', 'Dinosaur', 'Dinosaur', 'Динозавр'],
-    ['water_well_50', 'Water Well', 'Puits', 'Колодец'],
-    ['seahorse_50', 'Seahorse', 'Hippocampe', 'Морской конёк'],
-    ['spectrophotometer_50', 'Spectrophotometer', 'Spectrophotomètre', 'Спектрофотометр'],
-    ['popcorn_50', 'Popcorn', 'Pop-corn', 'Попкорн'],
-    ['money_sack_50', 'Money Sack', 'Money Sack', 'Money Sack'],
-    ['whale_50', 'Whale', 'Baleine', 'Кит'],
-    ['potato_chips_50', 'Potato Chips', 'Potato Chips', 'Potato Chips'],
-    ['merry_go_round_50', 'Merry Go Round', 'Manège', 'Карусель'],
-    ['sofa_50', 'Sofa', 'Canapé', 'Диван'],
-    ['sonic_the_hedgehog_50', 'Sonic The Hedgehog', 'Sonic le hérisson', 'Соник'],
-    ['astronaut_50', 'Astronaut', 'Astronaute', 'Астронавт'],
-    ['bear_50', 'Bear', 'Ours', 'Медведь'],
-    ['minion_50', 'Minion', 'Minion', 'Миньон'],
-    ['snowflake_50', 'Snowflake', 'Snowflake', 'Snowflake'],
-    ['superman_50', 'Superman', 'Superman', 'Супермэн'],
-    ['suit_50', 'Suit', 'Costume', 'Костюм'],
-    ['hippopotamus_50', 'Hippopotamus', 'Hippopotamus', 'Бегемот'],
-    ['couple_50', 'Couple', 'Couple', 'Пара'],
-    ['falcon_50', 'Falcon', 'Falcon', 'Сокол'],
-    ['ushanka_50', 'Ushanka', 'Ouchanka', 'Ушанка'],
-    ['star_of_david_96', 'Star of David', 'Etoile de David', 'Звезда Давида'],
-    ['fried_chicken_50', 'Fried Chicken', 'Poulet rôti', 'Жареный цыпленок'],
-    ['snake_50', 'Snake', 'Serpent', 'Змея'],
-    ['roman_soldier_50', 'Roman Soldier', 'Soldat romain', 'Римский солдат'],
-    ['earthquakes_50', 'Earthquakes', 'Tremblements de terre', 'Землятресение'],
-    ['rose_50', 'Rose', 'Rose', 'Роза'],
-    ['homer_simpson_100', 'Homer Simpson', 'Homer Simpson', 'Гомер Симпсон'],
-    ['cheburashka_100', 'Cheburashka', 'Cheburashka', 'Cheburashka'],
-    ['trombone_50', 'Trombone', 'Trombone', 'Тромбон'],
-    ['farm_50', 'Farm', 'Ferme', 'Ферма'],
-    ['amusement_park_100', 'Amusement Park', "Parc d'attraction", 'Парк развлечений'],
-    ['tiger_50', 'Tiger', 'Tiger', 'Тигр'],
-    ['ruby_100', 'Ruby', 'Ruby', 'Ruby'],
-    ['marge_simpson_100', 'Marge Simpson', 'Marge Simpson', 'Marge Simpson'],
-  ],
-  Colorful: [
-    ['cactus_16', 'Cactus', 'Cactus', 'Кактус'],
-    ['mushroom_16', 'Mushroom (Super Mario)', 'Mushroom (Super Mario)', 'Mushroom (Super Mario)'],
-    ['super_mario_16', 'Super Mario', 'Super Mario', 'Super Mario'],
-    ['pokeball_16', 'Pokeball (Pokemon)', 'Pokeball (Pokemon)', 'Pokeball (Pokemon)'],
-    ['emoji_17', 'Emoji', 'Emoji', 'Emoji'],
-    ['whale_20', 'Whale', 'Baleine', 'Кит'],
-    ['sock_96', 'Sock', 'Chaussette', 'Носок'],
-    ['flame_96', 'Flame', 'Flamme', 'Пламя'],
-    ['big_ben_96', 'Big Ben', 'Big Ben', 'Биг Бен'],
-    ['volcano_96', 'Volcano', 'Volcan', 'Вулкан'],
-    ['seal_96', 'Seal', 'Phoque', 'Тюлень'],
-    ['accordion_96', 'Accordion', 'Accordéon', 'Аккордеон'],
-    ['engagement_ring_96', 'Engagement Ring', 'Engagement Ring', 'Engagement Ring'],
-    ['milkshake_96', 'Milkshake', 'Milkshake', 'Молочный коктейль'],
-    ['dreidel_96', 'Dreidel', 'Toupie', 'Дрэйдл'],
-    ['winrar_96', 'WinRAR', 'WinRAR', 'WinRAR'],
-    ['steve_jobs_96', 'Steve Jobs', 'Steve Jobs', 'Стив Джобс'],
-    ['pizza_96', 'Pizza', 'Pizza', 'Пицца'],
-    ['cool_64', 'Cool (Emoji)', 'Sympa (Emoji)', 'Круто (Эмодзи)'],
-    ['avatar_96', 'Avatar', 'Avatar', 'Avatar'],
-    ['barcelona_fc_96', 'Barcelona Fc', 'FC Barcelone', 'Barcelona Fc'],
-    ['maracas_96', 'Maracas', 'Maracas', 'Маракасы'],
-    ['pool_table_96', 'Pool Table', 'Table de billard', 'Стол для бильярда'],
-    ['violin_96', 'Violin', 'Violon', 'Скрипка'],
-    ['children_96', 'Children', 'Enfant', 'Дети'],
-    ['pikachu_pokemon_96', 'Pikachu (Pokemon)', 'Pikachu (Pokémon)', 'Покемон'],
-    ['pie_96', 'Pie', 'Tarte', 'Пирог'],
-    ['statue_of_liberty_96', 'Statue of Liberty', 'Statue de la Liberté', 'Статуя Свободы'],
-    ['shop_96', 'Shop', 'Boutique', 'Магазин'],
-    ['red_wine_96', 'Red Wine', 'Vin rouge', 'Красное вино'],
-    ['fish_96', 'Fish', 'Poisson', 'Рыба'],
-    ['santa_96', 'Santa Claus', 'Père Noel', 'Санта Клаус'],
-    ['game_boy_96', 'Gameboy', 'Gameboy', 'Геймбой'],
-    ['selfie_96', 'Selfie', 'Selfie', 'Селфи'],
-    ['sock_puppet_96', 'Sock Puppet', 'Marionnette', 'Перчаточная кукла'],
-    ['umbrella_96', 'Umbrella', 'Parapluie', 'Зонт'],
-    ['baby_bottle_96', 'Baby Bottle', 'Biberon', 'Детская бутылочка'],
-    ['old_man_96', 'Old Man', 'Vieil homme', 'Старик'],
-    ['farm_96', 'Farm', 'Ferme', 'Ферма'],
-    ['supplier_96', 'Supplier', 'Livreur', 'Поставщик'],
-    ['teddy_bear_96', 'Teddy Bear', 'Ours en peluche', 'Мишка Тедди'],
-    ['fly_96', 'Fly', 'Mouche', 'Полёт'],
-    ['save_as_96', 'Save As..', 'Enregistrer Sous...', 'Сохранить как...'],
-    ['policeman_96', 'Policeman', 'Policier', 'Полицейский'],
-    ['salah_96', 'Mohamed Salah', 'Mohamed Salah', 'Мохаммед Салах'],
-    ['reading_unicorn_96', 'Reading Unicorn', 'Licorne qui lit', 'Читающий единорог'],
-    ['chocolate_bar_96', 'Chocolate Bar', 'Barre de chocolat', 'Батончик'],
-    ['ice_cream_96', 'Ice Cream', 'Glace', 'Мороженое'],
-    ['colorful_dice_96', 'Colorful Dice', 'Dé coloré', 'Цветные кости'],
-    ['ingredients_96', 'Ingredients', 'Ingrédients', 'Ингредиенты'],
-    ['saturn_96', 'Saturn', 'Saturne', 'Сатурн'],
-    ['batman_96', 'Batman', 'Batman', 'Бэтмен'],
-    ['jam_96', 'Jam', 'Confiture', 'Джем'],
-    ['obama_96', 'Obama', 'Obama', 'Обама'],
-    ['watermelon_96', 'Watermelon', 'Pastèque', 'Арбуз'],
-    ['french_fries_96', 'French Fries', 'Frites', 'Французская картошка'],
-    ['like_96', "Like", "J'aime", 'Like'],
-    ['hulk_96', 'Hulk', 'Hulk', 'Халк'],
-    ['rose_96', 'Tudor Rose', 'Rose Tudor', 'Роза тюдоров'],
-    ['superman_96', 'Superman', 'Superman', 'Супермэн'],
-    ['sewing_machine_96', 'Sewing Machine', 'Machine à coudre', 'Швейная машина'],
-    ['neymar_96', 'Neymar', 'Neymar', 'Неймар'],
-    ['groot_96', 'Groot', 'Groot', 'Грут'],
-    ['joker_96', 'Joker', 'Joker', 'Джокер'],
-    ['parrot_96', 'Parrot', 'Perroquet', 'Попугай'],
-    ['razz_berry_96', 'Raspberry', 'Framboise', 'Малина'],
-    ['porsche_96', 'Porsche', 'Porsche', 'Порше'],
-    ['halloween_96', 'Halloween', 'Halloween', 'Хэллоуин'],
-    ['helicopter_96', 'Helicopter', 'Hélicoptère', 'Вертолёт'],
-    ['bicycle_96', 'Bicycle', 'Vélo', 'Велосипед'],
-    ['woody_woodpecker_96', 'Woody Woodpecker', 'Woody Woodpecker', 'Woody Woodpecker'],
-    ['steak_96', 'Steak', 'Steak', 'Стейк'],
-    ['john_cena_96', 'John Cena', 'John Cena', 'Джон Сина'],
-    ['tank_96', 'Tank', 'Tank', 'Танк'],
-    ['logan_96', 'Wolverine', 'Wolverine', 'Росомаха'],
-    ['harley_quinn_96', 'Harley Quinn', 'Harley Quinn', 'Харли Квинн'],
-    ['deadpool_96', 'Deadpool', 'Deadpool', 'Дэдпул'],
-    ['banjo_96', 'Banjo', 'Banjo', 'Банджо'],
-    ['ladybird_96', 'Ladybird', 'Coccinelle', 'Божья коровка'],
-    ['harry_potter_96', 'Harry Potter', 'Harry Potter', 'Harry Potter'],
-    ['open_book_96', 'Open Book', 'Livre ouvert', 'Открытая книга'],
-    ['notepad_96', 'Notepad++', 'Notepad++', 'Notepad++'],
-  ],
-};
+type Cat = 'Small' | 'Normal' | 'Large' | 'Complex' | 'Colorful';
+type Catalogue = Record<Cat, Array<{ drawable: string; name: Name }>>;
+
+/**
+ * The game's catalogue, read from its own code and resources (nothing of it is kept here). Puzzles.java lists each
+ * category as one run of (R.string name, R.drawable picture) pairs; in the dex those are `const` instructions
+ * (opcode 0x14) carrying the resource ids. resources.arsc turns a drawable id into its file path and a string id
+ * into the name per language. Which run is which category is told by the pictures: the colour run is Colorful,
+ * the run of pictures the game splits into tiles is Complex, and the other three are Small, Normal and Large by
+ * their size.
+ */
+function catalogue(entries: Entry[]): Catalogue | null {
+  const arsc = entries.find(e => e.name === 'resources.arsc');
+  if (!arsc) return null;
+  const res = new Resources(arsc.data);
+  const imgs = new Map<string, Uint8Array>();
+  for (const e of entries) { const m = /^res\/drawable-nodpi-v4\/([a-z0-9_]+)\.png$/i.exec(e.name); if (m) imgs.set(m[1], e.data); }
+  type Ref = { at: number; kind: 'string' | 'drawable'; id: number };
+  const runs: Array<Array<{ drawable: string; name: Name }>> = [];
+  for (const dex of entries.filter(e => /^classes\d*\.dex$/.test(e.name))) {
+    const d = dex.data, refs: Ref[] = [];
+    for (let i = 0; i + 6 <= d.length; i++) {
+      if (d[i] !== 0x14 || d[i + 5] !== 0x7f) continue;
+      const id = (d[i + 2] | (d[i + 3] << 8) | (d[i + 4] << 16) | (d[i + 5] << 24)) >>> 0;
+      const t = res.typeName(id);
+      if (t === 'string' || t === 'drawable') refs.push({ at: i, kind: t, id });
+    }
+    let run: Array<{ drawable: string; name: Name }> = [], last = -1;
+    const close = () => { if (run.length >= 20) runs.push(run); run = []; };
+    for (let k = 0; k < refs.length; k++) {
+      const a = refs[k], b = refs[k + 1];
+      // a long gap in the code: the run (the method listing one category) is over
+      if (last >= 0 && a.at - last > 30) close();
+      const path = b && a.kind === 'string' && b.kind === 'drawable' && b.at - a.at < 128 ? res.values(b.id).find(v => v.str)?.str ?? '' : '';
+      const m = /^res\/drawable-nodpi-v4\/([a-z0-9_]+)\.png$/.exec(path);
+      if (!m || !imgs.has(m[1])) {
+        // a picture without its own name load: the code reuses the name of an earlier one of the same subject
+        const lone = a.kind === 'drawable' && run.length ? /^res\/drawable-nodpi-v4\/([a-z0-9_]+)\.png$/.exec(res.values(a.id).find(v => v.str)?.str ?? '') : null;
+        const stem = (x: string) => x.replace(/_\d+$/, '');
+        const same = lone && imgs.has(lone[1]) ? [...run].reverse().find(p => stem(p.drawable) === stem(lone[1])) : undefined;
+        if (lone && same) { run.push({ drawable: lone[1], name: same.name }); last = a.at; continue; }
+        close(); last = a.at; continue;
+      }
+      const by = (loc: string) => res.values(a.id).find(v => v.locale === loc)?.str;
+      const en = by('') ?? m[1];
+      run.push({ drawable: m[1], name: { en, fr: by('fr') ?? en, ru: by('ru') ?? en } as Name });
+      last = b.at; k++;
+    }
+    close();
+  }
+  if (runs.length < 5) return null;
+  // tell the runs apart by their pictures
+  const info = runs.map(r => {
+    let colour = 0, split = 0, area = 0;
+    for (const p of r) {
+      const img = pngRgba(imgs.get(p.drawable)!);
+      const gp = img && gamePuzzle(img);
+      if (!gp) continue;
+      const n = distinctCount(gp.grid);
+      if (n > 1) colour++;
+      if (shouldSplit(gp.w, gp.h, n)) split++;
+      area += gp.w * gp.h;
+    }
+    return { r, colour: colour / r.length, split: split / r.length, area: area / r.length };
+  });
+  const pick = (f: (x: typeof info[number]) => number) => { info.sort((a, b) => f(b) - f(a)); return info.shift()!.r; };
+  const Colorful = pick(x => x.colour), Complex = pick(x => x.split);
+  const rest = info.sort((a, b) => a.area - b.area).map(x => x.r);
+  if (rest.length < 3) return null;
+  return { Small: rest[0], Normal: rest[1], Large: rest[2], Complex, Colorful };
+}
 
 const CAT_TITLE: Record<string, [string, string, string]> = {
   Small: ['Small', 'Petit', 'Маленький'],
@@ -364,22 +174,17 @@ function hasManifestPackage(entries: Entry[]): boolean {
   return false;
 }
 
-/** how many of the game's own puzzle PNGs are in the entries (by known drawable name). */
+/** how many puzzle-like PNGs (name_<size>) the entries have */
 function puzzleCount(entries: Entry[]): number {
-  const known = new Set(Object.values(PUZZLES).flat().map(p => p[0]));
   let n = 0;
-  for (const e of entries) {
-    const m = /^res\/drawable-nodpi-v4\/([a-z0-9_]+)\.png$/i.exec(e.name);
-    if (m && known.has(m[1])) n++;
-  }
+  for (const e of entries) if (/^res\/drawable-nodpi-v4\/[a-z0-9_]+_\d+\.png$/i.test(e.name)) n++;
   return n;
 }
 
+/** the game's manifest, its code and resources, and its puzzle pictures */
 export function looksLike(entries: Entry[]): boolean {
-  const hasMan = hasManifestPackage(entries);
-  if (hasMan) return puzzleCount(entries) >= 200;
-  // without the manifest the puzzle store alone is a strong enough marker (extracted folder of res/)
-  return puzzleCount(entries) >= 200;
+  return hasManifestPackage(entries) && entries.some(e => e.name === 'resources.arsc') &&
+    entries.some(e => /^classes\d*\.dex$/.test(e.name)) && puzzleCount(entries) >= 200;
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
@@ -655,21 +460,21 @@ function packFromEntries(entries: Entry[]): Pack {
     const m = /^res\/drawable-nodpi-v4\/([a-z0-9_]+)\.png$/i.exec(e.name);
     if (m) imgs.set(m[1], e.data);
   }
+  const cats = catalogue(entries);
+  if (!cats) throw new Error("The game's puzzle list was not found in its code.");
   const levels: PackLevel[] = [];
   let total = 0, dropped: string[] = [];
-  for (const cat of ['Small', 'Normal', 'Large', 'Complex', 'Colorful']) {
-    const row = PUZZLES[cat];
+  for (const cat of ['Small', 'Normal', 'Large', 'Complex', 'Colorful'] as Cat[]) {
+    const row = cats[cat];
     const puzzles: PackPuzzle[] = [];
     const isColor = cat === 'Colorful';
-    for (const [drawable] of row) {
+    for (const { drawable, name } of row) {
       const data = imgs.get(drawable);
       if (!data) { dropped.push(drawable); continue; }
       const img = pngRgba(data);
       if (!img) { dropped.push(drawable); continue; }
       const gp = gamePuzzle(img);
       if (!gp) { dropped.push(drawable); continue; }
-      const names = PUZZLES[cat].find(p => p[0] === drawable)!;
-      const name: Name = { en: names[1], fr: names[2], ru: names[3] };
       const nCol = distinctCount(gp.grid);
       if (shouldSplit(gp.w, gp.h, nCol)) {
         // the game's mosaic sub-puzzles: one puzzle per tile, in the game's order (addSubPuzzles).
