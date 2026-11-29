@@ -15,6 +15,6 @@ return [
   // Uploaded packs and the SQLite file. This must not be reachable from the web.
   // Default is next to the web root when this folder is published as httpdocs/<name>/ (Plesk: beside httpdocs).
   // `server/data` sits inside the web tree: Apache's .htaccess hides it, nginx does not.
-  // Already have data in the old folder? Set this back to __DIR__ . '/data' or move that folder here.
-  'data_dir' => dirname(__DIR__, 2) . '/momogram-data',
+  // A server set up before 0.48 keeps its data in server/data: while that folder exists, it stays in use.
+  'data_dir' => is_dir(__DIR__ . '/data') ? __DIR__ . '/data' : dirname(__DIR__, 2) . '/momogram-data',
 ];

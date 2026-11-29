@@ -11,7 +11,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRatingRebuild, applyRatingRebuild, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -146,7 +146,7 @@ export async function boot() {
     if (files.length) openedFiles(files);
   });
   // a MomoGram server keeps the profile the same on every device: when it brings news, show them
-  Sync.startAutoSync(() => { if (document.querySelector('.home')) home(); });
+  Sync.startAutoSync(() => { scheduleRebuild(); if (document.querySelector('.home')) home(); });
   // which packs have a newer version on the server (badges in the library)
   if (Sync.account()) Sync.serverPacks().then(() => { if (document.querySelector('.home')) home(); }).catch(() => {});
 }
@@ -290,28 +290,31 @@ function progressOf(pack: Pack, pz: PackPuzzle): PuzzleProgress {
   return getProgress(pack.id, pz.id);
 }
 
+/** points and rated solves of an older rating formula, worked out again (for every puzzle whose game is here) */
 async function rebuildRatings() {
-  if (!needsRatingRebuild()) return;
+  const ids = new Set([STARTER.id, ...ctx.packs.map(p => p.id)]);
+  if (![...ids].some(id => packProgress(id).some(([, pr]) => needsRating(pr)))) return;
   const find = puzzleIndex();
   const updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number }> = [];
   // progress keys are packId/puzzleId, with Mega/Colour as puzzleId suffixes (@mega / @color)
-  for (const id of new Set([STARTER.id, ...ctx.packs.map(p => p.id)])) {
+  let n = 0;
+  for (const id of ids) {
     for (const [pzid, pr] of packProgress(id)) {
-      if (!pr.cleared) continue;
+      if (!needsRating(pr)) continue;
       const key = id + '/' + pzid;
       const z = find.get(key);
-      if (!z) continue;
+      if (!z) continue; // the puzzle isn't in this pack (any more): its old numbers don't count meanwhile
       const mega = pzid.endsWith(MEGA);
       const { pr: newPr, par } = puzzleRating(z.rows, mega);
       const rated: NonNullable<PuzzleProgress['rated']> = {};
       for (const [rk, rv] of Object.entries(pr.rated ?? {})) {
         if (!rv) continue;
         const ms = rv.firstMs ?? pr.times?.[rk as Rules] ?? pr.best ?? 0;
-        rated[rk as Rules] = { at: rv.at, pr: newPr, s: perfScore(ms, par, rk as RatedRules), firstMs: ms };
+        rated[rk as Rules] = { at: rv.at, pr: newPr, s: perfScore(ms, par, rk as RatedRules), firstMs: ms, v: RATING.version };
       }
       const ms = pr.times?.[RULES_OF[pr.medal ?? 'bronze'] as Rules] ?? pr.best;
       updates.push({ key, rated, pts: pr.medal ? points(z.rows, mega, pr.medal, ms, par) : pr.pts });
-      if (updates.length % 40 === 0) await new Promise(r => setTimeout(r, 0));
+      if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
     }
   }
   applyRatingRebuild(updates);
@@ -404,6 +407,14 @@ function refreshKnownPuzzles() {
 export function packsChanged() {
   invalidatePackCount();
   refreshKnownPuzzles();
+  // a game that came (back) brings the puzzles whose numbers are still of an older rating formula
+  scheduleRebuild();
+}
+let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
+/** rated solves and points of an older formula (from a game just imported, or another device's save): soon redone */
+function scheduleRebuild() {
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(() => { void rebuildRatings(); }, 1500);
 }
 
 /** the pack played last (its menu music plays on the home screen) */
@@ -1460,7 +1471,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const { pr, par } = puzzleRating(pz.rows, mega);
     const before = localStats(mode);
     const extra = {
-      rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs },
+      rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs, v: RATING.version },
       pts: (p: { medal?: Medal; times?: Partial<Record<string, number>> }) => points(pz.rows, mega, p.medal, p.times?.[RULES_OF[p.medal ?? 'bronze']], par),
     };
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];
@@ -1907,7 +1918,7 @@ function optionsScreen() {
       h('details', { class: 'opt-more' }, h('summary', {}, t('more')),
         h('p', { class: 'fine left' }, t('controls')),
         h('p', { class: 'fine left' }, t('musicNote')),
-        h('p', { class: 'fine left' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION + ' · MIT · ' + t('noGameData'))),
+        h('p', { class: 'fine left' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION + ' · GPL-3.0 · ' + t('noGameData'))),
       /[?&]debug/.test(location.search) ? h('button', { class: 'btn', onClick: () => textureInspector(screen, header('3DS textures', optionsScreen)) }, '3DS textures (debug)') : null)));
 }
 

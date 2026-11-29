@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 const API_VERSION = 2;
+const RATING_VERSION = 3; // game/rating.ts RATING.version: rated solves of other versions don't count
 const PART_MAX = 8 * 1024 * 1024; // the app uploads packs in 4 MB parts (below the usual post_max_size)
 const PACK_MAX = 512 * 1024 * 1024; // one pack on the server (zip or split). Local folder import is not this.
 const BLOB_MAX = 256 * 1024 * 1024; // one shared file (music, pictures)
@@ -43,7 +44,7 @@ set_exception_handler(function (Throwable $e) { error_log('momogram: ' . $e); fa
 // ---- database (tables are made on first use) ----
 // everything lives in a randomly named folder inside data_dir, so nothing can be fetched by guessing its address
 // even where the host ignores .htaccess (nginx only)
-$base = rtrim(str_replace('\\', '/', (string)($cfg['data_dir'] ?? dirname(__DIR__, 2) . '/momogram-data')), '/');
+$base = rtrim(str_replace('\\', '/', (string)($cfg['data_dir'] ?? (is_dir(__DIR__ . '/data') ? __DIR__ . '/data' : dirname(__DIR__, 2) . '/momogram-data'))), '/');
 if (!is_dir($base) && !@mkdir($base, 0770, true)) fail('setup', 500, ['message' => "can't create $base"]);
 if (!is_file("$base/.htaccess")) @file_put_contents("$base/.htaccess", "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
 if (!is_file("$base/web.config")) @file_put_contents("$base/web.config", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><security><authorization><remove users=\"*\" roles=\"\" verbs=\"\" /><add accessType=\"Deny\" users=\"*\" /></authorization></security></system.webServer></configuration>\n");
@@ -288,6 +289,8 @@ switch ($a) {
             if (count($x['rated']) >= 8000 || !is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s'])) continue;
             $sc = (float)$rr['s']; $prr = (float)$rr['pr'];
             if (!is_string($rr['at']) || strlen($rr['at']) > 40 || $sc < 0 || $sc > 1 || $prr < 0 || $prr > 10000) continue;
+            // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
+            if ((int)($rr['v'] ?? 0) !== RATING_VERSION) continue;
             $x['rated'][] = ['at' => $rr['at'], 'pr' => $prr, 's' => $sc];
           }
           // the best time under the strictest rules it was played with
@@ -307,7 +310,7 @@ switch ($a) {
         }
       }
       foreach ($m as &$x) {
-        // PixELO: replayed from the rated solves in order (same as game/rating.ts RATING v2: start 500)
+        // PixELO: replayed from the rated solves in order (same as game/rating.ts: start 500)
         usort($x['rated'], fn($a, $b) => strcmp((string)$a['at'], (string)$b['at']));
         $elo = 500; $peak = 500; $n = 0;
         foreach ($x['rated'] as $rr) {

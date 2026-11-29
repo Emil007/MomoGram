@@ -1,76 +1,72 @@
 #!/usr/bin/env node
 /**
- * PixELO v2 calibration harness (uses the real rating.ts via esbuild).
- * Usage: node tools/calibrate-rating.mjs [sqlitePath]
+ * PixELO calibration check, with the real game/rating.ts.
+ *
+ *   node tools/calibrate-rating.mjs solves.json puzzles.json
+ *
+ * solves.json: [{ user, pack, puzzle, mode, times: { <rules>: ms } }, …]  (solves taken from server saves)
+ * puzzles.json: [{ pack, id, rows: ['#..#', …] }, …]                       (the solutions of those puzzles)
+ * Neither file belongs in the repo: both are made from players' saves and their games.
+ *
+ * Fair means: one player's mean score (0.5 = par) is about the same for every kind of puzzle. The script prints it
+ * per player for size bands, sparse/dense pictures and line-solver sweeps, and fits the par model again by least
+ * squares (log time = player + a·ln filled + b·ln empty + c·ln passes + d·notLogic), to compare with RATING.
  */
 import * as esbuild from 'esbuild';
-import { existsSync, unlinkSync } from 'fs';
+import { readFileSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'tools', '_rating_bundle.mjs');
-const sqlitePath = process.argv[2] || 'D:\\Dokumente\\Downloads\\momogram (4).sqlite';
+const [solvesPath, puzzlesPath] = process.argv.slice(2);
+if (!solvesPath || !puzzlesPath) { console.error('usage: node tools/calibrate-rating.mjs solves.json puzzles.json'); process.exit(2); }
 
-await esbuild.build({
-  entryPoints: [join(root, 'src/game/rating.ts')],
-  bundle: true,
-  format: 'esm',
-  platform: 'neutral',
-  outfile: out,
-  logLevel: 'silent',
-});
-const { puzzleRating, points, performance, replay, RATING, clearRatingCache } = await import(pathToFileURL(out).href);
+await esbuild.build({ stdin: { contents: "export * from './src/game/rating'; export { puzzleScore } from './src/game/difficulty';", resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent' });
+const { puzzleRating, performance, puzzleScore, RATING } = await import(pathToFileURL(out).href);
+unlinkSync(out);
 
-function grid(w, h, fillFn) {
-  return Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (fillFn(x, y) ? '#' : '.')).join(''));
+const rows = new Map(JSON.parse(readFileSync(puzzlesPath, 'utf8')).map(p => [p.pack + '/' + p.id, p.rows]));
+const samples = [];
+for (const s of JSON.parse(readFileSync(solvesPath, 'utf8'))) {
+  if ((s.mode ?? 'normal') !== 'normal') continue;
+  const r = rows.get(s.pack + '/' + String(s.puzzle).replace(/@(mega|color)$/, ''));
+  if (!r) continue;
+  for (const [rules, ms] of Object.entries(s.times ?? {})) {
+    if (!(ms > 500)) continue;
+    const sc = puzzleScore(r), { par } = puzzleRating(r, false);
+    samples.push({ user: s.user, ms, rules, par, area: sc.area, filled: sc.filled, passes: sc.passes, logic: sc.solvable, s: performance(ms, par, rules) });
+  }
 }
+console.log(`RATING v${RATING.version}: ${samples.length} timed solves with a known solution`);
 
-clearRatingCache();
-const fixtures = [
-  { name: 'sparse~5% 20x16', rows: grid(20, 16, (x, y) => (x + y * 3) % 19 === 0) },
-  { name: 'dense 10x10', rows: grid(10, 10, (x, y) => (x + y) % 2 === 0) },
-  { name: 'mid 15x15', rows: grid(15, 15, (x, y) => x % 3 !== 0 && y % 3 !== 0) },
-  { name: 'easy 5x5', rows: grid(5, 5, (x, y) => x === 2 || y === 2) },
-];
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const table = (title, key) => {
+  console.log('\n' + title);
+  const users = [...new Set(samples.map(x => x.user))];
+  for (const u of users) {
+    const by = new Map();
+    for (const x of samples.filter(x => x.user === u)) { const k = key(x); by.set(k, [...(by.get(k) ?? []), x.s]); }
+    console.log('  ' + u.padEnd(14) + [...by].sort().map(([k, v]) => `${k}: ${mean(v).toFixed(2)} (${v.length})`).join('   '));
+  }
+};
+table('mean score by size', x => x.area <= 30 ? '5x5' : x.area <= 110 ? '10x10' : x.area <= 230 ? '15x15' : 'big');
+table('mean score by density', x => x.filled / x.area < 0.25 ? 'sparse' : 'dense');
+table('mean score by line-solver sweeps', x => x.passes <= 2 ? '≤2' : x.passes <= 4 ? '3-4' : x.passes <= 7 ? '5-7' : '8+');
 
-console.log(`RATING v${RATING.version} start=${RATING.start}`);
-const bands = { '5': [], '10': [], '15': [], sparse: [] };
-for (const f of fixtures) {
-  const r = puzzleRating(f.rows, false);
-  const s2 = performance(2000, r.par, 'free');
-  console.log(`${f.name}: pr=${r.pr} par=${r.par}s  s@2s=${s2.toFixed(3)}  pts@plat/2s=${points(f.rows, false, 'platinum', 2000, r.par)}`);
-  if (f.name.startsWith('sparse')) bands.sparse.push(s2);
-  else if (f.name.includes('5x5')) bands['5'].push(s2);
-  else if (f.name.includes('10')) bands['10'].push(s2);
-  else if (f.name.includes('15')) bands['15'].push(s2);
+// least squares fit of the par model (normal equations, tiny)
+const users = [...new Set(samples.map(x => x.user))];
+const X = samples.map(x => [...users.map(u => (x.user === u ? 1 : 0)), Math.log(Math.max(1, x.filled)), Math.log(Math.max(1, x.area - x.filled)), Math.log(x.passes), x.logic ? 0 : 1]);
+const y = samples.map(x => Math.log(x.ms / 1000));
+const n = X[0].length, A = [...Array(n)].map(() => Array(n + 1).fill(0));
+X.forEach((row, i) => { for (let a = 0; a < n; a++) { for (let b = 0; b < n; b++) A[a][b] += row[a] * row[b]; A[a][n] += row[a] * y[i]; } });
+for (let c = 0; c < n; c++) {
+  let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+  [A[c], A[p]] = [A[p], A[c]];
+  if (Math.abs(A[c][c]) < 1e-12) continue;
+  for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k]; }
 }
-
-const fail = [];
-if (RATING.start !== 500) fail.push('start !== 500');
-const sparse = puzzleRating(fixtures[0].rows, false);
-const dense = puzzleRating(fixtures[1].rows, false);
-if (sparse.pr > 950) fail.push(`sparse pr still high: ${sparse.pr}`);
-if (sparse.par > 100) fail.push(`sparse par still long: ${sparse.par}`);
-if (points(fixtures[0].rows, false, 'platinum', 2000, sparse.par) > points(fixtures[1].rows, false, 'platinum', 2000, dense.par) * 1.6)
-  fail.push('sparse platinum points crush dense');
-
-// climb from 500 should not rocket past ~900 on only easy 5×5s
-const easy = puzzleRating(fixtures[3].rows, false);
-const solves = Array.from({ length: 12 }, (_, i) => ({
-  at: `2020-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
-  pr: easy.pr,
-  s: performance(3000, easy.par, 'easy'),
-}));
-const climb = replay(solves);
-console.log(`starter climb after 12 easy 5×5: elo=${climb.elo}`);
-if (climb.elo > 900) fail.push(`climbed past 900 on only 5×5s: ${climb.elo}`);
-
-console.log('sqlite:', sqlitePath, existsSync(sqlitePath) ? '(present — wire player bands offline if needed)' : 'MISSING');
-
-try { unlinkSync(out); } catch { /* */ }
-if (fail.length) {
-  console.error('FAIL', fail);
-  process.exit(1);
-}
-console.log('OK — fixture pass criteria met');
+const b = A.map((r, i) => r[n] / r[i]);
+console.log('\nfit: ln t = player + ' + ['ln filled', 'ln empty', 'ln passes', 'notLogic'].map((k, i) => `${b[users.length + i].toFixed(3)}·${k}`).join(' + '));
+console.log('     player speed (e^player): ' + users.map((u, i) => `${u} ${Math.exp(b[i]).toFixed(3)}`).join(', '));
+console.log(`     in RATING: parScale ${RATING.parScale}, filled ${RATING.parFilled}, empty ${RATING.parEmpty}, passes ${RATING.parPass}, notLogic ×${RATING.parNotLogic}`);

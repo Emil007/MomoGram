@@ -135,9 +135,11 @@ export interface PuzzleProgress {
   /** first solved (for "this week" in the high scores) */
   at?: string;
   /** PixELO: the first solve under each rule set (game/rating.ts); firstMs = clock used for that rated solve */
-  rated?: Partial<Record<Rules, { at: string; pr: number; s: number; firstMs?: number }>>;
-  /** points this puzzle is worth so far (its best result; only goes up) */
+  rated?: Partial<Record<Rules, { at: string; pr: number; s: number; firstMs?: number; v?: number }>>;
+  /** points this puzzle is worth so far (its best result; only goes up while the formula stays the same) */
   pts?: number;
+  /** the rating formula (RATING.version) pts was worked out with */
+  rv?: number;
 }
 
 /** Mega puzzles are a game of their own: progress, points and PixELO are counted apart */
@@ -413,7 +415,7 @@ export function packProgress(packId: string): Array<[string, PuzzleProgress]> {
 
 /** returns true when the medal is better than the one the puzzle had */
 export function recordClear(packId: string, puzzleId: string, totalMs: number, underLimit: boolean, medal?: Medal, rules?: Rules,
-  extra?: { rated?: { pr: number; s: number; firstMs?: number }; pts?: (best: PuzzleProgress) => number }): boolean {
+  extra?: { rated?: { pr: number; s: number; firstMs?: number; v?: number }; pts?: (best: PuzzleProgress) => number }): boolean {
   loadActive(); // another tab / the installed app may have saved meanwhile: never write back an old copy
   const k = packId + '/' + puzzleId;
   const p = progress[k] ?? {};
@@ -428,26 +430,25 @@ export function recordClear(packId: string, puzzleId: string, totalMs: number, u
   if (better) p.medal = medal;
   if (underLimit) p.underLimit = true;
   if (p.best === undefined || totalMs < p.best) p.best = totalMs;
-  if (extra?.pts) p.pts = Math.max(p.pts ?? 0, extra.pts(p));
+  if (extra?.pts) {
+    // points of an older formula are replaced, not topped up
+    const now = extra.pts(p);
+    p.pts = (p.rv ?? 0) === RATING.version ? Math.max(p.pts ?? 0, now) : now;
+    if (Object.values(p.rated ?? {}).every(r => !r || r.v === RATING.version)) p.rv = RATING.version;
+  }
   progress[k] = p;
   persist([packId]);
   packProgressChanged(packId);
   return better;
 }
 
-const ratingVerKey = () => pk('ratingVer');
-export function ratingVersionStored(): number {
-  return Number(localStorage.getItem(ratingVerKey()) || 0) || 0;
+/** true when this puzzle's points or rated solves were worked out with an older rating formula */
+export function needsRating(p: PuzzleProgress): boolean {
+  return !!p.cleared && ((p.medal !== undefined && (p.rv ?? 0) < RATING.version) || Object.values(p.rated ?? {}).some(r => r && r.v !== RATING.version));
 }
-export function setRatingVersionStored(v: number) {
-  localStorage.setItem(ratingVerKey(), String(v));
-}
-/** true when PixELO/points need a full rebuild for RATING.version */
-export function needsRatingRebuild(): boolean {
-  return ratingVersionStored() < RATING.version;
-}
-/** overwrite rated pr/s (and optional pts) after a formula bump; marks version current when done */
+/** overwrite rated pr/s and points with the current formula's numbers */
 export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number }>) {
+  if (!updates.length) return;
   loadActive();
   const packs = new Set<string>();
   for (const u of updates) {
@@ -455,11 +456,10 @@ export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNulla
     if (!p) continue;
     p.rated = u.rated;
     if (u.pts !== undefined) p.pts = u.pts;
+    p.rv = RATING.version;
     packs.add(u.key.slice(0, u.key.indexOf('/')));
   }
-  setRatingVersionStored(RATING.version);
   if (packs.size) persist([...packs]);
-  else persist();
 }
 
 export function resetProgress(packId: string) {
@@ -730,10 +730,17 @@ function bestOf(a: PuzzleProgress | undefined, b: PuzzleProgress): PuzzleProgres
   }
   if (a.at && b.at) out.at = a.at < b.at ? a.at : b.at;
   // points: the higher; rated solves: per rule set the earlier one
-  if (a.pts !== undefined || b.pts !== undefined) out.pts = Math.max(a.pts ?? 0, b.pts ?? 0);
+  // numbers of the newer rating formula win; with the same formula the higher points
+  const ra = a.rv ?? 0, rb = b.rv ?? 0;
+  if (a.pts !== undefined || b.pts !== undefined) out.pts = ra === rb ? Math.max(a.pts ?? 0, b.pts ?? 0) : ra > rb ? a.pts : b.pts;
+  if (ra || rb) out.rv = Math.max(ra, rb); else delete out.rv;
   if (a.rated || b.rated) {
     out.rated = { ...a.rated };
-    for (const [r, v] of Object.entries(b.rated ?? {})) { const o = out.rated[r as Rules]; if (!o || (v && v.at < o.at)) out.rated[r as Rules] = v; }
+    for (const [r, v] of Object.entries(b.rated ?? {})) {
+      const o = out.rated[r as Rules];
+      if (!v) continue;
+      if (!o || (v.v ?? 0) > (o.v ?? 0) || ((v.v ?? 0) === (o.v ?? 0) && v.at < o.at)) out.rated[r as Rules] = v;
+    }
   }
   return out;
 }

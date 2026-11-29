@@ -1,4 +1,4 @@
-// MomoGram's own starter puzzles (original designs, part of MomoGram and MIT licensed), playable without any ROM.
+// MomoGram's own starter puzzles (original designs, part of MomoGram and GPL-3.0 licensed with it), playable without any ROM.
 import type { Pack } from './format';
 
 // colour puzzles (Color mode only), original MomoGram designs

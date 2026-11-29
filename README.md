@@ -16,7 +16,7 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <p align="center">
 <a href="https://github.com/Emil007/MomoGram/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Emil007/MomoGram?label=release&color=1f9be0"></a>
 <a href="https://github.com/Emil007/MomoGram/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Emil007/MomoGram/ci.yml?label=build"></a>
-<img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2fae5a">
+<img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-2fae5a">
 <img alt="No game data included" src="https://img.shields.io/badge/game%20data-not%20included-f39a2c">
 </p>
 
@@ -224,22 +224,19 @@ an earlier one (Picross S+ and the 3DS Picross e games, for example).
 
 MomoGram keeps two numbers for every player, and keeps them **twice**: once for normal puzzles and once for Mega puzzles (Mega is a game of its own). **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores have a tab for each. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
 
-Both start from what the line solver knows about a puzzle (`src/game/difficulty.ts`): **passes**, **filled** cells, and **area**. Sparse empty canvas no longer farms the same as a dense picture: an **effective area** scales with density. From that come three separate signals (same on every device) — puzzle **rating** (opponent skill), **par** (clock), and **points work** — see `RATING.version` 2 in `src/game/rating.ts`.
+Both start from the **par time**: the time a 1000-PixELO player needs for a puzzle. It is worked out from the solution alone (`src/game/rating.ts`), so it is the same on every device:
 
-| Band (after calibration) | Puzzle rating (about) |
-|---|---|
-| Easy 5×5 | ~400–550 |
-| Typical 10×10 | ~700–850 |
-| Hard 15×15 | ~1000–1200 |
-| Expert / deep not-logic | above that |
+> par = 0.095 s · filled^1.0 · empty^0.18 · passes^1.6, ×2.35 when line logic alone can't solve it, ×1.25 for Mega
 
-Colour mode uses the same black-and-white `rows` path for rating for now (plus Mega multipliers where they apply).
+*Filled* cells cost marking time, *empty* ones little, and *passes* (how many sweeps the line solver needs) is the thinking. The numbers were fitted to about 200 real timed solves of two players, 5×5 to 20×20 (`tools/calibrate-rating.mjs` checks them against solves from a server's saves). With them, a player scores about the same against par on 5×5, 10×10, 15×15 and big sparse pictures alike, so no kind of puzzle raises PixELO or points by itself. A few par times: a simple 5×5 about 6 s, a 10×10 that needs some thinking 1–2 min, a hard 15×15 10–15 min.
+
+Colour mode uses the black-and-white solution for the par time.
 
 ### Points: everything you've solved
 
 Points only go up. Every puzzle is worth **its best result, once**:
 
-- **Base** from effort-aligned work on effective area and passes, +5 if it can't be solved line by line.
+- **Base** from the effort, the par time: 5 · (1 + ln(par / 10 s)), at least 5.
 - **× medal** (flair multiplier on the points): 🥉 bronze ×1, 🥈 silver ×2, 🥇 gold ×3, 💠 platinum ×4. Lazy mode on Gold scores as Silver.
 - **+ speed bonus:** up to +50 % for a time under par (none at par or slower). Gold and platinum keep **separate** best times so a later gold run cannot inflate a platinum’s speed bonus.
 - **× 1.25** for Mega puzzles.
@@ -248,14 +245,14 @@ When you do better later, you get only the difference. A daily clear records on 
 
 ### PixELO: how good you are
 
-PixELO is a rating like in chess, where every puzzle is an opponent with its own rating. Everyone starts at **500**.
+PixELO is a rating like in chess: every rated solve is a game against a 1000 player, the one the par times are made for. How hard a puzzle is is already in its par time, so a big puzzle isn't a stronger opponent as well (that would count its difficulty twice). Everyone starts at **500**.
 
 1. **Which solves count:** the **first solve of a puzzle under each rule set** (Bronze, Silver, Gold, and Platinum’s own slot), so one puzzle can be rated more than once. Replays are unrated; leaving a puzzle costs nothing.
 2. **Your score for a solve,** between 0 and 1, from your time against the par time: score = 1 / (1 + (time / par)^1.5). At par you score 0.5. Help makes the time count longer: Bronze (mistakes caught for you) ×1.5, logic hints ×1.2, each hint-roulette spin +30 s.
-3. **What was expected** against that puzzle: expected = 1 / (1 + 10^((puzzle − you) / 400)).
+3. **What was expected** of you: expected = 1 / (1 + 10^((1000 − you) / 400)).
 4. **The change:** K · (score − expected), rounded. K is 40 for your first 15 rated solves and 20 after that. Until then PixELO is *provisional* ("?"). Floor 100.
 
-When the formula version bumps, saved PixELO and points are **fully rebuilt** from stored times (and `firstMs` on new rated solves). Constants live in `src/game/rating.ts` (`RATING`); `tools/calibrate-rating.mjs` checks sparse vs dense fixtures.
+When the formula changes (`RATING.version`), the app works points and rated solves out again from the stored times, for every puzzle whose game is on the device. Until then, older rated solves don't count, so devices and the server never mix two formulas. Constants live in `src/game/rating.ts` (`RATING`).
 
 ## Platforms
 
@@ -341,6 +338,6 @@ Every interface language is one file in [`src/i18n/`](src/i18n): `en.json`, `de.
 
 ## License
 
-MIT for MomoGram's own code and its starter puzzles. Picross is a trademark of Nintendo; the game titles
+GPL-3.0-or-later for MomoGram's own code and its starter puzzles (the build includes the GPL Oodle decoder ooz-wasm for Unreal Engine games, see [LICENSE](LICENSE)). Picross is a trademark of Nintendo; the game titles
 named in the table of supported games are trademarks of their owners (Nintendo, Jupiter, Hudson, Success and others). MomoGram is an
 unofficial fan project, not affiliated with or endorsed by them.
