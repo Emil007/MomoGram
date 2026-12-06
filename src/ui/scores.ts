@@ -37,18 +37,19 @@ function fastestList(packId: string, puzzleId: string): HTMLElement | null {
   // points already include the medal (harder rules score more). The same points: the shorter time ranks higher.
   // an older server sends no points: then the stricter rules still come first, and time breaks the tie.
   const byPoints = list.every(e => typeof e[4] === 'number');
-  list.sort((a, b) => byPoints ? (b[4] ?? 0) - (a[4] ?? 0) || a[1] - b[1] : (RULE_RANK[a[2] ?? ''] ?? 3) - (RULE_RANK[b[2] ?? ''] ?? 3) || a[1] - b[1]);
+  list.sort((a, b) => byPoints ? (b[4] ?? 0) - (a[4] ?? 0) || a[1] - b[1] : (RULE_RANK[a[2] ?? ''] ?? 4) - (RULE_RANK[b[2] ?? ''] ?? 4) || a[1] - b[1]);
   return h('p', { class: 'fastest' }, '🏆 ' + t('puzzleBest') + ': ',
     ...list.slice(0, 3).map(([n, ms, r, m, pts], k) => h('span', { class: n === me.name ? 'me' : '', title: (r ? rulesName(r as PlayRules) + ' · ' : '') + formatTime(ms) },
       `${k + 1}. ${n} ${byPoints ? pts : formatTime(ms)}`,
       byPoints ? h('small', {}, ' ' + formatTime(ms)) : null,
       m ? medalEl(m as Medal) : r ? h('i', { class: 'rule-tag r-' + r }, rulesName(r as PlayRules).slice(0, 1)) : null)));
 }
-const RULE_RANK: Record<string, number> = { free: 0, hard: 0, normal: 1, easy: 2 };
+// the same order as the server's (api.php): Platinum is the strictest
+const RULE_RANK: Record<string, number> = { platinum: 0, free: 1, hard: 1, normal: 2, easy: 3 };
 /** a puzzle's best time under the strictest rules it was solved with (older progress: its best time, rules unknown) */
 function strictestTime(p: { best?: number; times?: Partial<Record<string, number>> }): [number, string] | null {
   let pick: [number, string] | null = null;
-  for (const [r, ms] of Object.entries(p.times ?? {})) if (ms !== undefined && (!pick || (RULE_RANK[r] ?? 3) < (RULE_RANK[pick[1]] ?? 3) || ((RULE_RANK[r] ?? 3) === (RULE_RANK[pick[1]] ?? 3) && ms < pick[0]))) pick = [ms, r];
+  for (const [r, ms] of Object.entries(p.times ?? {})) if (ms !== undefined && (!pick || (RULE_RANK[r] ?? 4) < (RULE_RANK[pick[1]] ?? 4) || ((RULE_RANK[r] ?? 4) === (RULE_RANK[pick[1]] ?? 4) && ms < pick[0]))) pick = [ms, r];
   // older progress has no times per rules: its medal tells which rules it was played with
   const medal = (p as { medal?: string }).medal;
   return pick ?? (p.best !== undefined ? [p.best, medal ? RULES_OF[medal] ?? '' : ''] : null);

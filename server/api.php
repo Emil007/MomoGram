@@ -109,15 +109,17 @@ function withLock(string $name, callable $fn) {
     try { return $fn(); }
     finally { $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$name]); }
   }
+  // SQLite: a write lock on the whole database. PDO's commit()/rollBack() only know transactions PDO started itself,
+  // so this one is ended with plain SQL too. A fail() inside exits, and SQLite rolls back when the connection closes.
   $db->exec('BEGIN IMMEDIATE');
   $ok = false;
   try {
     $r = $fn();
-    $db->commit();
+    $db->exec('COMMIT');
     $ok = true;
     return $r;
   } finally {
-    if (!$ok && $db->inTransaction()) $db->rollBack();
+    if (!$ok) { try { $db->exec('ROLLBACK'); } catch (Throwable $e) { /* already ended */ } }
   }
 }
 function tooManyFails(): bool {
