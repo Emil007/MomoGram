@@ -21,6 +21,7 @@ export function serverHost(u = localStorage.getItem(SKEY) || ''): string { retur
 export function setServerUrl(u: string) {
   const host = serverHost(u);
   if (host) localStorage.setItem(SKEY, 'https://' + host); else localStorage.removeItem(SKEY);
+  apiVersion = 0; // another server may speak another version
 }
 /** the account name of a login the server dropped (shown until the player logs in again) */
 export function loggedOut(): string | null { return localStorage.getItem('momogram.loggedout.' + activeProfile().id); }
@@ -47,8 +48,8 @@ async function call(a: string, opts: { method?: string; json?: unknown; body?: B
   // a request that never answers (phone put away mid-request) must not block all later syncs
   const ctl = new AbortController();
   opts.signal?.addEventListener('abort', () => ctl.abort());
-  // pack_split embeds the full pack.json (large libraries); blob / upload_part transfers can be many MB
-  const long = opts.raw || a === 'upload_part' || a === 'pack_split' || a === 'pack_put';
+  // pack_split embeds the full pack.json (large libraries); blob / upload_part / blob_part transfers can be many MB
+  const long = opts.raw || a === 'upload_part' || a === 'blob_part' || a === 'pack_split' || a === 'pack_put';
   const timeout = window.setTimeout(() => ctl.abort(), long ? 300000 : 30000);
   let r: Response;
   try { r = await fetch(endpoint(a, opts.args), { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, keepalive: opts.keepalive, signal: ctl.signal }); }
@@ -153,10 +154,12 @@ async function syncOnce(): Promise<boolean> {
     const mine = makeSave();
     if (mine.profile.id !== profileId) return changed;
     // nothing new here: don't write the same thing back
-    if (got.rev && isSaveFile(got.data) && sameContent(got.data, mine)) { storeAccount({ ...a, rev: got.rev, synced: new Date().toISOString() }, profileId); return changed; }
+    // signed out (or in again) while the request ran: don't bring the old login back
+    const still = () => account()?.token === a.token && activeProfile().id === profileId;
+    if (got.rev && isSaveFile(got.data) && sameContent(got.data, mine)) { if (still()) storeAccount({ ...a, rev: got.rev, synced: new Date().toISOString() }, profileId); return changed; }
     try {
       const put = await call('save', { method: 'PUT', json: mine, args: { rev: got.rev } });
-      storeAccount({ ...a, rev: put.rev, synced: new Date().toISOString() }, profileId);
+      if (still()) storeAccount({ ...a, rev: put.rev, synced: new Date().toISOString() }, profileId);
       return changed;
     } catch (e) {
       if (e instanceof ServerError && e.code === 'changed') continue; // another device saved meanwhile: merge again
@@ -191,7 +194,7 @@ function flush() {
   const body = JSON.stringify(makeSave());
   if (body.length > 60000) { sync(); return; } // too big for a keepalive request: try normally
   call('save', { method: 'PUT', body, args: { rev: a.rev }, keepalive: true })
-    .then(r => storeAccount({ ...a, rev: r.rev, synced: new Date().toISOString() }))
+    .then(r => { if (account()?.token === a.token) storeAccount({ ...a, rev: r.rev, synced: new Date().toISOString() }); })
     .catch(() => sync());
 }
 
@@ -274,8 +277,9 @@ export async function uploadPackSplit(id: string, meta: ServerPack['meta'], pack
 /** the server's API version (2: split packs) */
 let apiVersion = 0;
 export async function serverApi(): Promise<number> {
-  if (!apiVersion) { try { apiVersion = (await call('info')).api ?? 1; } catch { apiVersion = 1; } }
-  return apiVersion;
+  if (apiVersion) return apiVersion;
+  // a failed request (offline) is not remembered: the next call asks again
+  try { apiVersion = (await call('info')).api ?? 1; return apiVersion; } catch { return 1; }
 }
 export async function deleteServerPack(id: string) { await call('pack_delete', { method: 'POST', args: { id } }); }
 export async function uploadPack(id: string, meta: ServerPack['meta'], zip: Uint8Array, progress?: (done: number) => void) {
