@@ -58,7 +58,7 @@
 // (see VERIFIED.md; this is also the XAPK's own icon.png).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
-import { numberedLevels } from './android';
+import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';
 import { unzipSync } from 'fflate';
 import { readBundle, readSerialized, textAsset } from '../../rom/unity';
 import { puzzleScore } from '../../game/difficulty';
@@ -464,6 +464,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.gamefox.eyes')) return false;
     try {
       const entries = entriesOf(data);
       const bundle = bundleFromEntries(entries);
@@ -488,19 +490,21 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder: its assets/bin/Data/data.unity3d live here
-      if (/^assets\/bin\/Data\/data\.unity3d$/i.test(n)) roots.add(n.slice(0, n.indexOf('assets/')) || '.');
+      const r = apkRoot(n, /^assets\/bin\/Data\/data\.unity3d$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !n.startsWith(root)) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
-      } else all.push({ name: root === '.' ? n : n.slice(root.length + 1), data });
+      } else all.push({ name: rel, data });
     }
     const bundle = bundleFromEntries(all);
     if (!bundle) throw new Error('Not an Eyes Nonogram APK: assets/bin/Data/data.unity3d not found.');

@@ -1,4 +1,4 @@
-// Vorbis setup headers for the FMOD (FSB5) encoder settings Jupiter's Switch games use, keyed by the CRC32
+// Vorbis setup headers for the FMOD (FSB5) encoder settings the supported Switch games use, keyed by the CRC32
 // that FSB5 stores instead of the header. Generated with libvorbis (vorbis_encode_setup_vbr with the quality,
 // channels and rate given) and checked against the CRC. Each: [blocksize short, long, base64 setup packet].
 export const VORBIS_SETUPS: Record<number, [number, number, string]> = {

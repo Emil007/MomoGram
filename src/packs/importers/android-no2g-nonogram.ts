@@ -47,6 +47,7 @@
 // distribution. An already-extracted base APK or a picked folder is handled by the Set variant
 // below (same read path).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon } from '../format';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
 // package groups use chapter-style folders (20 packs per group) — see packFromEntries
@@ -478,6 +479,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.mkene.no2g')) return false;
     return bundleDetect(data);
   },
   read(data, fileName) {
@@ -493,23 +496,21 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (PKG_RE.test(n) || PKG_DIR_RE.test(n)) {
-        const r = n.slice(0, n.indexOf('assets/'));
-        roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
-      }
+      const r = apkRoot(n, PKG_RE) ?? apkRoot(n, PKG_DIR_RE);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

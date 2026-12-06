@@ -73,7 +73,8 @@ export class NdsRom {
     this.title = td.decode(data.subarray(0, 12)).replace(/\0+$/, '');
     this.gameCode = td.decode(data.subarray(12, 16));
     const fatOff = u32(data, 0x48), fatSize = u32(data, 0x4c);
-    for (let i = 0; i < fatSize / 8; i++) this.fat.push([u32(data, fatOff + i * 8), u32(data, fatOff + i * 8 + 4)]);
+    // the FAT cannot hold more entries than fit in the file (a damaged size would loop for minutes)
+    for (let i = 0; i < fatSize / 8 && fatOff + i * 8 + 8 <= data.length; i++) this.fat.push([u32(data, fatOff + i * 8), u32(data, fatOff + i * 8 + 4)]);
     this.readFnt(u32(data, 0x40));
   }
 
@@ -84,16 +85,25 @@ export class NdsRom {
   }
 
   private readFnt(fnt: number) {
-    const d = this.data;
+    const d = this.data, n = d.length;
+    // a truncated or damaged ROM must not loop: every read stays inside the file, each directory is
+    // walked once and the entry count is capped (a real DS file system has far fewer than 65536 entries)
+    const seen = new Set<number>();
+    let entries = 0;
+    const td = new TextDecoder('latin1');
     const walk = (dirId: number, path: string) => {
+      if (seen.has(dirId & 0xfff)) return;
+      seen.add(dirId & 0xfff);
       const entry = fnt + (dirId & 0xfff) * 8;
+      if (entry + 8 > n) return;
       let p = fnt + u32(d, entry);
       let fileId = u16(d, entry + 4);
-      for (;;) {
+      while (p < n && entries++ < 0x10000) {
         const t = d[p++];
         if (t === 0) break;
         const len = t & 0x7f;
-        const name = new TextDecoder('latin1').decode(d.subarray(p, p + len));
+        if (p + len + (t & 0x80 ? 2 : 0) > n) break;
+        const name = td.decode(d.subarray(p, p + len));
         p += len;
         if (t & 0x80) {
           const sub = u16(d, p);
@@ -104,7 +114,7 @@ export class NdsRom {
         }
       }
     };
-    walk(0xf000, '');
+    if (fnt < n) walk(0xf000, '');
   }
 
   file(id: number): Uint8Array {

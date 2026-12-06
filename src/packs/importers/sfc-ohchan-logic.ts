@@ -11,6 +11,7 @@
 // 300 puzzles, numbered 001-300 as in the game; the game's four levels start where the sizes start over
 // (Level 2 at 090, checked in the game).
 import { registerImporter } from './index';
+import { sfcImporter } from '../../rom/sfc';
 import { Pack, PackLevel, PackPuzzle, rowsFromBits } from '../format';
 
 const SIZE = [5, 10, 15, 20, 25, 30];
@@ -85,9 +86,9 @@ function readOhchan(d: Uint8Array): Pack {
   };
 }
 
-registerImporter({
+registerImporter(sfcImporter({
   name: "Oh-chan no Oekaki Logic (Super Famicom)",
   version: 1, // raise when the importer reads more or reads differently
   detect: d => /^OHCHAN NO LOGIC/.test(loRomTitle(d)),
   read: d => [readOhchan(d)],
-});
+}));

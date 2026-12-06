@@ -9,6 +9,7 @@ import { unzlibSync } from 'fflate';
 import { oodle } from './oodle';
 
 const MAGIC = 0x5a6f12e1;
+const ENCRYPTED = 'The pak is encrypted. MomoGram decrypts nothing.';
 
 function u32(d: Uint8Array, o: number): number {
   return d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24);
@@ -57,6 +58,8 @@ function index(pak: Uint8Array): Entry[] {
   let mp = -1;
   for (let o = pak.length - 4; o >= Math.max(0, pak.length - 1024); o--) if (u32(pak, o) === MAGIC) { mp = o; break; }
   if (mp < 0) throw new Error('Not a pak file.');
+  // from version 7 the footer starts with the key guid and an "index is encrypted" byte, right before the magic
+  if (u32(pak, mp + 4) >= 7 && pak[mp - 1] === 1) throw new Error(ENCRYPTED);
   const idxOff = u64(pak, mp + 8), idxSize = u64(pak, mp + 16);
   if (idxOff <= 0 || idxSize <= 0 || idxOff + idxSize > pak.length) throw new Error('Pak index is not readable.');
   const idx = pak.subarray(idxOff, idxOff + idxSize);
@@ -184,6 +187,8 @@ function fstr(d: Uint8Array, p: number): { s: string; next: number } | null {
 export async function readUe5File(pak: Uint8Array, want: (name: string) => boolean): Promise<Uint8Array | null> {
   const start = pak.length - 221;
   if (start < 0) return null;
+  // footer: key guid (16), "index is encrypted" (1), magic, …
+  if (u32(pak, start + 17) === MAGIC && pak[start + 16] === 1) throw new Error(ENCRYPTED);
   const idxOff = u64(pak, start + 25), idxSize = u64(pak, start + 33);
   if (idxOff <= 0 || idxOff + idxSize > pak.length) return null;
   const methods: string[] = [];
@@ -225,6 +230,7 @@ export async function readUe5File(pak: Uint8Array, want: (name: string) => boole
   const compField = (bits >> 23) & 0x3f;
   const comp = compField === 0 ? -1 : compField - 1;
   const encr = (bits >> 22) & 1;
+  if (encr) throw new Error(ENCRYPTED);
   let blocks = (bits >> 6) & 0xffff;
   let bsize = bits & 0x3f;
   if (bsize === 0x3f) { bsize = u32(encoded, q); q += 4; } else bsize <<= 11;

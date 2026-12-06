@@ -1,6 +1,6 @@
 // Reading and writing packs: the .momopack file (one zip with the pack and all its files) and the user's game
 // files, from loose files or archives.
-import { Pack, PackAsset, validatePack, pickAny, Lang } from './format';
+import { Pack, PackAsset, packProblem, pickAny, Lang } from './format';
 import { alreadyRead, importGameFile, importFileSet } from './importers/index';
 import './importers/all';
 import { storage } from '../store';
@@ -55,7 +55,10 @@ export async function readEntries(entries: Array<{ name: string; data: Uint8Arra
     if (!/(^|\/)pack\.json$/i.test(e.name)) continue;
     let p: any;
     try { p = JSON.parse(new TextDecoder().decode(e.data)); } catch { continue; }
-    if (!validatePack(p)) continue;
+    // a pack file from anywhere: one that would break the pack list or later imports is left out, with the reason
+    // (a game's own file of that name is no pack and stays quiet)
+    const why = packProblem(p);
+    if (why) { if (p?.format === 'momogram-pack') out.msgs.push(`✕ ${e.name}: ${why}`); continue; }
     used.add(e.name);
     const base = e.name.replace(/[^/]*$/, '');
     const dir = base + 'assets/';

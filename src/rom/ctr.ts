@@ -71,15 +71,23 @@ export function readCtr(d: Uint8Array): CtrTitle {
   const f = r.subarray(l3);
   const dmo = u32(f, 0x0c), fmo = u32(f, 0x1c), fdo = u32(f, 0x24);
   const files: CtrFile[] = [];
-  const name = (o: number, len: number) => { let s = ''; for (let k = 0; k < len; k += 2) s += String.fromCharCode(u16(f, o + k)); return s; };
+  // a damaged RomFS (offsets past the end read as 0) must not loop: every entry has to lie inside the
+  // metadata, each directory and file entry is visited once, and the number of entries is capped
+  const seenDir = new Set<number>(), seenFile = new Set<number>();
+  let entries = 0;
+  const inF = (o: number, len: number) => o >= 0 && o + len <= f.length;
+  const name = (o: number, len: number) => { let s = ''; if (!inF(o, len)) return s; for (let k = 0; k < len; k += 2) s += String.fromCharCode(u16(f, o + k)); return s; };
   const dir = (o: number, path: string) => {
+    if (seenDir.has(o) || !inF(dmo + o, 0x18) || entries++ > 0x40000) return;
+    seenDir.add(o);
     const child = u32(f, dmo + o + 8), first = u32(f, dmo + o + 12), nl = u32(f, dmo + o + 0x14);
     const p = o ? path + name(dmo + o + 0x18, nl) + '/' : '/';
-    for (let fo = first; fo !== 0xffffffff; fo = u32(f, fmo + fo + 4)) {
+    for (let fo = first; fo !== 0xffffffff && !seenFile.has(fo) && inF(fmo + fo, 0x20) && entries++ <= 0x40000; fo = u32(f, fmo + fo + 4)) {
+      seenFile.add(fo);
       const off = fdo + u32(f, fmo + fo + 8), size = u32(f, fmo + fo + 0x10);
       files.push({ path: p + name(fmo + fo + 0x20, u32(f, fmo + fo + 0x1c)), data: f.subarray(off, off + size) });
     }
-    for (let c = child; c !== 0xffffffff; c = u32(f, dmo + c + 4)) dir(c, p);
+    for (let c = child; c !== 0xffffffff && !seenDir.has(c) && inF(dmo + c, 0x18); c = u32(f, dmo + c + 4)) dir(c, p);
   };
   dir(0, '');
   return { productCode, titleId, names, files, iconColors, icon };

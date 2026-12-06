@@ -5,6 +5,7 @@
 import { registerImporter, importAsk, ImportCancelled } from './index';
 import { Pack, PackLevel, PackPuzzle, PackIcon, Text } from '../format';
 import { Apk, openApk, apkIcon, apkLabel } from '../../rom/apk';
+import { inflateSync } from 'fflate';
 
 export interface AndroidGame {
   name: string;
@@ -39,6 +40,36 @@ export function registerAndroidGame(g: AndroidGame) {
       return packs;
     },
   });
+}
+
+/**
+ * A cheap first look for the importers that unpack a whole package: false only when the file is an Android package
+ * (or a wrapper holding one) of another app. openApk reads just the zip directory and the manifest and keeps the
+ * result per file, so all importers share that one look and an unsupported APK is never unpacked ~15 times. A file
+ * it can't open as a package is left to the importer's own markers, as before. The importers matched the package
+ * as text in the manifest, so this matches it as part of the name too.
+ */
+export function maybePackage(data: Uint8Array, pkg: string): boolean {
+  const apk = isZip(data) ? openApk(data) : null;
+  return !apk || apk.pkg.includes(pkg);
+}
+
+/**
+ * Where an unpacked APK sits in a pick, for a set importer's find(): `inApk` is a path inside the APK (anchored at
+ * its top, like /^assets\/…$/). An unpacked archive names that file "assets/…" (root '.'), a picked folder
+ * "<folder>/assets/…" (root "<folder>/", always with the slash, so apkRel can cut it off as it is).
+ */
+export function apkRoot(name: string, inApk: RegExp): string | null {
+  if (inApk.test(name)) return '.';
+  for (let i = name.indexOf('/'); i >= 0; i = name.indexOf('/', i + 1)) if (inApk.test(name.slice(i + 1))) return name.slice(0, i + 1);
+  return null;
+}
+
+/** a file's path inside the APK at `root` (see apkRoot), or null when it lies outside it */
+export function apkRel(root: string, name: string): string | null {
+  if (root === '.') return name;
+  const pre = root.endsWith('/') ? root : root + '/';
+  return name.startsWith(pre) ? name.slice(pre.length) : null;
 }
 
 /** average of opaque pixels that pass a test, as #rrggbb */
@@ -110,3 +141,49 @@ export function addMusic(p: Pack, files: Array<{ name: string; data: Uint8Array 
 
 /** a picture with at least one filled and one empty cell (anything else is no puzzle) */
 export const isPuzzle = (rows: string[]) => rows.some(r => r.includes('#')) && rows.some(r => r.includes('.'));
+
+/** one gzip member that unpacks whole: its deflate data ends in a final block and gives the size its trailer names */
+function gunzipMember(m: Uint8Array): Uint8Array | null {
+  if (m.length < 18 || m[0] !== 0x1f || m[1] !== 0x8b || m[2] !== 8) return null;
+  const flg = m[3];
+  let p = 10;
+  if (flg & 4) p += 2 + (m[p] | (m[p + 1] << 8));
+  if (flg & 8) { while (p < m.length && m[p]) p++; p++; }
+  if (flg & 16) { while (p < m.length && m[p]) p++; p++; }
+  if (flg & 2) p += 2;
+  if (p > m.length - 8) return null;
+  const size = (m[m.length - 4] | (m[m.length - 3] << 8) | (m[m.length - 2] << 16) | (m[m.length - 1] << 24)) >>> 0;
+  if (size > 256 * 1024 * 1024) return null;
+  try {
+    const out = inflateSync(m.subarray(p, m.length - 8));
+    return out.length === size ? out : null;
+  } catch { return null; }
+}
+
+/**
+ * A stream of concatenated gzip members split into the unpacked members. "1f 8b 08" marks where a member may start,
+ * but those bytes can also occur inside compressed data: a member cut there does not unpack whole, so it is tried
+ * again up to the next mark (a few times at most), and a mark inside a member never costs that member or shifts the
+ * ones after it. `count` (when the file's header names it): how many members there must be.
+ */
+export function splitGzipMembers(data: Uint8Array, count?: number): Uint8Array[] {
+  const starts: number[] = [];
+  for (let i = 0; i + 3 <= data.length; i++) if (data[i] === 0x1f && data[i + 1] === 0x8b && data[i + 2] === 0x08) starts.push(i);
+  const out: Uint8Array[] = [];
+  for (let k = 0; k < starts.length;) {
+    let got: Uint8Array | null = null, j = k + 1;
+    for (; j <= starts.length && j <= k + 8; j++) {
+      got = gunzipMember(data.subarray(starts[k], j < starts.length ? starts[j] : data.length));
+      if (got) break;
+    }
+    if (got) { out.push(got); k = j; } else k++; // no member starts here
+  }
+  if (count !== undefined && out.length !== count) throw new Error(`${out.length} of the ${count} resources could be unpacked; refusing to number the puzzles wrongly.`);
+  return out;
+}
+
+/** the resource count an Easybrain .ebr bundle names in its header (u32 at +9), when it has that header */
+export function ebrCount(d: Uint8Array): number | undefined {
+  if (d.length < 13 || d[0] !== 0xe4 || d[1] !== 0x07 || d[2] !== 0xe8 || d[3] !== 0x03) return undefined;
+  return (d[9] | (d[10] << 8) | (d[11] << 16) | (d[12] << 24)) >>> 0;
+}

@@ -44,7 +44,7 @@
 // shipped as the pack icon (also identical to the XAPK's own icon.png; see VERIFIED.md).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
-import { numberedLevels } from './android';
+import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';
 import { unzipSync, unzlibSync, inflateSync } from 'fflate';
 
 type Entry = { name: string; data: Uint8Array };
@@ -305,6 +305,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.mobirix.nonogram')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -321,10 +323,8 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder: its assets/Easy|Normal|Hard|Special live here
-      if (/^assets\/(Easy|Normal|Hard)\/[A-Za-z]+\d+$/i.test(n) || /^assets\/Special\/\d+_\d+\/\d+_\d+$/i.test(n)) {
-        const r = n.slice(0, n.indexOf('assets/'));
-        roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
-      }
+      const r = apkRoot(n, /^assets\/(Easy|Normal|Hard)\/[A-Za-z]+\d+$/i) ?? apkRoot(n, /^assets\/Special\/\d+_\d+\/\d+_\d+$/i);
+      if (r) roots.add(r);
       // an APK/XAPK/APKM/ZIP file inside the picked folder
     }
     return [...roots];
@@ -332,13 +332,13 @@ registerSetImporter({
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\/([^/]+\.(apk|xapk|apkm|apks|zip))$/i.test(n) || /\.(apk|xapk|apkm|apks|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

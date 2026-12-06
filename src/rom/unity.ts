@@ -47,7 +47,7 @@ class R {
   f64() { const v = this.dv.getFloat64(this.o, this.le); this.o += 8; return v; }
   u64() { const v = Number(this.dv.getBigUint64(this.o, this.le)); this.o += 8; return v; }
   i64() { const v = Number(this.dv.getBigInt64(this.o, this.le)); this.o += 8; return v; }
-  cstr() { const e = this.d.indexOf(0, this.o); const s = new TextDecoder().decode(this.d.subarray(this.o, e)); this.o = e + 1; return s; }
+  cstr() { const e = this.d.indexOf(0, this.o); if (e < 0) throw new Error('Unity file is cut off (a name has no end).'); const s = new TextDecoder().decode(this.d.subarray(this.o, e)); this.o = e + 1; return s; }
   bytes(n: number) { const b = this.d.subarray(this.o, this.o + n); this.o += n; return b; }
   align(n = 4) { this.o = (this.o + n - 1) & ~(n - 1); }
   str() { const n = this.u32(); const s = new TextDecoder().decode(this.bytes(n)); this.align(); return s; }
@@ -70,6 +70,8 @@ export function readBundle(d: Uint8Array): Map<string, Uint8Array> {
     if (kind === 1) return lzma(b, size);
     throw new Error(`Unknown bundle compression ${kind}.`);
   };
+  // the directory is small: a size beyond this is a damaged header, not something to allocate
+  if (uSize > 64 * 1024 * 1024) throw new Error('Unity bundle directory is not readable.');
   const info = new R(unpack(d.subarray(infoAt, infoAt + cSize), flags & 0x3f, uSize));
   info.o = 16;
   const blocks: Array<{ u: number; c: number; f: number }> = [];

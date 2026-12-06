@@ -39,6 +39,7 @@
 // loader is PNG-based, so the importer accepts a PNG copy wherever present, else null (the icon is
 // extracted separately in _code/icons/).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon } from '../format';
 import { unzipSync } from 'fflate';
 import { readBundle, readSerialized, textAsset, UObject } from '../../rom/unity';
@@ -458,6 +459,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.coolmath.nonogram.classic.games')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -477,21 +480,22 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (/^assets\/bin\/Data\/data\.unity3d$/i.test(n)) roots.add('assets/bin/Data');
-      else if (/^AndroidManifest\.xml$/i.test(n)) roots.add('.');
+      // the APK's folder (not assets/bin/Data itself: the icon and manifest are read from there too)
+      const r = apkRoot(n, /^assets\/bin\/Data\/data\.unity3d$/i) ?? apkRoot(n, /^AndroidManifest\.xml$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (rel) all.push({ name: rel, data });
       }
     }

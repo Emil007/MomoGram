@@ -17,7 +17,7 @@
 // Size codes: 0 = 5x5, 1 = 10x10, 2 = 15x15, 3 = 20x20, 6 = 25x20.
 import { registerImporter } from './index';
 import { Pack, PackLevel, PackPuzzle, Text, rowsFromBits } from '../format';
-import { sfcHeaderTitle, sfcWithMusic } from '../../rom/sfc';
+import { sfcHeaderTitle, sfcWithMusic, sfcImporter } from '../../rom/sfc';
 
 const SIZES: Record<number, [number, number]> = { 0: [5, 5], 1: [10, 10], 2: [15, 15], 3: [20, 20], 6: [25, 20] };
 
@@ -166,16 +166,16 @@ function readTamori(d: Uint8Array): Pack {
 
 const isTamori = (d: Uint8Array) => d.length >= 0x10000 && d[0xffc1] === 0xc0 && d[0xffc2] === 0xd3 && d[0xffc3] === 0xd8;
 
-registerImporter({
+registerImporter(sfcImporter({
   name: 'Mario no Super Picross (Super Famicom)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => d.length >= 0x10000 && sfcHeaderTitle(d).startsWith('SUPER PICROSS'),
   read: async (d, f) => [await sfcWithMusic(readMarioSuper(d, f), d)],
-});
+}));
 
-registerImporter({
+registerImporter(sfcImporter({
   name: 'Tamori no Picross (Satellaview)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => isTamori(d),
   read: async d => [await sfcWithMusic(readTamori(d), d)],
-});
+}));
