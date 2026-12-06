@@ -268,12 +268,16 @@ document.addEventListener('visibilitychange', () => {
 
 /** the profile button: the name, and below it the PixELO of the mode being played (provisional: fewer than 15 rated solves) */
 function profileChip(): HTMLElement {
+  if (blind()) return h('button', { class: 'btn profile-chip', onClick: () => profileDialog(home), title: t('profile') }, h('span', {}, '👤 ' + activeProfile().name));
   const st = localStats(curMode());
   const prov = st.rated < 15;
   return h('button', { class: 'btn profile-chip', onClick: () => profileDialog(home), title: t('profile') + (st.rated ? ' · ' + `${st.points} ${t('pointsShort')}` : '') },
     h('span', {}, '👤 ' + activeProfile().name),
     h('small', { class: 'elo-line' + (prov ? ' prov' : ''), title: prov ? t('provisional') : '' }, 'PixELO ' + (st.rated ? st.elo + (prov ? '?' : '') : '–')));
 }
+/** "just for fun": no PixELO, points, par times or rankings on screen. Only what is shown changes: every solve is
+ * still saved, synced and rated as usual, so turning it off shows everything as if it had never been on. */
+export const blind = () => !!settings.blind;
 
 function puzzleIndex(): Map<string, PackPuzzle> {
   const find = new Map<string, PackPuzzle>();
@@ -456,7 +460,7 @@ export function home() {
   screen(h('div', { class: 'home' }, upd, top, quick,
     h('div', { class: 'section-row' }, h('h2', { class: 'section-title' }, t('library')), arrange), lib,
     h('div', { class: 'menu small' },
-      Sync.account() ? h('button', { class: 'btn', onClick: () => scoresScreen() }, '🏆 ' + t('scores')) : null,
+      Sync.account() && !blind() ? h('button', { class: 'btn', onClick: () => scoresScreen() }, '🏆 ' + t('scores')) : null,
       h('button', { class: 'btn', onClick: () => editorScreen() }, '✎ ' + t('editor')),
       h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options'))),
     nowPlaying()));
@@ -640,8 +644,8 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       stat(t('size'), `${pz.width}×${pz.height}`),
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
       // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
-      h('div', { class: 'stat', title: t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
-        h('small', { class: 'par' }, 'Par ' + formatTime(puzzleRating(pz.rows, curMode() === 'mega').par * 1000))),
+      h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
+        blind() ? null : h('small', { class: 'par' }, 'Par ' + formatTime(puzzleRating(pz.rows, curMode() === 'mega').par * 1000))),
       stat(t('medal'), pr.medal ? medalEl(pr.medal, true) : '–')),
     fastestRow(pack.id, pz.id),
     difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
@@ -1406,7 +1410,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
         helps.push(btn(t('menuTips'), async () => { await setLogic(!logicOn); draw(); }, 'btn' + (logicOn ? ' on' : '')));
         // one look at the mistakes per attempt; the next touch on the board clears the marks and play goes on
         if (rules !== 'easy' && !usedWrong) helps.push(btn(t('menuErrors'), async () => {
-          if (!(await confirmBox(t('wrongAsk'), t('wrongYes')))) return;
+          if (!(await confirmBox(t(blind() ? 'wrongAskBlind' : 'wrongAsk'), t('wrongYes')))) return;
           usedWrong = true; view.showWrong = true; view.invalidate();
           end();
         }));
@@ -1504,7 +1508,7 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
       h('div', {}, t('time'), h('b', {}, formatTime(board.totalMs))),
       board.mistakes ? h('div', {}, t('penalty'), h('b', {}, '+' + formatTime(board.penaltyMs))) : null,
       best !== undefined ? h('div', {}, t('best'), h('b', {}, formatTime(best))) : null),
-    score ? h('div', { class: 'score-gain' },
+    score && !blind() ? h('div', { class: 'score-gain' },
       h('span', { class: 'pts' + (score.points ? ' up' : '') }, (score.points ? '+' + score.points : '±0') + ' ' + t('pointsShort')),
       h('span', { class: 'elo' + (score.elo > 0 ? ' up' : score.elo < 0 ? ' down' : '') }, score.rated ? `${score.elo >= 0 ? '+' : ''}${score.elo} PixELO · ${score.now}` : t('unratedReplay'))) : null,
     fastestRow(pack.id, pz.id),
@@ -1902,6 +1906,7 @@ function optionsScreen() {
       row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
       row(t('logicDefault'), toggle('logicHints')),
       row(t('lazyOpt'), toggle('lazy'), t('lazyHelp')),
+      row(t('blindOpt'), toggle('blind'), t('blindHelp')),
       row(t('unlockAll'), toggle('unlockAll'))),
     card(t('secLook'),
       row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),

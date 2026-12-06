@@ -6,7 +6,7 @@ import { BoardView } from '../game/view';
 import { t } from '../i18n';
 import { PackPuzzle } from '../packs/format';
 import { STARTER } from '../packs/starter';
-import { practiceBests, recordPractice } from '../store';
+import { practiceBests, recordPractice, settings } from '../store';
 import { message } from './dialog';
 import { libPrefs } from './library';
 import { icon } from './icons';
@@ -33,7 +33,7 @@ export function practiceScreen(back: () => void = home) {
   const m = curMode();
   screen(header(t('practice') + (m === 'normal' ? '' : ' · ' + t(m === 'mega' ? 'megaOn' : 'colorOn')), back),
     h('div', { class: 'practice-list' },
-      h('p', { class: 'fine' }, t('practiceHelp')),
+      h('p', { class: 'fine' }, t(settings.blind ? 'practiceHelpBlind' : 'practiceHelp')),
       ...PRACTICE_GAMES.map(g => {
         const b = best[practiceSlot(g.id)];
         // finding puzzles that fit can take a moment (Mega, big libraries): the button shows it is working

@@ -183,12 +183,14 @@ export interface Settings {
   toolsRight: boolean;
   musicMode: 'random-pack' | 'random-all' | 'fixed'; // in-game music
   mega: boolean; // the whole game in Mega mode
+  /** just for fun: PixELO, points, par times and rankings are hidden (still saved and synced as usual) */
+  blind: boolean;
 }
 
 const DEFAULTS: Settings = {
   lang: '', music: true, musicVolume: 0.7, sfx: true, hints: 'ask', unlockAll: false,
   normalStyle: 'stage_jazz_SEQ', freeStyle: 'stage_musicbox_SEQ', lefty: false, showTimer: true,
-  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, lazy: false, toolsRight: false, musicMode: 'random-pack', mega: false,
+  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, lazy: false, toolsRight: false, musicMode: 'random-pack', mega: false, blind: false,
 };
 
 function readJson<T>(k: string, def: T): T {

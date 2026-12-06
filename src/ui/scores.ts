@@ -2,7 +2,7 @@
 import { formatTime } from '../game/board';
 import { t } from '../i18n';
 import { pickAny } from '../packs/format';
-import { Medal, Mode, activeProfile, getProgress, localStats, practiceBests } from '../store';
+import { Medal, Mode, activeProfile, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
 import { panel } from './dialog';
@@ -13,7 +13,7 @@ import { PlayRules, RULES_OF, allPacks, countPack, curMode, h, header, home, med
  * ones arrive from the server (fetched at most once a minute), so others' new times show without opening the scores.
  */
 export function fastestRow(packId: string, puzzleId: string): HTMLElement | null {
-  if (!Sync.account()) return null;
+  if (!Sync.account() || settings.blind) return null;
   const box = h('div', { class: 'fastest-box' });
   const draw = () => box.replaceChildren(...[fastestList(packId, puzzleId)].filter((x): x is HTMLElement => !!x));
   draw();
