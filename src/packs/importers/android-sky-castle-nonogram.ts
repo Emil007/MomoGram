@@ -17,8 +17,8 @@
 // GetStageTexture → CreateTexture cuts the StageInfo rect out of the Total atlas and PicrossRenderer/
 // PicrossChecker test its pixels): a cell is FILLED when its atlas pixel is dark (luminance < 200, the
 // illustrated linework on the light background), EMPTY otherwise. Verified against the game's own rendering
-// and by line-solvability of the resulting clues (see VERIFIED.md → 92.7 %; the ~7 % not line-solvable are
-// large, heavily anti-aliased big-stage illustrations — still honest pictures, see ANALYSIS.md).
+// and by line-solvability of the resulting clues (checked when this importer was written → 92.7 %; the ~7 % not line-solvable are
+// large, heavily anti-aliased big-stage illustrations — still honest pictures, checked when this importer was written).
 //
 // Modes:
 //  - NORMAL: 96 monotone nonograms (the 11 chapters' normalStages; 5×5 … 15×15). Group "normal".
@@ -30,7 +30,7 @@
 //    a "big" group per chapter/composite, like the game's own stage lists.
 //  - COLOR: not present. Every stage is stored as a single monotone illustration layer; the only "color"
 //    in the code is useColorFill (an auto-fill convenience for the player's pen, PicrossChecker), not a
-//    multi-colour puzzle mode. Short evidence in ANALYSIS.md.
+//    multi-colour puzzle mode.
 //  - MEGA (paired-line): not present (see BIG above).
 //
 // Chapter flow: the app unlocks chapters in order (Chapter 1 first … Chapter 11 last; the last needs all
@@ -49,7 +49,7 @@
 //
 // Icon: the base APK ships res/mipmap-{ldpi…xxxhdpi}-v4/app_icon.png (and app_icon_round.png); the importer
 // picks the biggest standalone PNG (no adaptive layers here), decodes it to RGBA and ships it as pack.icon
-// (192×192 xxxhdpi; see VERIFIED.md and _code/icons/).
+// (192×192 xxxhdpi; checked when this importer was written and _code/icons/).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';

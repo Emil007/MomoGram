@@ -2,9 +2,9 @@
 //
 // The game is a native Android/Kotlin app (mobirix, Seoul). Its puzzles are stored as the SOLVED PICTURE —
 // plain ASCII files of '0'/'1' cells, one char per board cell — under three difficulty folders plus a
-// "Special" mosaic room (see ANALYSIS.md for the reverse engineering). Row/column clues are derived from
+// "Special" mosaic room (checked when this importer was written for the reverse engineering). Row/column clues are derived from
 // each stored picture (there is no separate clue table; row/col clue sums are conserved for every puzzle,
-// see VERIFIED.md).
+// checked when this importer was written).
 //
 //   assets/Easy/Easy0..                  16 files 5×5  + 192 files 10×10   (208 puzzles, "Easy")
 //   assets/Normal/Normal0..              209 files 15×15                    ("Normal")
@@ -17,14 +17,14 @@
 // Total: 4 162 independent nonograms (5×5 x16, 10×10 x456, 15×15 x483, 20×20 x3207).
 //
 // No colour mode: every cell across all 4 162 files is '0' or '1' (verified byte-by-byte — there is no
-// separate colour-clue channel and no per-cell colour value > 1 anywhere, see ANALYSIS.md). No Mega mode:
+// separate colour-clue channel and no per-cell colour value > 1 anywhere, checked when this importer was written). No Mega mode:
 // there are no paired-row/column files (no .DPC/.bdpc/.dpc2), no Jupiter-pair structure, and the Special
 // room is a mosaic of independent ordinary nonograms, not a Mega line-pairing mode.
 //
 // Honest solvability reality (source, unchanged): the repo's line solver (`puzzleScore`) finishes 39.8%
 // of the 4 162 puzzles; the rest need guessing. That IS how the game ships them — these are picture-art
 // nonograms (characters / drawings), not a hand-crafted logic-curriculum set (Easy 44.7%, Normal 40.7%,
-// Hard 24.0%, Special 10× 60-73%, 15× 69-88%, 20× 34-56%; see VERIFIED.md). Uniqueness holds where the
+// Hard 24.0%, Special 10× 60-73%, 15× 69-88%, 20× 34-56%; checked when this importer was written). Uniqueness holds where the
 // solver can decide: ~63% of the sampled puzzles have exactly one solution for their clues, ~33% have two
 // or more (the game's own arbitrariness), the rest stay unresolved within budget. We import the stored
 // pictures faithfully; the solvability split is flagged as source reality, not a parse artefact.
@@ -41,7 +41,7 @@
 // distribution. An already-extracted base APK / folder is handled by the Set variant below.
 //
 // Icon: res/mipmap-xxxhdpi-v4/ic_launcher.png (192×192) — the biggest launcher PNG, decoded to RGBA and
-// shipped as the pack icon (also identical to the XAPK's own icon.png; see VERIFIED.md).
+// shipped as the pack icon (also identical to the XAPK's own icon.png; checked when this importer was written).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';

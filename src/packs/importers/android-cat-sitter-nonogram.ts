@@ -24,9 +24,9 @@
 // same colour family, e.g. the cat's orange fur: (247,148,29)→(237,126,0)→…), NOT a discrete clue palette —
 // the game's pictures are ordinary MONO nonograms (each puzzle solved in one colour; the coloured art is a
 // decorative solved picture). Color-nonogram encoding (per-cell palette indices / ≥2 discrete clue colours)
-// is absent (see ANALYSIS.md: hue-family analysis shows continuous art, no discrete palette; baseColor=0).
+// is absent (checked when this importer was written: hue-family analysis shows continuous art, no discrete palette; baseColor=0).
 //
-// Solvability (measured on the real atlas, see VERIFIED.md §3): 275 of the 312 masks are solved by line
+// Solvability (measured on the real atlas, checked when this importer was written §3): 275 of the 312 masks are solved by line
 // logic alone (puzzleScore solvable=true); the remaining 37 need a guess (7 of them are still unique — the
 // picture itself is stored that way, not an extraction artefact). 30 of the 312 are genuinely ambiguous
 // (solutionCount=2), confirmed by an independent brute-force over the row/column clue sets of a sample
@@ -47,7 +47,7 @@
 // Matching both in the same bundle is what identifies this game — never a file extension.
 //
 // Icon: res/mipmap-xxxhdpi-v4/app_icon.png (192×192) → the biggest launcher PNG decoded to RGBA
-// (see VERIFIED.md; identical to the XAPK's own icon.png).
+// (checked when this importer was written; identical to the XAPK's own icon.png).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon } from '../format';

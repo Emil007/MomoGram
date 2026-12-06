@@ -32,7 +32,7 @@
 //
 // No MEGA and no COLOUR modes exist. The PNGs' palettes resolve to at most black + transparent, and
 // the few PNGs with more RGBA values are grey anti-aliasing around black edges (no colour with an
-// area share > 1 %, no coherent colour regions — see ANALYSIS.md); there is no companion mega/colour
+// area share > 1 %, no coherent colour regions — checked when this importer was written); there is no companion mega/colour
 // data file anywhere in the APK (verified by scanning every .pkg's entries and every native buffer).
 // The task's pack-icon requirement is met by shipping each package's own 256×256 icon.png: it is
 // decoded to the pack icon (makeIcon) and the raw PNG is carried as a pack asset "<pkg>-icon.png".

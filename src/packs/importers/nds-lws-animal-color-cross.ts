@@ -1,6 +1,6 @@
 // Animal Color Cross (Little Worlds Studio, DSiWare). Only its built-in manual graphics
 // (eManual blocks) decode today; the puzzle data is behind a proprietary "LWS ARC V1.3"
-// codec that is not yet implemented here (see ANALYSIS.md).
+// codec that is not yet implemented here (checked when this importer was written).
 //
 //  Game                                    File (recognised by)   Puzzles
 //  Animal Color Cross (EU / US DSiWare)    game code KCCE (KCCEUX / KCCPUX),                             72 (8 colour sets,
@@ -11,7 +11,7 @@
 //   - Root files: DataArchive.lwc (game data, proprietary "LW ARC V1.3" container, 0x1cc858 bytes),
 //     eManual/m2dres_narc.blz, eManual/NOA|NOE/manpages_narc.blz, Sounds/*. Results below.
 //   - m2dres/manpages are standard Nintendo BLZ (backwards LZ, same as src/rom/nds.ts blzDecompress)
-//     around a NARC with inverted block tags BTAF/BTNF; they decompress cleanly (shown in VERIFIED.md).
+//     around a NARC with inverted block tags BTAF/BTNF; they decompress cleanly.
 //   - The 72 colour puzzles live in DataArchive.lwc as LWS resources ("LW ARC V1.3" / "FCRA" /
 //     "Texture V1.2" / "Scene V1.7" / "Text Chunk V1.1"); their payloads use a custom Little Worlds
 //     codec.  The archive also embeds the very NARC blobs found standalone, but *re-encoded* with that

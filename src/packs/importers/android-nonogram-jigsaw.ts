@@ -2,7 +2,7 @@
 // solutions from its Cocos2d-x app bundle. The game is a "nonogram + jigsaw" hybrid: the
 // user clears black/white nonogram picture puzzles to earn pieces that complete a separate
 // jigsaw assembly. The puzzles imported here are the NONOGRAM grids (the jigsaw assembly is
-// a picture-dragging minigame, no grid — not imported; see ANALYSIS.md).
+// a picture-dragging minigame, no grid — not imported; checked when this importer was written).
 //
 // The APK is a plain zip (XAPK/APKM are zips holding the base APK next to language/ABI splits;
 // an already-extracted base APK or folder is read by the Set variant below). Puzzle data ships
@@ -35,7 +35,7 @@
 //                                                   145..220 unnamed: 80-105 full each
 //   Expedition packs 3001..3023 (20×20/25×25/30×30)  29 full of 30 each
 //   "4001.." and "5003/5004" jigsaw-mixed themes     65-96 full of 100-120 each
-//   Total (see VERIFIED.md):                        11808 full nonogram solutions
+//   Total (checked when this importer was written):                        11808 full nonogram solutions
 //                                                    (10162 unique, 9892 line-solvable with the
 //                                                     repo puzzleScore, 11808 = all full grids)
 //

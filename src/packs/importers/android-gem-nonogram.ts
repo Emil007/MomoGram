@@ -16,7 +16,7 @@
 //       bit b (LSB first) = filled when 1. Exactly size² cells.
 //
 // Puzzles are monotone black/white nonograms: the stored picture IS the solution; row/column clue runs
-// are derived from it (checked against all 8 640 imported pieces, see VERIFIED.md).
+// are derived from it (checked against all 8 640 imported pieces, checked when this importer was written).
 //
 //   Bundle        Contents
 //   assets/assets/101..260   160 levels × 54 puzzles each = 8 640 total.
@@ -38,7 +38,7 @@
 // colour or mega mode). 25 levels (119..143) carry an extra per-puzzle "dataConfig" buffer: a table of
 // one sub-record per puzzle whose values are high-entropy bytes that do not form a coherent small-palette
 // colour grid (they are the game's encrypted per-puzzle accessory data — gem illustrations / solution
-// overlays used by the reward flow); those extra buffers are ignored. See ANALYSIS.md for the evidence.
+// overlays used by the reward flow); those extra buffers are ignored.
 //
 // Container-agnostic by design (owner requirement): detect/read never gates on the file extension
 // (.apk / .xapk / .apkm / .zip / folder are all fine). The real markers that decide are
@@ -54,7 +54,7 @@
 // Icon: the distribution manifest's icon.png (the XAPK/APKM carry it next to the split APKs — a 512×512
 // RGBA launcher icon; there is no res/mipmap-* ic_launcher in any split, only a 72×72
 // res/drawable-hdpi-v4/ic_launcher.png in the base). We take the biggest ic_launcher/icon.png we find
-// (PNG preferred), decode to RGBA and ship it as the pack icon (see VERIFIED.md).
+// (PNG preferred), decode to RGBA and ship it as the pack icon (checked when this importer was written).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon, rowsFromBits } from '../format';
 import { addMusic, maybePackage, apkRoot, apkRel } from './android';

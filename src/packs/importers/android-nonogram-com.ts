@@ -18,12 +18,12 @@
 //                        records and truncated large-bin stubs that are not puzzles.
 //   NGLayeredLevels.ebr 57 members: manifest + 40 "unique" LAYERED-level bins + loc(16).
 //                        The layered bins start "01 0a 00 01" and are a separate stack format
-//                        (not the plain cell grid) — see ANALYSIS.md; not imported.
+//                        (not the plain cell grid) — checked when this importer was written; not imported.
 //   NGParts4Levels.ebr  701 members: manifest + 227 classic + 228 multicolor level bins (levels/1,
 //                        levels/2) + ~200 difficulty records + loc(17). Not imported by the first
 //                        stream; imported here (they are extra themed levels).
 //   OneLineData.ebr     9 members: 8 one-line-picture bins (non-grid format) + version.
-//                        Not imported (see ANALYSIS.md).
+//                        Not imported (checked when this importer was written).
 //
 // Level bin (classic, flag 8 or 12):   (ee 07 e8 03)
 //   +0  u8[4]  magic EE 07 E8 03

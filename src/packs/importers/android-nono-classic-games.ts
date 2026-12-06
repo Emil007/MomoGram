@@ -22,7 +22,7 @@
 //   COLOR   ✗ The `_color` textures are gallery illustrations, not colour puzzles: coloured cells
 //            do not align with the masks (only 17/73 match a single-background bitmap exactly; the
 //            rest have 2+ shades on empty cells — boat +101 cells, smile +72, yinyang +84) and there
-//            is no per-cell palette channel. See ANALYSIS.md for the numbers.
+//            is no per-cell palette channel.
 //   MEGA    ✗ No Mega clues: il2cpp metadata has zero "mega"-like strings; the game's methods
 //            (LevelData, Board, CreateRows, CheckFoundRowNumbers, ShowTileOriginalColors) hold no
 //            line-pairing structure; no second clue set exists anywhere in the APK.
@@ -145,7 +145,7 @@ export function maskOf(o: UObject, w: number, h: number, format: number): boolea
   // The puzzle textures all carry the inline image bytes right after the m_CompleteImageSize field.
   // That field's value equals `comp` and sits in the header near byte 100 (96..104 once the name
   // width shifts alignment). Find it and the pixels start 4 bytes later. This is deterministic and
-  // correct for every mask texture (see ANALYSIS.md).
+  // correct for every mask texture (checked when this importer was written).
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   let start = -1;
   const lo = 60, hi = Math.min(d.length - comp, 130);

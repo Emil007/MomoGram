@@ -1,7 +1,7 @@
 // Eyes Nonogram (com.gamefox.eyes, Gamefox) — nonogram puzzles from its Unity (il2cpp) Android app.
 //
 // The game is a Unity 6000.x app (il2cpp "Il2Cpp" backend, "libil2cpp.so" in the config split).
-// Its puzzles are stored as a mix of two things (see ANALYSIS.md for the reverse-engineering):
+// Its puzzles are stored as a mix of two things (found by reverse-engineering when this importer was written):
 //
 //   1. an XML atlas descriptor  (TextAsset)
 //        resources.assets → TextAsset "Nonogram_Normal"  (421 <img> records)
@@ -25,7 +25,7 @@
 // the illustration on a transparent background; the filled silhouette is the solution). White/blank
 // atlas cells are empty. The atlas is RGBA32 "Uncompressed", so the cell mask is read straight off
 // the per-cell alpha. Row/column clues are derived from the filled mask (there are no clue tables —
-// row/col clue sums are conserved for every puzzle, see VERIFIED.md).
+// row/col clue sums are conserved for every puzzle, checked when this importer was written).
 //
 //   Game / distribution                    Puzzles
 //   Eyes Nonogram Normal (Normal_Normal)   421 <img> records
@@ -38,9 +38,9 @@
 //
 // No color-picross mode: the atlas cells are the flat RGBA illustration; each cell is one pixel of
 // the final picture, there is no separate color-clue channel (verified: colour histogram per puzzle
-// is continuous/anti-aliased art, not a discrete per-cell palette — see ANALYSIS.md). No Mega pairs
+// is continuous/anti-aliased art, not a discrete per-cell palette — checked when this importer was written). No Mega pairs
 // (Jupiter-style 2-cells-merged clues): the "Big" mode is a mosaic of independent ordinary nonograms,
-// not a Mega line-pairing mode (see ANALYSIS.md).
+// not a Mega line-pairing mode (checked when this importer was written).
 //
 // Container-agnostic by design (owner requirement): detect/read never gate on the file extension
 // (.apk / .xapk / .apkm / .zip / an extracted folder all work). The real markers that decide are
@@ -55,7 +55,7 @@
 // every distribution. An already-extracted base APK / folder is handled by the Set variant below.
 //
 // Icon: res/mipmap-xxxhdpi-v4/app_icon.png (192×192) → the biggest launcher PNG decoded to RGBA
-// (see VERIFIED.md; this is also the XAPK's own icon.png).
+// (checked when this importer was written; this is also the XAPK's own icon.png).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';

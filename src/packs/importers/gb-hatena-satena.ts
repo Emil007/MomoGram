@@ -30,7 +30,7 @@
 //  blocks: one flags byte per 8 tokens, iterated MSB-first; a SET bit is a back-reference (2 bytes: b1,b2 →
 //  length = (b1>>4)+3, distance = ((b1&7)<<8)|b2 … verified) and a CLEAR bit is a literal byte. The earlier
 //  analysis inverted this and decompressed nonsense; with the correct polarity all 352 records expand to
-//  exactly 400 bytes with matching dimensions. See VERIFIED.md for the byte-by-byte evidence.
+//  exactly 400 bytes with matching dimensions.
 
 import { registerImporter } from './index';
 import { Pack, PackLevel, PackPuzzle, Text } from '../format';

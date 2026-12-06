@@ -28,8 +28,9 @@ packs (the same title music in every game of a series). Each pack file stands on
 - A higher `rev` is a newer version. The app offers an update when a server has a pack with a higher `rev` than the installed one, and the server keeps only the newest.
 - A pack without `rev` counts as revision 1.
 
-`source.scan` (`{ "by": importer name, "v": its version, "file": file name, "size": bytes }`) notes which importer
-read the pack from which file. Importing the same file again with the same importer version is skipped, and an
+`source.scans` (a list of `{ "by": importer name, "v": its version, "file": file name, "size": bytes }`; older
+packs have a single `source.scan`) notes which importer read the pack from which files: one game can come from
+several (regions, revisions). Importing the same file again with the same importer version is skipped, and an
 import that brings nothing new (same puzzles, names, music, pictures) leaves the pack and its revision as they were.
 
 The bare `.momopack.json` files of early versions are no longer read.
@@ -85,13 +86,20 @@ Texts (`title`, names) are objects with one entry per language: `en`, `de`, `fr`
   "mega": { "rows": [2, 5], "cols": [0, 7] },   // optional: the game's Mega version, first line of each paired
                                                  // pair of lines; the mega clues follow from these and the picture
   "megaOnly": true,                             // optional: a puzzle of the game's Mega mode only
+  "colorGame": true,                            // optional: "color" is the game's own colour puzzle (Colour mode
+                                                 // plays it as it is)
+  "colorOnly": true,                            // optional: a puzzle of the game's Colour mode only
   "anim": { "palette": 3, "tiles": 4, "script": [ … ], "loopTo": 0 }  // optional: animated solved picture: files
                                       // of the pack's "anims" (16-colour palette, 4bpp DS-format tiles) and
                                       // the sprite cells per frame
 }
 ```
 
-Puzzle ids must never change between versions of a pack. Otherwise players lose their progress.
+Puzzle ids must never change between versions of a pack. Otherwise players lose their progress. Progress of the
+Mega and Colour versions of a puzzle is kept under the id with `@mega` / `@color` appended.
+
+`from` and `origin` are set by the app itself for puzzles shown outside their game (daily and random puzzles):
+`origin` (`"<pack id>/<puzzle id>"`) makes a solve there count for the puzzle in its game. Packs don't carry them.
 
 ### Theme
 
@@ -100,11 +108,15 @@ Puzzle ids must never change between versions of a pack. Otherwise players lose 
   "palette": {                        // colours imitating the original game (all optional except accent)
     "accent": "#1f9be0", "fill": "#222", "cell": "#fff", "grid": "#88a", "clue": "#000",
     "cross": "#c33", "cursor": "#f80", "hint": "#36f", "bg": "#eef",
-    "style": "gbc"                    // "dmg" / "gbc": Game Boy look; "default"
+    "style": "gbc",                   // the board's design: "dmg" / "gbc" (Game Boy), "switch", "3ds", "stone",
+                                      // "notebook", "ds", "logic", or "default" (MomoGram's look in these colours)
+    "board": { … },                   // optional: exact board colours and shapes over the style's own
+    "screen": { "bg": "…", "panel": "…", "top": "…" }   // optional: colours around the board
   },
   "music": {                          // asset per role; "file#song" picks a song inside the file
     "menu": "sound.spcsnap#spc:68", "play": "…", "play2": "…", "clear": "…", "title": "…"
   },
+  "roles": { "menu": ["…", "…"] },  // optional: several songs for a role, one is picked at random
   "tracks": ["…"],                    // every in-game track (random music picks from these)
   "songs": ["…"],                     // every song of the game, also unused ones (sound test)
   "off": ["…"],                       // songs the player switched off (never played)
@@ -121,6 +133,7 @@ Puzzle ids must never change between versions of a pack. Otherwise players lose 
 | `sound.spcsnap` | Super Famicom music: SPC700 / S-DSP state, played by MomoGram's emulation |
 | `sound.sdat` | DS sound archive (SDAT): sequenced music |
 | `*.bcstm` | 3DS stream music, one file per track |
+| `*.ogg`, `*.wav`, `*.mp3` | stream music of the Switch, PC and Android games, as the browser plays it |
 | `anim.pck` | solved-picture animations (see `anims`) |
 | `pictures.bin` | coloured solved pictures, see below |
 

@@ -6,26 +6,20 @@ MomoGram makes its packs from the player's own game files. An importer recognise
 
 ```
 src/packs/importers/
-  index.ts                  the registry: the Importer interface, registerImporter, importGameFile
-  all.ts                    written by build.mjs: loads every other file here (don't edit)
-  gb-picross.ts             one file per import method …
-  gbc-pokemon-picross.ts
-  sfc-picross.ts
-  sfc-picross-np.ts
-  nds-picross-ds.ts
-  nds-hudson-illust-logic.ts
-  nds-ds-puzzler.ts
-  nds-illu-logi-vow.ts
-  nds-hello-kitty-logic.ts
-  nsw-picross-s.ts          Switch games: a folder, read with registerSetImporter (see below)
-  ctr-picross.ts
-src/rom/                    shared readers for the systems: headers, containers, compression, music
-  gb.ts  sfc.ts  nds.ts  ctr.ts  jtex.ts  dsgfx.ts
+  index.ts        the registry: Importer / SetImporter, registerImporter, registerSetImporter, importGameFile
+  all.ts          written by build.mjs: loads every other file here (don't edit)
+  android.ts      shared by the Android importers: finds the app in an .apk / .xapk / .apkm / .apks or folder
+  series.ts       which games belong to one series (the library groups them)
+  <system>-<method>.ts   one file per import method, about 50 of them
+src/rom/          shared readers for systems, engines and containers: headers, file systems, compression, music
 ```
 
 Each file in `importers/` is one way of reading puzzles. When several games store their puzzles the same way, they share a file. For example, Mario's Picross and Picross 2 share `gb-picross.ts`, and all the 3DS games share `ctr-picross.ts`. A game stored differently gets a file of its own.
 
-File names are `<system>-<method>.ts`. The system prefixes are `gb`, `gbc`, `sfc`, `nds` and `ctr` (3DS), following the systems' own codes.
+File names are `<system>-<method>.ts`. The system prefixes are `gb`, `gbc`, `sfc`, `nds`, `dsi`, `ctr` (3DS), `nsw`
+(Switch), `steam` (PC), `android` and `arduboy`, following the systems' own codes where they have one. A game that
+exists on several systems in the same format (for example PC and Switch) gets one file, named after the system it
+was written for first.
 
 ## The header table
 
@@ -92,14 +86,40 @@ Use the types in `src/packs/format.ts`; the [format description](momopack-format
 |---|---|
 | `gb.ts` | `isGb`, `gbTitle` (cartridge header), `gbWithMusic` |
 | `sfc.ts` | `sfcHeaderTitle`, `sfcWithMusic` |
-| `nds.ts` | `NdsRom` (file system, overlays; DSiWare too), `blzDecompress`, `ndsMusic` (the game's sound archive as pack music), `bgr555Hex` |
+| `nds.ts` | `NdsRom` (file system, overlays; DSiWare too), `blzDecompress`, `ndsMusic` / `sdatSongs` (the game's sound archive as pack music), `bgr555Hex` |
+| `dsgfx.ts` | DS sprite cells from 4bpp tiles (solved-picture animations) |
 | `ctr.ts` | `readCtr` (CIA / CCI / CXI → files of the RomFS, titles, icon), `ctrCode` (code.bin), `lz11`, `ctrEncrypted` |
-| `unity.ts` | Unity bundles (LZ4 / LZMA) and serialized files: `serializedFiles`, `readSerialized`, `namedBlobs`, `audioClip`, `readTyped` |
-| `../audio/fsb5.ts` | FMOD FSB5 banks; `fsbVorbisToOgg` (needs the setup header in `vorbis-setups.ts`) |
 | `jtex.ts` | 3DS textures, `packPictures` for coloured solved pictures |
-| `dsgfx.ts` | DS tiles and palettes |
+| `unity.ts` | Unity bundles (LZ4 / LZMA) and serialized files: `serializedFiles`, `readSerialized`, `namedBlobs`, `textAsset`, `monoBytes`, `audioClip`, `readTyped` |
+| `unity-texture.ts` | an inline Unity Texture2D as RGB rows, `gridFromTexture` |
+| `dotnet.ts` | `ldstrLiterals`: the string literals a .NET method loads (Unity's `Managed/*.dll`) |
+| `uexp.ts` | Unreal Engine 4 cooked DataTables (`.uasset` + `.uexp`) |
+| `uepak.ts` | Unreal pak containers (version 8 zlib, version 11 Oodle) |
+| `iostore.ts` | Unreal Engine 5 IoStore (`.utoc` + `.ucas`) |
+| `oodle.ts` | Oodle Kraken (through the ooz-wasm package) |
+| `lzma.ts` | raw LZMA streams (Unity bundles) |
+| `zip.ts` | zips read lazily: only the entries asked for are unpacked |
+| `apk.ts` | Android packages and their wrappers: `openApk`, `Resources` (resources.arsc), `readBinaryXml`, `apkLabel`, `apkIcon` |
+| `cocos.ts` | Cocos Creator 2.x asset bundles (`cocosBundles`, `cocosRaw`) |
+| `png.ts` | PNG to RGBA (`decodePng`, `shrink`) for icons |
+| `../audio/fsb5.ts` | FMOD FSB5 banks; `fsbVorbisToOgg` (needs the setup header in `vorbis-setups.ts`) |
 
-MomoGram decrypts nothing. A game that is only available encrypted is reported as `encrypted` and the player is told to use a decrypted copy of their own.
+MomoGram decrypts nothing: no decryption code, no keys, no passwords derived from a game. An importer reads only
+what is stored readable (plain, or compressed with a public method). A game that is only available encrypted is
+reported as `encrypted` and the player is told to use a decrypted copy of their own; where a game's player-facing
+files are only readable after the player unpacked them, the importer reads that unpacked folder.
+
+## Keeping existing packs stable
+
+Players have progress, medals, PixELO and high scores stored under the pack and puzzle ids, on their devices and on
+the server. So when an existing importer is touched (a fix, a new region, faster reading):
+
+- write every pack it makes with `tools/import.mjs … --json before/` first, and compare afterwards: ids, rows,
+  levels and their order must stay as they were;
+- a reader that could hang or run out of memory on a damaged or unexpected file must fail with an error instead
+  (check every offset and length against the file's size before using it);
+- when a newer importer makes a pack under a new id, it lists the old ids in its `replaces`, so the server shelf hides the old pack; the old ids themselves are never renamed;
+- raise `version` only when the packs change, so players' files are read again exactly then.
 
 ## Trying it out
 

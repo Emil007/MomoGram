@@ -1,5 +1,5 @@
 // NetWitch (net.vogie.netwitch, Studio Vogie) — nonogram puzzles from its Unity (il2cpp)
-// Android app. Importer + reverse-engineering, see ANALYSIS.md / VERIFIED.md.
+// Android app. Importer + reverse-engineering, checked when this importer was written.
 //
 // The game is a Unity 6000.6.8f1 il2cpp app (libil2cpp.so in the arm64 config split,
 // `global-metadata.dat` in the base APK). There is no clue-table data anywhere — the game's
@@ -26,8 +26,8 @@
 // m_StreamData struct: u32 offset, u64 size, u32 path-len 0). We decode the ASTC stream
 // with the embedded WASM decoder (base64, compiled from the texture2ddecoder Rust crate),
 // reduced to a per-cell black/white mask: black (RGB 0,0,0) = filled, anything else empty
-// (all 379 decode this way — see VERIFIED.md; the magenta corner is an ASTC void marker).
-// Row/column clue runs are then derived from the filled mask (conserved sums: see VERIFIED.md).
+// (all 379 decode this way — checked when this importer was written; the magenta corner is an ASTC void marker).
+// Row/column clue runs are then derived from the filled mask (conserved sums: checked when this importer was written).
 //
 //   Theme (level)      themes 1..11 are the "single-picture" worlds; 100..106 the
 //                      gallery/hidden worlds. Each theme's puzzles cover 5×5 … 25×25
@@ -43,7 +43,7 @@
 //
 // Icon: res/mipmap-xxxhdpi-v4/ic_launcher_foreground.png (192×192 launcher foreground over the
 // background) → the biggest launcher PNG decoded to RGBA (also the XAPK's own icon.png).
-// See VERIFIED.md for the measured numbers.
+//
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';

@@ -9,7 +9,7 @@
 //
 // There is no encrypted store and no separate clue table: at runtime the app decodes each PNG with
 // BitmapFactory (BitmapLoader.getImage) and turns it into a puzzle with PuzzleFactory.createOfBitmap,
-// which is exactly the pipeline this importer reproduces (see ANALYSIS.md). Row/column clues are derived
+// which is exactly the pipeline this importer reproduces (checked when this importer was written). Row/column clues are derived
 // from the filled mask, so the game's own "sizes" (the <n> suffix) do not gate anything.
 //
 //   Category        Pictures   Playable units                Colours        Unit sizes
@@ -20,7 +20,7 @@
 //   Colorful        82         6 whole + 1689 mosaic tiles   real colour    16×16 … 20×16 (whole) / 10×10 … 20×20 (tiles)
 //   Total           248         2 395 (+ 1558 colour-game tiles of the colourful ones)
 //
-// How the game plays (verified, see ANALYSIS.md). The app turns each puzzle PNG (BitmapFactory) into a
+// How the game plays (verified, checked when this importer was written). The app turns each puzzle PNG (BitmapFactory) into a
 // grid with PuzzleFactory.createOfBitmap (colour-distance filter + crop, reproduced exactly here). It then
 // splits every picture where width×height is over 400 cells (colour) / 625 cells (monochrome) into mosaic
 // sub-puzzles (PuzzleFactory.addSubPuzzles): the player solves those tiles one at a time and a picture counts

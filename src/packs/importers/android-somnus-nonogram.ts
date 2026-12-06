@@ -26,7 +26,7 @@
 //   is at rest in the file; the GPU upload flips it when the game renders). Row/column clue runs are derived
 //   from the filled mask — there are no clue tables (row/col sums are conserved for every puzzle).
 //
-//   Playable content (see ANALYSIS.md / VERIFIED.md)
+//   Playable content (checked when this importer was written)
 //     Mode                        Level id       Puzzles (grids)
 //     NORMAL whole grids          su-normal      243 (10×10 ×138, 15×15 ×72, 20×20 ×27, 10×20, 30×10 ×2,
 //                                                30×30 ×2, 40×40 ×1)
@@ -36,7 +36,7 @@
 //   The "Big Map" is a top-down story map (a girl following a bluebird through her dreams); each picture is
 //   solved area by area, every area is an independent ordinary nonogram. There is no colour mode and no Mega
 //   (line-pairing) mode: the atlas alpha is binary 0/1 across all 1068 grids, no .DPC/.bdpc/.dpc2 pair files
-//   or mega strings exist in the game code (checked in global-metadata.dat, see ANALYSIS.md), and the only
+//   or mega strings exist in the game code (checked in global-metadata.dat, checked when this importer was written), and the only
 //   "ColorMode" strings are Unity TMP / Android config noise.
 //
 //   Container-agnostic by design (owner requirement): detect/read never gate on the file extension
@@ -51,7 +51,7 @@
 //   distribution. An already-extracted base APK / folder is handled by the Set variant below.
 //
 // Icon: res/mipmap-xxxhdpi-v4/app_icon.png (192×192) — the biggest launcher PNG (identical to the XAPK's own
-// icon.png), decoded to RGBA (see VERIFIED.md).
+// icon.png), decoded to RGBA (checked when this importer was written).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';

@@ -16,7 +16,7 @@
 //
 // Puzzles are monotone black/white nonograms (no mega, no colour mode): the stored picture IS the
 // solution; the row/column clue runs are derived from it (there are no separate clue tables —
-// row/col sums are conserved for every puzzle, see VERIFIED.md).
+// row/col sums are conserved for every puzzle, checked when this importer was written).
 //
 //   Bundle        Chapters (ids)      Size mix
 //   level11       101..110            54 each; sizes 5×5/10×10/15×15
@@ -25,11 +25,11 @@
 //   level36       351..358            (359/360 have no buffer: never shipped)
 //
 // Total: 258 chapter buffers / 13 932 puzzles (5×5 5, 10×10 3 876, 15×15 10 051), every one
-// line-solvable with exactly one solution (repo puzzleScore + solutionCount, see VERIFIED.md).
+// line-solvable with exactly one solution (repo puzzleScore + solutionCount, checked when this importer was written).
 // The game also ships "game*" bundles (jigsaw/practice minigames with a different format) and a
 // "practice" bundle (6 5×5 tutorial puzzles); the importer reads the level chapters only. The order
 // the game presents chapters in is a shuffled map (chapNames = [10,55,32,…]); the data itself is
-// unlabelled (no per-puzzle or per-chapter names anywhere in the APK — verified, see ANALYSIS.md),
+// unlabelled (no per-puzzle or per-chapter names anywhere in the APK — verified, checked when this importer was written),
 // so chapter ids are used as level ids.
 //
 // Container-agnostic by design (owner requirement): detect/read never gate on the file extension

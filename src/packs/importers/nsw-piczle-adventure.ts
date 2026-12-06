@@ -2,7 +2,7 @@
 //
 // The Switch port shares its game data byte-for-byte with the Steam release (verified: the cooked
 // `puzzledata.uexp` DataTable export and its `_demo`/`_gb` siblings are IDENTICAL, and the
-// `solutions/*.uexp` Texture2D previews carry the same dimensions/format; see ANALYSIS.md). The only
+// `solutions/*.uexp` Texture2D previews carry the same dimensions/format; checked when this importer was written). The only
 // difference is where the files sit on disk:
 //
 //   Steam:   Content/PiczleCrossAdventure/puzzles/puzzledata.uexp  (loose, from the game folder)
