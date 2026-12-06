@@ -11,7 +11,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, firstRated, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -1479,7 +1479,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       pts: (p: { medal?: Medal; times?: Partial<Record<string, number>> }) => points(pz.rows, mega, p.medal, p.times?.[RULES_OF[p.medal ?? 'bronze']], par),
     };
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];
-    const wasRated = !!getProgress(target[0], target[1]).rated?.[rr as RatedRules];
+    const wasRated = !!firstRated(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
     const after = localStats(mode);
     clearBoard(pack.id, lv.id, pz.id);

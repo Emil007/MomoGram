@@ -287,13 +287,16 @@ switch ($a) {
           $pts = is_numeric($v['pts'] ?? null) ? (int)$v['pts'] : 0;
           if ($pts < 0 || $pts > 20000) $pts = 0;
           $x['points'] += $pts;
+          // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated)
+          $first = null;
           if (is_array($v['rated'] ?? null)) foreach ($v['rated'] as $rr) {
-            if (count($x['rated']) >= 8000 || !is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s'])) continue;
-            $sc = (float)$rr['s']; $prr = (float)$rr['pr'];
-            if (!is_string($rr['at']) || strlen($rr['at']) > 40 || $sc < 0 || $sc > 1 || $prr < 0 || $prr > 10000) continue;
+            if (!is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s']) || !is_string($rr['at']) || strlen($rr['at']) > 40) continue;
+            if ($first === null || strcmp($rr['at'], (string)$first['at']) < 0) $first = $rr;
+          }
+          if ($first !== null && count($x['rated']) < 8000) {
+            $sc = (float)$first['s']; $prr = (float)$first['pr'];
             // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
-            if ((int)($rr['v'] ?? 0) !== RATING_VERSION) continue;
-            $x['rated'][] = ['at' => $rr['at'], 'pr' => $prr, 's' => $sc];
+            if ($sc >= 0 && $sc <= 1 && $prr >= 0 && $prr <= 10000 && (int)($first['v'] ?? 0) === RATING_VERSION) $x['rated'][] = ['at' => $first['at'], 'pr' => $prr, 's' => $sc];
           }
           // the best time under the strictest rules it was played with
           $pick = null;

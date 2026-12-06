@@ -421,8 +421,8 @@ export function recordClear(packId: string, puzzleId: string, totalMs: number, u
   loadActive(); // another tab / the installed app may have saved meanwhile: never write back an old copy
   const k = packId + '/' + puzzleId;
   const p = progress[k] ?? {};
-  // PixELO: only the first solve under these rules is rated
-  if (rules && extra?.rated && !p.rated?.[rules]) {
+  // PixELO: only the very first solve of a puzzle is rated (any rules: replays know the picture)
+  if (rules && extra?.rated && !firstRated(p)) {
     (p.rated ??= {})[rules] = { at: nowIso(), ...extra.rated, firstMs: extra.rated.firstMs ?? totalMs };
   }
   if (!p.cleared) p.at = nowIso();
@@ -442,6 +442,14 @@ export function recordClear(packId: string, puzzleId: string, totalMs: number, u
   persist([packId]);
   packProgressChanged(packId);
   return better;
+}
+
+/** the solve PixELO counts for a puzzle: its first one. Saves from before 0.50.3 may hold one per rule set; only the
+ * earliest counts (the server picks the same one). */
+export function firstRated(p: PuzzleProgress): NonNullable<PuzzleProgress['rated']>[Rules] | undefined {
+  let first: NonNullable<PuzzleProgress['rated']>[Rules] | undefined;
+  for (const r of Object.values(p.rated ?? {})) if (r && (!first || r.at < first.at)) first = r;
+  return first;
 }
 
 /** true when this puzzle's points or rated solves were worked out with an older rating formula */
@@ -776,7 +784,8 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
     if (v.medal) out.medals[v.medal]++;
     if (v.best !== undefined) out.time += v.best;
     out.points += v.pts ?? 0;
-    for (const r of Object.values(v.rated ?? {})) if (r) solves.push(r);
+    const first = firstRated(v);
+    if (first) solves.push(first);
   }
   const e = replay(solves);
   return { ...out, elo: e.elo, peak: e.peak, rated: e.n };

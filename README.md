@@ -247,7 +247,7 @@ When you do better later, you get only the difference. A daily clear records on 
 
 PixELO is a rating like in chess: every rated solve is a game against a 1000 player, the one the par times are made for. How hard a puzzle is is already in its par time, so a big puzzle isn't a stronger opponent as well (that would count its difficulty twice). Everyone starts at **500**.
 
-1. **Which solves count:** the **first solve of a puzzle under each rule set** (Bronze, Silver, Gold, and Platinum’s own slot), so one puzzle can be rated more than once. Replays are unrated; leaving a puzzle costs nothing.
+1. **Which solves count:** only the **first solve of a puzzle**, under whatever rules it was played (after it you know the picture). Replays are unrated, but they can still improve your times, medal and points; leaving a puzzle costs nothing.
 2. **Your score for a solve,** between 0 and 1, from your time against the par time: score = 1 / (1 + (time / par)^1.5). At par you score 0.5. Help makes the time count longer: Bronze (mistakes caught for you) ×1.5, logic hints ×1.2, each hint-roulette spin +30 s.
 3. **What was expected** of you: expected = 1 / (1 + 10^((1000 − you) / 400)).
 4. **The change:** K · (score − expected), rounded. K is 40 for your first 15 rated solves and 20 after that. Until then PixELO is *provisional* ("?"). Floor 100.

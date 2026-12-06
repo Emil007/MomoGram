@@ -5,8 +5,8 @@
 // better medal or a faster time later pays only the difference.
 //
 // PixELO is a chess-style rating of how fast you solve, against each puzzle's par time. The par time is the time a
-// 1000 PixELO player needs for that puzzle, worked out from the solution alone (the same on every device). The first
-// solve under each rule set is rated: the time against par gives a score between 0 and 1 (0.5 at par), and every
+// 1000 PixELO player needs for that puzzle, worked out from the solution alone (the same on every device). Only the
+// first solve of a puzzle is rated (replays know the picture): the time against par gives a score between 0 and 1 (0.5 at par), and every
 // rated solve is a game against a 1000 player. Because the par time already carries how hard the puzzle is, a big
 // or a hard puzzle is not a stronger opponent as well: that would count its difficulty twice, and playing only big
 // puzzles would raise the rating by itself. New players start at 500. Replays are unrated. The rating is replayed
