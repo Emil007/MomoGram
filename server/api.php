@@ -44,19 +44,22 @@ set_exception_handler(function (Throwable $e) { error_log('momogram: ' . $e); fa
 // ---- database (tables are made on first use) ----
 // everything lives in a randomly named folder inside data_dir, so nothing can be fetched by guessing its address
 // even where the host ignores .htaccess (nginx only)
-$base = rtrim(str_replace('\\', '/', (string)($cfg['data_dir'] ?? (is_dir(__DIR__ . '/data') ? __DIR__ . '/data' : dirname(__DIR__, 2) . '/momogram-data'))), '/');
-if (!is_dir($base) && !@mkdir($base, 0770, true)) fail('setup', 500, ['message' => "can't create $base"]);
+// server/data only when it holds an install from before 0.48 (the folder itself ships with the app, for its .htaccess)
+$base = rtrim(str_replace('\\', '/', (string)($cfg['data_dir'] ?? (is_file(__DIR__ . '/data/key.php') ? __DIR__ . '/data' : dirname(__DIR__, 2) . '/momogram-data'))), '/');
+// paths go to the server's error log only, never to the app
+if (!is_dir($base) && !@mkdir($base, 0770, true)) { error_log("momogram: can't create $base"); fail('setup', 500); }
 if (!is_file("$base/.htaccess")) @file_put_contents("$base/.htaccess", "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
 if (!is_file("$base/web.config")) @file_put_contents("$base/web.config", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><security><authorization><remove users=\"*\" roles=\"\" verbs=\"\" /><add accessType=\"Deny\" users=\"*\" /></authorization></security></system.webServer></configuration>\n");
-$doc = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
-$here = realpath($base);
-if ($doc && $here) {
-  $d = rtrim(strtolower(str_replace('\\', '/', $doc)), '/');
-  $h = strtolower(str_replace('\\', '/', $here));
-  if ($h === $d || strpos($h, $d . '/') === 0) error_log('momogram: data_dir is inside the web root (' . $here . '). Move it outside httpdocs.');
-}
 if (!is_file("$base/key.php")) {
-  if (@file_put_contents("$base/key.php", "<?php return '" . bin2hex(random_bytes(16)) . "';\n") === false) fail('setup', 500, ['message' => "$base is not writable"]);
+  if (@file_put_contents("$base/key.php", "<?php return '" . bin2hex(random_bytes(16)) . "';\n") === false) { error_log("momogram: $base is not writable"); fail('setup', 500); }
+  // warned once, when the data folder is set up (not on every request)
+  $doc = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+  $here = realpath($base);
+  if ($doc && $here) {
+    $d = rtrim(strtolower(str_replace('\\', '/', $doc)), '/');
+    $h = strtolower(str_replace('\\', '/', $here));
+    if ($h === $d || strpos($h, $d . '/') === 0) error_log('momogram: data_dir is inside the web root (' . $here . '). Move it outside httpdocs.');
+  }
 }
 $dataDir = $base . '/' . (require "$base/key.php");
 if (!is_dir("$dataDir/packs")) @mkdir("$dataDir/packs", 0770, true);
@@ -88,7 +91,8 @@ function sweepBlobs(): void {
   foreach (glob("$dataDir/blobs/*") ?: [] as $f) {
     $h = basename($f);
     if (substr($h, -5) === '.part') { if (filemtime($f) < time() - 86400) @unlink($f); continue; }
-    if (!isset($used[$h])) @unlink($f);
+    // a file no pack lists yet may belong to someone's upload still in progress (pack_put comes last): kept a day
+    if (!isset($used[$h]) && filemtime($f) < time() - 86400) @unlink($f);
   }
 }
 const HASH_RE = '/^[0-9a-f]{40}$/';
@@ -233,8 +237,9 @@ switch ($a) {
     $who = q('SELECT id FROM momo_users WHERE name = ?', [(string)($b['name'] ?? '')])->fetch();
     if (!$who) fail('missing', 404);
     q('UPDATE momo_users SET pass = ? WHERE id = ?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $who['id']]);
-    // logged out everywhere: the old password may be known to someone
-    q('DELETE FROM momo_tokens WHERE user_id = ?', [$who['id']]);
+    // logged out everywhere: the old password may be known to someone. An admin setting their own keeps this device.
+    if ((int)$who['id'] === (int)$u['id']) q('DELETE FROM momo_tokens WHERE user_id = ? AND hash <> ?', [$who['id'], hash('sha256', (string)($_SERVER['HTTP_X_MOMO_TOKEN'] ?? ''))]);
+    else q('DELETE FROM momo_tokens WHERE user_id = ?', [$who['id']]);
     out(['ok' => true]);
   }
 
@@ -253,7 +258,13 @@ switch ($a) {
       out(['rev' => $rev + 1, 'updated' => $now]);
     }
     if ($rev !== 0) fail('changed', 409, ['rev' => 0, 'data' => null]);
-    q('INSERT INTO momo_saves (user_id, rev, data, updated) VALUES (?, 1, ?, ?)', [$u['id'], $data, $now]);
+    // two devices' first saves at once: the second insert hits the key and must merge like any other conflict
+    try { q('INSERT INTO momo_saves (user_id, rev, data, updated) VALUES (?, 1, ?, ?)', [$u['id'], $data, $now]); }
+    catch (PDOException $e) {
+      if ($e->getCode() !== '23000') throw $e;
+      $row = q('SELECT rev, data FROM momo_saves WHERE user_id = ?', [$u['id']])->fetch();
+      fail('changed', 409, $row ? ['rev' => (int)$row['rev'], 'data' => json_decode($row['data'])] : ['rev' => 0, 'data' => null]);
+    }
     out(['rev' => 1, 'updated' => $now]);
   }
 
@@ -265,72 +276,78 @@ switch ($a) {
     $rank = ['platinum' => 0, 'hard' => 1, 'free' => 1, 'normal' => 2, 'easy' => 3];
     $empty = fn() => ['solved' => 0, 'week' => 0, 'medals' => ['bronze' => 0, 'silver' => 0, 'gold' => 0, 'platinum' => 0], 'packs' => [], 'time' => 0, 'records' => 0, 'points' => 0, 'rated' => []];
     foreach (q('SELECT u.name, s.data FROM momo_saves s JOIN momo_users u ON u.id = s.user_id')->fetchAll() as $r) {
-      $s = json_decode($r['data'], true);
-      // normal, Mega and Colour puzzles (ids ending in "@mega" / "@color") are counted apart: three games
-      $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty()];
-      foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
-        if (strncmp((string)$pid, 'my-', 3) === 0 || !is_array($pk['progress'] ?? null)) continue; // packs made in the editor don't count
-        foreach ($pk['progress'] as $pz => $v) {
-          if (!is_array($v) || empty($v['cleared'])) continue;
-          // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
-          // not deleted here; they just do not add to solved, points or records.
-          if (isset($pk['have']) && is_array($pk['have'])) {
-            $base = preg_replace('/@(mega|color)$/', '', (string)$pz);
-            if (!in_array($base, $pk['have'], true)) continue;
+      // one broken save (a value of the wrong type) is left out instead of failing the list for everyone
+      try {
+        $s = json_decode($r['data'], true);
+        $mine = [];
+        // normal, Mega and Colour puzzles (ids ending in "@mega" / "@color") are counted apart: three games
+        $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty()];
+        foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
+          if (strncmp((string)$pid, 'my-', 3) === 0 || !is_array($pk['progress'] ?? null)) continue; // packs made in the editor don't count
+          foreach ($pk['progress'] as $pz => $v) {
+            if (!is_array($v) || empty($v['cleared'])) continue;
+            $md = is_string($v['medal'] ?? null) ? $v['medal'] : '';
+            // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
+            // not deleted here; they just do not add to solved, points or records.
+            if (isset($pk['have']) && is_array($pk['have'])) {
+              $base = preg_replace('/@(mega|color)$/', '', (string)$pz);
+              if (!in_array($base, $pk['have'], true)) continue;
+            }
+            $mode = modeOf((string)$pz);
+            $x = &$m[$mode];
+            $x['solved']++; $x['packs'][$pid] = ($x['packs'][$pid] ?? 0) + 1;
+            if (!empty($v['at']) && $v['at'] >= $week) $x['week']++;
+            if ($md !== '' && isset($x['medals'][$md])) $x['medals'][$md]++;
+            // household scores stay client-reported; only absurd numbers are dropped
+            $pts = is_numeric($v['pts'] ?? null) ? (int)$v['pts'] : 0;
+            if ($pts < 0 || $pts > 20000) $pts = 0;
+            $x['points'] += $pts;
+            // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated)
+            $first = null;
+            if (is_array($v['rated'] ?? null)) foreach ($v['rated'] as $rr) {
+              if (!is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s']) || !is_string($rr['at']) || strlen($rr['at']) > 40) continue;
+              if ($first === null || strcmp($rr['at'], (string)$first['at']) < 0) $first = $rr;
+            }
+            if ($first !== null && count($x['rated']) < 8000) {
+              $sc = (float)$first['s']; $prr = (float)$first['pr'];
+              // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
+              if ($sc >= 0 && $sc <= 1 && $prr >= 0 && $prr <= 10000 && (int)($first['v'] ?? 0) === RATING_VERSION) $x['rated'][] = ['at' => $first['at'], 'pr' => $prr, 's' => $sc];
+            }
+            // the best time under the strictest rules it was played with
+            $pick = null;
+            $timeOk = function ($ms) { return is_numeric($ms) && ($n = (int)$ms) >= 1 && $n <= 7 * 86400 * 1000 ? $n : 0; };
+            foreach ((is_array($v['times'] ?? null) ? $v['times'] : []) as $rules => $ms) {
+              $n = $timeOk($ms);
+              if (!$n || !isset($rank[$rules])) continue;
+              if ($pick === null || [$rank[$rules], $n] < [$rank[$pick[1]], $pick[0]]) $pick = [$n, $rules];
+            }
+            // older progress has no times per rules: its medal tells which rules it was played with
+            $byMedal = ['bronze' => 'easy', 'silver' => 'normal', 'gold' => 'free', 'platinum' => 'platinum'];
+            if ($pick === null && isset($v['best'])) { $n = $timeOk($v['best']); if ($n) $pick = [$n, $byMedal[$md] ?? '']; }
+            $medal = isset($x['medals'][$md]) ? $md : '';
+            if ($pick) { $mine["$pid/$pz"] = [$r['name'], $pick[0], $pick[1], $medal, $pts]; $x['time'] += $pick[0]; }
+            unset($x);
           }
-          $mode = modeOf((string)$pz);
-          $x = &$m[$mode];
-          $x['solved']++; $x['packs'][$pid] = ($x['packs'][$pid] ?? 0) + 1;
-          if (!empty($v['at']) && $v['at'] >= $week) $x['week']++;
-          if (!empty($v['medal']) && isset($x['medals'][$v['medal']])) $x['medals'][$v['medal']]++;
-          // household scores stay client-reported; only absurd numbers are dropped
-          $pts = is_numeric($v['pts'] ?? null) ? (int)$v['pts'] : 0;
-          if ($pts < 0 || $pts > 20000) $pts = 0;
-          $x['points'] += $pts;
-          // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated)
-          $first = null;
-          if (is_array($v['rated'] ?? null)) foreach ($v['rated'] as $rr) {
-            if (!is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s']) || !is_string($rr['at']) || strlen($rr['at']) > 40) continue;
-            if ($first === null || strcmp($rr['at'], (string)$first['at']) < 0) $first = $rr;
-          }
-          if ($first !== null && count($x['rated']) < 8000) {
-            $sc = (float)$first['s']; $prr = (float)$first['pr'];
-            // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
-            if ($sc >= 0 && $sc <= 1 && $prr >= 0 && $prr <= 10000 && (int)($first['v'] ?? 0) === RATING_VERSION) $x['rated'][] = ['at' => $first['at'], 'pr' => $prr, 's' => $sc];
-          }
-          // the best time under the strictest rules it was played with
-          $pick = null;
-          $timeOk = function ($ms) { return is_numeric($ms) && ($n = (int)$ms) >= 1 && $n <= 7 * 86400 * 1000 ? $n : 0; };
-          foreach (($v['times'] ?? []) as $rules => $ms) {
-            $n = $timeOk($ms);
-            if (!$n || !isset($rank[$rules])) continue;
-            if ($pick === null || [$rank[$rules], $n] < [$rank[$pick[1]], $pick[0]]) $pick = [$n, $rules];
-          }
-          // older progress has no times per rules: its medal tells which rules it was played with
-          $byMedal = ['bronze' => 'easy', 'silver' => 'normal', 'gold' => 'free', 'platinum' => 'platinum'];
-          if ($pick === null && isset($v['best'])) { $n = $timeOk($v['best']); if ($n) $pick = [$n, $byMedal[$v['medal'] ?? ''] ?? '']; }
-          $medal = (!empty($v['medal']) && isset($x['medals'][$v['medal']])) ? $v['medal'] : '';
-          if ($pick) { $best["$pid/$pz"][] = [$r['name'], $pick[0], $pick[1], $medal, $pts]; $x['time'] += $pick[0]; }
-          unset($x);
         }
-      }
-      foreach ($m as &$x) {
-        // PixELO: replayed from the rated solves in order (same as game/rating.ts: start 500)
-        usort($x['rated'], fn($a, $b) => strcmp((string)$a['at'], (string)$b['at']));
-        $elo = 500; $peak = 500; $n = 0;
-        foreach ($x['rated'] as $rr) {
-          $k = $n < 15 ? 40 : 20;
-          $e = 1 / (1 + pow(10, ((float)$rr['pr'] - $elo) / 400));
-          $elo = max(100, (int)round($elo + $k * ((float)$rr['s'] - $e)));
-          $peak = max($peak, $elo); $n++;
+        foreach ($m as &$x) {
+          // PixELO: replayed from the rated solves in order (same as game/rating.ts: start 500)
+          usort($x['rated'], fn($a, $b) => strcmp((string)$a['at'], (string)$b['at']));
+          $elo = 500; $peak = 500; $n = 0;
+          foreach ($x['rated'] as $rr) {
+            $k = $n < 15 ? 40 : 20;
+            $e = 1 / (1 + pow(10, ((float)$rr['pr'] - $elo) / 400));
+            $elo = max(100, (int)round($elo + $k * ((float)$rr['s'] - $e)));
+            $peak = max($peak, $elo); $n++;
+          }
+          $x['elo'] = $elo; $x['peak'] = $peak; $x['rated'] = $n; $x['packs'] = (object)$x['packs'];
         }
-        $x['elo'] = $elo; $x['peak'] = $peak; $x['rated'] = $n; $x['packs'] = (object)$x['packs'];
-      }
-      unset($x);
-      // best results of the practice games ("sprint@mega" → number)
-      $pr = [];
-      foreach ((is_array($s['practice'] ?? null) ? $s['practice'] : []) as $k => $v) if (is_numeric($v) && abs((float)$v) <= 10000000 && preg_match('/^[a-z]{1,12}(@[a-z]{1,8})?$/', (string)$k)) $pr[(string)$k] = 0 + $v;
-      $users[] = ['name' => $r['name']] + $m['normal'] + ['modes' => $m, 'practice' => (object)$pr];
+        unset($x);
+        // best results of the practice games ("sprint@mega" → number)
+        $pr = [];
+        foreach ((is_array($s['practice'] ?? null) ? $s['practice'] : []) as $k => $v) if (is_numeric($v) && abs((float)$v) <= 10000000 && preg_match('/^[a-z]{1,12}(@[a-z]{1,8})?$/', (string)$k)) $pr[(string)$k] = 0 + $v;
+        $users[] = ['name' => $r['name']] + $m['normal'] + ['modes' => $m, 'practice' => (object)$pr];
+        foreach ($mine as $key => $e) $best[$key][] = $e;
+      } catch (Throwable $e) { unset($x); error_log('momogram: scores skip ' . $r['name'] . ': ' . $e->getMessage()); }
     }
     $rk = fn($e) => [$rank[$e[2]] ?? 3, $e[1]];
     foreach ($best as &$l) usort($l, fn($a, $b) => $rk($a) <=> $rk($b));
@@ -453,27 +470,33 @@ switch ($a) {
     $miss = [];
     $hashes = (array)($b['hashes'] ?? []);
     if (count($hashes) > ASSETS_MAX) fail('size', 413);
-    foreach ($hashes as $h) if (is_string($h) && preg_match(HASH_RE, $h) && !is_file("$dataDir/blobs/$h")) $miss[] = $h;
+    foreach ($hashes as $h) {
+      if (!is_string($h) || !preg_match(HASH_RE, $h)) continue;
+      // one the client won't send again counts as new, so sweepBlobs keeps it until its pack_put
+      if (is_file("$dataDir/blobs/$h")) @touch("$dataDir/blobs/$h"); else $miss[] = $h;
+    }
     out(['missing' => $miss]);
   }
 
   // one file in parts: ?hash=&i=&n= (raw bytes); the last part checks the hash
   case 'blob_part': {
-    user();
+    $u = user();
     $h = (string)($_GET['hash'] ?? ''); $i = (int)($_GET['i'] ?? -1); $n = (int)($_GET['n'] ?? 0);
     if (!preg_match(HASH_RE, $h) || $i < 0 || $n < 1 || $i >= $n || $n > ASSETS_MAX) fail('args');
+    // one half-written file per account: two people sending the same file at once don't write into each other's
+    $part = "$dataDir/blobs/$h.{$u['id']}.part";
     // an existing blob whose bytes no longer match its name must be replaced, not trusted
     if (is_file("$dataDir/blobs/$h")) {
-      if (sha1_file("$dataDir/blobs/$h") === $h) out(['ok' => true]);
+      if (sha1_file("$dataDir/blobs/$h") === $h) { @touch("$dataDir/blobs/$h"); @unlink($part); out(['ok' => true]); }
       @unlink("$dataDir/blobs/$h");
     }
     $data = (string)file_get_contents('php://input');
     if (strlen($data) > PART_MAX) fail('part', 413);
-    $part = "$dataDir/blobs/$h.part";
     if ($i > 0 && !is_file($part)) fail('order', 409, ['next' => 0]);
     if (!is_file($part)) {
+      // uploads given up (nothing written for an hour) don't keep a slot
       $open = 0;
-      foreach (glob("$dataDir/blobs/*.part") ?: [] as $_) $open++;
+      foreach (glob("$dataDir/blobs/*.part") ?: [] as $f) { if (filemtime($f) < time() - 3600) @unlink($f); else $open++; }
       if ($open >= 8) fail('busy', 429);
     }
     writeCapped($part, $data, BLOB_MAX, $i !== 0);
