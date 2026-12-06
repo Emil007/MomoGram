@@ -11,7 +11,7 @@
   color: var(--ink);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { background: var(--surface); }
 #app { height: 100%; display: flex; flex-direction: column;
   background: linear-gradient(160deg, var(--surface) 0%, var(--surface) 30%, var(--bg) 70%, var(--top) 100%); }

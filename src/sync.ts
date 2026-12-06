@@ -88,6 +88,7 @@ export type SyncState = 'off' | 'idle' | 'syncing' | 'error';
 let state: SyncState = 'off', lastError = '';
 const watchers: Array<() => void> = [];
 export function onSyncChange(f: () => void) { watchers.push(f); }
+export function offSyncChange(f: () => void) { const i = watchers.indexOf(f); if (i >= 0) watchers.splice(i, 1); }
 function emit() { for (const f of watchers) try { f(); } catch { /* ignore */ } }
 export function syncState(): { state: SyncState; error: string } { return { state: account() ? state : 'off', error: lastError }; }
 

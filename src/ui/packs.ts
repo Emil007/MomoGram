@@ -239,18 +239,23 @@ export function openPackManager(pm: PM) {
 
   // ---- packs on the MomoGram server: everything, with music and pictures; the server keeps the newest version ----
   const online = h('div', { class: 'online' });
+  let onlineGen = 0;
   async function renderOnline() {
+    // several calls can overlap (each waits for the server): only the newest one may draw, else the list shows twice
+    const gen = ++onlineGen;
     online.innerHTML = '';
     if (!Sync.account()) { if (Sync.serverUrl()) online.append(h('p', { class: 'fine' }, t('serverLogin'))); return; }
     const msg = h('p', { class: 'fine server-msg' });
     const bad = (e: unknown) => { msg.textContent = serverError(e); msg.classList.add('bad'); };
     online.append(h('h2', {}, '☁ ' + t('onServer')), msg);
     let list: Sync.ServerPack[];
-    try { list = await Sync.serverPacks(); } catch (e) { bad(e); return; }
+    try { list = await Sync.serverPacks(); } catch (e) { if (gen === onlineGen) bad(e); return; }
+    if (gen !== onlineGen) return;
     const local = new Map(pm.packs().map(p => [p.id, p]));
     // installed packs that miss a file their download should have brought (not music, which can be left out)
     const incomplete = new Set<string>();
     for (const sp of list) if (local.has(sp.id) && await missingFiles(sp.id)) incomplete.add(sp.id);
+    if (gen !== onlineGen) return;
     const state = (sp: Sync.ServerPack) => {
       const mine = local.get(sp.id);
       if (!mine) return 'new';

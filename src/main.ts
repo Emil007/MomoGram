@@ -5,6 +5,13 @@ declare const __VERSION__: string;
 // replaced with package.json's version when building
 (window as any).MOMOGRAM_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 Gamepads.start();
+// the page itself never scrolls (each screen scrolls inside .screen), but iOS sometimes scrolls it anyway, e.g. during
+// a drag in the home-screen web app, and the header ends up under the status bar until something redraws. Snap it
+// back — except while typing, when iOS scrolls on purpose to keep the text field above the keyboard.
+const typing = () => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+const unscroll = () => { if ((window.scrollX || window.scrollY) && !typing()) window.scrollTo(0, 0); };
+window.addEventListener('scroll', unscroll, { passive: true });
+document.addEventListener('focusout', () => setTimeout(unscroll, 50));
 boot();
 // the back button: Android's (in the app) or the browser's / phone's (in the browser and when installed on the home
 // screen) goes back inside MomoGram (closes a window, opens the menu while playing, goes back a screen); only on

@@ -93,6 +93,12 @@ export class BoardView {
     canvas.addEventListener('pointerup', e => this.up(e));
     canvas.addEventListener('pointercancel', e => this.up(e));
     canvas.addEventListener('contextmenu', e => e.preventDefault());
+    // iOS doesn't always honour touch-action: a drag on the board could still scroll the page under it (seen in the
+    // home-screen web app: the whole game slid up under the status bar). Cancelling the touches stops that; the
+    // pointer events above still arrive.
+    const noScroll = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    canvas.addEventListener('touchstart', noScroll, { passive: false });
+    canvas.addEventListener('touchmove', noScroll, { passive: false });
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     const loop = () => { this.raf = requestAnimationFrame(loop); if (this.dirty || this.mistakeFlash.size) this.draw(); };
     loop();

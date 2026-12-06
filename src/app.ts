@@ -31,7 +31,7 @@ import { puzzleLevel } from './game/difficulty';
 import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
 import { practiceScreen } from './ui/practice';
-import { toggleLibEdit, libraryPacks, libPrefs, megaOrbLevels, progressText, renderLibrary } from './ui/library';
+import { libEdit, toggleLibEdit, libraryPacks, libPrefs, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
 const TIME_LIMIT = 60 * 60_000;
 
@@ -286,6 +286,12 @@ function puzzleIndex(): Map<string, PackPuzzle> {
 }
 
 /** progress for list/UI: daily puzzles link to the original game's progress (no second score) */
+/** the ranking of a puzzle: a daily puzzle's is its original's (that is where its solves are counted) */
+function fastestOf(pack: Pack, pz: PackPuzzle) {
+  if (!pz.origin) return fastestRow(pack.id, pz.id);
+  const i = pz.origin.lastIndexOf('/');
+  return fastestRow(pz.origin.slice(0, i), pz.origin.slice(i + 1));
+}
 function progressOf(pack: Pack, pz: PackPuzzle): PuzzleProgress {
   if (pz.origin) {
     const i = pz.origin.lastIndexOf('/');
@@ -460,7 +466,7 @@ export function home() {
 
   const lib = h('div', { class: 'library' });
   renderLibrary(lib, null, packs);
-  const arrange = h('button', { class: 'btn ghost arrange', onClick: () => { const on = toggleLibEdit(); renderLibrary(lib, null, packs); arrange.classList.toggle('on', on); } }, t('arrange'));
+  const arrange = h('button', { class: 'btn ghost arrange' + (libEdit ? ' on' : ''), onClick: () => { const on = toggleLibEdit(); renderLibrary(lib, null, packs); arrange.classList.toggle('on', on); } }, t('arrange'));
 
   const upd = h('div', { class: 'update-slot' });
   showUpdate(upd);
@@ -653,9 +659,9 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
       // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
       h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
-        blind() ? null : h('small', { class: 'par' }, 'Par ' + formatTime(puzzleRating(pz.rows, curMode() === 'mega').par * 1000))),
+        blind() ? null : h('small', { class: 'par' }, 'Par ' + formatTime(puzzleRating(pz.rows, (pz.origin ?? pz.id).endsWith(MEGA)).par * 1000))),
       stat(t('medal'), pr.medal ? medalEl(pr.medal, true) : '–')),
-    fastestRow(pack.id, pz.id),
+    fastestOf(pack, pz),
     difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
     h('p', { class: 'rules' }, rulesText(rulesFor(lv))),
     (colorOfPz(pz) ? colorCountOf(pz) : solutionCountOf(pz.rows, megaPairsOf(pz))) === 2 ? h('p', { class: 'warn-multi' }, '⚠ ' + t('multiSolution')) : null,
@@ -701,7 +707,9 @@ function syncChip(): HTMLElement | null {
     b.title = t('loggedIn', { name: a.name }) + (err ? '\n' + err : ago >= 0 ? '\n' + (ago < 1 ? t('syncedNow') : t('syncedAgo', { n: ago < 60 ? ago + ' min' : Math.round(ago / 60) + ' h' })) : '');
   };
   draw();
-  Sync.onSyncChange(() => { if (b.isConnected) draw(); });
+  // one chip per home screen: the listener goes when the chip is gone (else every visit home added one more)
+  const watch = () => { if (b.isConnected) draw(); else Sync.offSyncChange(watch); };
+  Sync.onSyncChange(watch);
   return b;
 }
 
@@ -758,7 +766,7 @@ export function allPacks(): Pack[] {
 
 // ---------------------------------------------------------------- Mega mode
 // The whole game switches: every game shows its puzzles as Mega puzzles. A puzzle's Mega version is the game's
-// own (PICROSS e6–e9, the Switch games, S+ for every e game) or chosen by MomoGram (game/mega.ts: the same on
+// own (when the imported game has Mega puzzles, see its importer) or chosen by MomoGram (game/mega.ts: the same on
 // every device). Mega puzzles are puzzles of their own for progress and scores: their ids end in "@mega".
 export const MEGA = '@mega';
 /** this device's mode. `mega` is the old flag: it still wins when an older save has no mode of its own */
@@ -994,7 +1002,7 @@ function nowPlaying(): HTMLElement {
   const show = (id: string) => {
     const i = id.indexOf('/'), pack = allPacks().find(p => p.id === id.slice(0, i));
     el.hidden = !id || !pack;
-    // the same song in other games: "PICROSS e2 +4"
+    // the same song in other games: "<game title> +4"
     const others = id && pack ? gamesWith(id).filter(p => p.id !== pack.id).length : 0;
     el.title = id && pack && others ? t('skipTrack') + '\n' + gamesWith(id).map(p => pickAny(p.title, packLang())).join(', ') : t('skipTrack');
     el.replaceChildren(h('span', { class: 'np-note' }, '♪'), h('b', {}, id ? trackName(id.slice(i + 1)) : ''), h('small', {}, pack ? pickAny(pack.title, packLang()) + (others ? ` +${others}` : '') : ''), h('span', { class: 'np-skip' }, '⏭'));
@@ -1502,7 +1510,9 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const under = board.totalMs < TIME_LIMIT;
     const medal: Medal = rules === 'easy' || usedWrong ? 'bronze' : rules === 'normal' || usedLazy ? 'silver' : usedHints ? 'gold' : 'platinum';
     // points and PixELO once on the original puzzle; daily UI links via origin (no second recordClear)
-    const mode = curMode(), mega = pz.id.endsWith(MEGA);
+    // the puzzle's own mode, not the one switched on: daily and random puzzles are plain ones in any mode
+    const pid = pz.origin ?? pz.id;
+    const mega = pid.endsWith(MEGA), mode: Mode = mega ? 'mega' : pid.endsWith(COLOR) ? 'color' : 'normal';
     // shown mistakes → Easy. Lazy on Hard → Normal. Platinum keeps its own times/rated slot (not shared with gold).
     const rr: Rules = usedWrong ? 'easy' : usedLazy && rules === 'free' ? 'normal' : medal === 'platinum' ? 'platinum' : rules;
     const { pr, par } = puzzleRating(pz.rows, mega);
@@ -1545,9 +1555,11 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
     score && !blind() ? h('div', { class: 'score-gain' },
       h('span', { class: 'pts' + (score.points ? ' up' : '') }, (score.points ? '+' + score.points : '±0') + ' ' + t('pointsShort')),
       h('span', { class: 'elo' + (score.elo > 0 ? ' up' : score.elo < 0 ? ' down' : '') }, score.rated ? `${score.elo >= 0 ? '+' : ''}${score.elo} PixELO · ${score.now}` : t('unratedReplay'))) : null,
-    fastestRow(pack.id, pz.id),
-    h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => { stop(); back(); } }, t('toList')), next)));
-  setTimeout(() => { Snd.stop(); usePack(pack, 'menu'); }, roleSongs(pack.theme, 'clear').length ? 4500 : 1500);
+    fastestOf(pack, pz),
+    // .back: the phone's/browser's back key and gamepad B go to the list instead of leaving the app
+    h('div', { class: 'row' }, h('button', { class: 'btn back', onClick: () => { stop(); back(); } }, t('toList')), next)));
+  // menu music after the clear jingle; cancelled when the player moves on before (it would stop the next puzzle's song)
+  const musicTimer = setTimeout(() => { Snd.stop(); usePack(pack, 'menu'); }, roleSongs(pack.theme, 'clear').length ? 4500 : 1500);
   let raf = 0, last = performance.now();
   const loop = () => {
     const r = cv.getBoundingClientRect();
@@ -1563,7 +1575,7 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
     raf = requestAnimationFrame(loop);
   };
   if (under) loop();
-  function stop() { cancelAnimationFrame(raf); }
+  function stop() { cancelAnimationFrame(raf); clearTimeout(musicTimer); }
 }
 
 // ---------------------------------------------------------------- dialogs

@@ -99,7 +99,7 @@ export function renderLibrary(el: HTMLElement, folder: string | null, from?: Pac
   for (const e of entries) {
     const hidden = e.packs.every(p => pr.hidden.includes(p.id));
     const card = e.packs.length === 1
-      ? gameCard(e.packs[0], () => offerUpdate(e.packs[0], () => openPack((from ?? allPacks()).find(x => x.id === e.packs[0].id) ?? e.packs[0], folder !== null ? () => folderScreen(folder) : home)))
+      ? gameCard(e.packs[0], () => offerUpdate(e.packs[0], () => openPack(allPacks().find(x => x.id === e.packs[0].id) ?? e.packs[0], folder !== null ? () => folderScreen(folder) : home)))
       : folderCard(e.key, e.packs);
     const wrap = h('div', { class: 'lib-entry' + (hidden ? ' hidden' : '') }, card);
     if (libEdit) {

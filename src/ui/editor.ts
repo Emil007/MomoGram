@@ -447,7 +447,7 @@ function puzzleEditor(ed: ED, pack: Pack, li: number, index: number) {
     status,
     nameIn,
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn', onClick: async () => { const i = await store(); ed.test(pack, lv, i, () => puzzleEditor(ed, pack, li, i)); } }, icon('play'), t('edTest')),
+      h('button', { class: 'btn', onClick: async () => { stopCam(); const i = await store(); ed.test(pack, lv, i, () => puzzleEditor(ed, pack, li, i)); } }, icon('play'), t('edTest')),
       h('button', { class: 'btn primary', onClick: async () => { await store(); back(); } }, t('edSave')),
       orig ? h('button', { class: 'btn', onClick: async () => { lv.puzzles.splice(index, 1); await save(ed, pack); back(); } }, '🗑') : null)));
   requestAnimationFrame(() => { draw(); check(); });
