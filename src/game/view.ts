@@ -75,8 +75,8 @@ export class BoardView {
   showWrong = false;
   /** lines a tutorial points at (drawn like the cursor's row and column) */
   focus: { rows: number[]; cols: number[] } | null = null;
-  // stroke state. cleared: ✕ this fill-stroke already erased, so a later pass of the same drag does not fill them
-  private stroke: null | { x0: number; y0: number; axis: 0 | 1 | 2; value: Cell; erase: Cell; eraseColor: number; pointer: number; cleared: Set<number> } = null;
+  // stroke state
+  private stroke: null | { x0: number; y0: number; axis: 0 | 1 | 2; value: Cell; erase: Cell; eraseColor: number; pointer: number } = null;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinch: null | { d: number; cell: number; cx: number; cy: number; sx: number; sy: number; gx?: number; gy?: number } = null;
   private raf = 0;
@@ -334,7 +334,7 @@ export class BoardView {
     const value = this.valueAt(tool, c.x, c.y);
     if (value === null) return;
     this.board.pushUndo();
-    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId, cleared: new Set() };
+    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId };
     this.cursorX = c.x; this.cursorY = c.y;
     this.paint(c.x, c.y);
     e.preventDefault();
@@ -429,20 +429,9 @@ export class BoardView {
     const s = this.stroke;
     if (!s) return; // only a stroke paints (it ends on a caught mistake)
     const cur = this.board.at(x, y);
-    // filling: a ✕ under the stroke is cleared, not filled. The same drag must not fill it on the next pass.
-    if (s && s.value === FILL) {
-      const i = y * this.board.w + x;
-      if (s.cleared.has(i)) return;
-      if (cur === CROSS) {
-        s.cleared.add(i);
-        const r = this.board.set(x, y, EMPTY, this.color);
-        if (r === 'nochange') return;
-        this.dirty = true;
-        this.ev.onChange(r);
-        return;
-      }
-    }
-    // a stroke only changes cells that are empty (when marking) or carry the same mark (when erasing)
+    // what a stroke does is decided by the cell it starts on (valueFor): from an empty cell it fills / marks the
+    // empty cells and leaves everything else, ✕s included; from a ✕ it only clears ✕s; from a filled cell it only
+    // clears filled cells (of that colour)
     if (s) {
       // fills and crosses go over marks; marks only onto empty cells
       // colour: the first cell may be painted over in another colour (a tap recolours a cell)
@@ -502,12 +491,7 @@ export class BoardView {
     // like a pointer stroke: a caught mistake ends the hold
     if (continuing && this.keyStopped) return;
     const cur = this.board.at(this.cursorX, this.cursorY);
-    // holding fill over a ✕ only clears it; the next press fills the empty cell
-    if (continuing && value === FILL && cur === CROSS) {
-      const r = this.board.set(this.cursorX, this.cursorY, EMPTY, this.color);
-      if (r !== 'nochange') { this.dirty = true; this.ev.onChange(r); }
-      return;
-    }
+    // like a pointer stroke: holding fill passes over ✕s and leaves them
     if (continuing && (value === MARK ? cur !== EMPTY : value !== EMPTY && !blank(cur))) return;
     if (continuing && value === EMPTY && cur === EMPTY) return;
     // erasing only takes cells of the kind it started on (like a pointer stroke)
