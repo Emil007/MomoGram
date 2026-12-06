@@ -49,7 +49,7 @@ function fastestList(packId: string, puzzleId: string): HTMLElement | null {
   return h('p', { class: 'fastest' }, '🏆 ' + t('puzzleBest') + ': ',
     ...list.slice(0, 3).map(([n, ms, r, m, pts], k) => h('span', { class: n === me.name ? 'me' : '', title: (r ? rulesName(r as PlayRules) + ' · ' : '') + formatTime(ms) + (byPoints ? ` · ${pts} ${t('pointsShort')}` : '') },
       `${place[k]}. ${n} ${formatTime(ms)}`,
-      byPoints && why.has(k) ? h('small', {}, ` (${pts} ${t('pointsShort')})`) : null,
+      byPoints && why.has(k) ? h('small', {}, ` (${pts} P)`) : null, // short: name and time already make a long line
       m ? medalEl(m as Medal) : r ? h('i', { class: 'rule-tag r-' + r }, rulesName(r as PlayRules).slice(0, 1)) : null)));
 }
 const RULE_RANK: Record<string, number> = { platinum: 0, free: 1, hard: 1, normal: 2, easy: 3 };
