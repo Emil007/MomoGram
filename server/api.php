@@ -283,9 +283,10 @@ switch ($a) {
         // normal, Mega and Colour puzzles (ids ending in "@mega" / "@color") are counted apart: three games
         $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty()];
         foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
-          if (strncmp((string)$pid, 'my-', 3) === 0 || !is_array($pk['progress'] ?? null)) continue; // packs made in the editor don't count
+          // packs made in the editor don't count; old daily entries were counted on their original game (store.ts puzzleCounts)
+          if (strncmp((string)$pid, 'my-', 3) === 0 || (string)$pid === 'daily' || !is_array($pk['progress'] ?? null)) continue;
           foreach ($pk['progress'] as $pz => $v) {
-            if (!is_array($v) || empty($v['cleared'])) continue;
+            if (!is_array($v)) continue;
             $md = is_string($v['medal'] ?? null) ? $v['medal'] : '';
             // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
             // not deleted here; they just do not add to solved, points or records.
@@ -295,6 +296,19 @@ switch ($a) {
             }
             $mode = modeOf((string)$pz);
             $x = &$m[$mode];
+            // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated).
+            // A reset puzzle keeps it, so it counts whether or not the puzzle is solved now (store.ts localStats).
+            $first = null;
+            if (is_array($v['rated'] ?? null)) foreach ($v['rated'] as $rr) {
+              if (!is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s']) || !is_string($rr['at']) || strlen($rr['at']) > 40) continue;
+              if ($first === null || strcmp($rr['at'], (string)$first['at']) < 0) $first = $rr;
+            }
+            if ($first !== null && count($x['rated']) < 50000) {
+              $sc = (float)$first['s']; $prr = (float)$first['pr'];
+              // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
+              if ($sc >= 0 && $sc <= 1 && $prr >= 0 && $prr <= 10000 && (int)($first['v'] ?? 0) === RATING_VERSION) $x['rated'][] = ['at' => $first['at'], 'pr' => $prr, 's' => $sc];
+            }
+            if (empty($v['cleared'])) { unset($x); continue; }
             $x['solved']++; $x['packs'][$pid] = ($x['packs'][$pid] ?? 0) + 1;
             if (!empty($v['at']) && $v['at'] >= $week) $x['week']++;
             if ($md !== '' && isset($x['medals'][$md])) $x['medals'][$md]++;
@@ -302,17 +316,6 @@ switch ($a) {
             $pts = is_numeric($v['pts'] ?? null) ? (int)$v['pts'] : 0;
             if ($pts < 0 || $pts > 20000) $pts = 0;
             $x['points'] += $pts;
-            // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated)
-            $first = null;
-            if (is_array($v['rated'] ?? null)) foreach ($v['rated'] as $rr) {
-              if (!is_array($rr) || !isset($rr['at'], $rr['pr'], $rr['s']) || !is_string($rr['at']) || strlen($rr['at']) > 40) continue;
-              if ($first === null || strcmp($rr['at'], (string)$first['at']) < 0) $first = $rr;
-            }
-            if ($first !== null && count($x['rated']) < 8000) {
-              $sc = (float)$first['s']; $prr = (float)$first['pr'];
-              // only solves rated with the current formula (game/rating.ts RATING.version); the app redoes older ones
-              if ($sc >= 0 && $sc <= 1 && $prr >= 0 && $prr <= 10000 && (int)($first['v'] ?? 0) === RATING_VERSION) $x['rated'][] = ['at' => $first['at'], 'pr' => $prr, 's' => $sc];
-            }
             // the best time under the strictest rules it was played with
             $pick = null;
             $timeOk = function ($ms) { return is_numeric($ms) && ($n = (int)$ms) >= 1 && $n <= 7 * 86400 * 1000 ? $n : 0; };
