@@ -1,10 +1,25 @@
 import './style.css';
 import { boot } from './app';
 import { Gamepads } from './input';
+import { message } from './ui/dialog';
+import { t } from './i18n';
 declare const __VERSION__: string;
 // replaced with package.json's version when building
 (window as any).MOMOGRAM_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 Gamepads.start();
+// a full browser storage: setItem throws, and the action that saved would stop half-way. Instead the write is
+// skipped and the player is told once, so they can export or sync before anything is lost.
+{
+  const set = Storage.prototype.setItem;
+  let told = false;
+  Storage.prototype.setItem = function (k: string, v: string) {
+    try { set.call(this, k, v); } catch (e: any) {
+      if (e?.name !== 'QuotaExceededError' && e?.code !== 22 && e?.name !== 'NS_ERROR_DOM_QUOTA_REACHED') throw e;
+      console.warn('storage full', k);
+      if (!told) { told = true; void message(t('storageFull')); }
+    }
+  };
+}
 // the page itself never scrolls (each screen scrolls inside .screen), but iOS sometimes scrolls it anyway, e.g. during
 // a drag in the home-screen web app, and the header ends up under the status bar until something redraws. Snap it
 // back — except while typing, when iOS scrolls on purpose to keep the text field above the keyboard.

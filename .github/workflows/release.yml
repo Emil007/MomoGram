@@ -21,7 +21,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       release: ${{ steps.v.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: v
         shell: bash
         run: |
@@ -40,8 +40,8 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
@@ -55,7 +55,7 @@ jobs:
           zip -qr out/MomoGram-${{ needs.version.outputs.version }}-web.zip momogram-web
           # the server for your own web space (PHP + MySQL/SQLite)
           cp -r server momogram-server && zip -qr out/MomoGram-${{ needs.version.outputs.version }}-server.zip momogram-server
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: web, path: out/* }
 
   desktop:
@@ -72,8 +72,8 @@ jobs:
             args: --mac dmg zip --x64 --arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
@@ -91,7 +91,7 @@ jobs:
           npx electron-builder ${{ matrix.args }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: desktop-${{ matrix.os }}
           path: |
@@ -107,10 +107,10 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: npm run build
@@ -124,7 +124,8 @@ jobs:
           mkdir -p out android-app
           cd android-app
           npm init -y > /dev/null
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/app
+          # fixed versions: a new Capacitor release must not change the app by itself (raise them on purpose)
+          npm install @capacitor/core@9.1.0 @capacitor/cli@9.1.0 @capacitor/android@9.1.0 @capacitor/app@9.0.2
           cp -r ../dist/web www && find www -name '*.map' -delete
           npx cap init MomoGram io.github.emil007.momogram --web-dir www
           npx cap add android
@@ -136,19 +137,23 @@ jobs:
           # Android only installs updates with a higher versionCode: 1.2.3 -> 10203
           IFS=. read -r MA MI PA <<< "${V%%-*}"
           sed -i "s/versionCode [0-9]*/versionCode $((MA * 10000 + MI * 100 + PA))/" app/build.gradle
-          ./gradlew assembleDebug --no-daemon -q
-          APK=app/build/outputs/apk/debug/app-debug.apk
           if [[ -n "$ANDROID_KEYSTORE" ]]; then
+            # the release build (not debuggable, optimised), aligned, then signed with MomoGram's key: the same key
+            # as before, so it installs over every earlier version
+            ./gradlew assembleRelease --no-daemon -q
             echo "$ANDROID_KEYSTORE" | base64 -d > release.jks
             BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-            "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks release.jks --ks-key-alias momogram --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out signed.apk "$APK"
+            "$ANDROID_HOME/build-tools/$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+            "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks release.jks --ks-key-alias momogram --ks-pass env:ANDROID_KEY_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out signed.apk aligned.apk
             "$ANDROID_HOME/build-tools/$BT/apksigner" verify signed.apk
             APK=signed.apk; rm release.jks
           else
+            ./gradlew assembleDebug --no-daemon -q
+            APK=app/build/outputs/apk/debug/app-debug.apk
             echo "::warning::ANDROID_KEYSTORE secret missing: the APK is debug-signed and won't install over earlier versions"
           fi
           cp "$APK" ../../out/MomoGram-$V-Android.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: android, path: out/* }
 
   release:
@@ -156,7 +161,7 @@ jobs:
     needs: [version, web, desktop, android]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with: { path: artifacts, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
         with:
@@ -168,3 +173,14 @@ jobs:
           body: |
             **Downloads:** Windows (`Windows-x64` / `Windows-arm64` zip, or the setup `.exe`), macOS (`mac-arm64` / `mac-x64` dmg), Linux / Steam Deck (`Linux` AppImage or tar.gz, x64 and arm64), Android (`Android.apk`), web version (`web.zip`, or play at https://emil007.github.io/MomoGram/).
             No game data is included: try the starter puzzles, then add the nonogram games you own (DS, 3DS, Game Boy, Super Famicom …) inside the app. See the README.
+
+  # the web version's version.json (which tells the apps a new version is out) is published only now, with the
+  # downloads in place: pages.yml held back the new number while this release was being built
+  pages:
+    needs: [version, release]
+    if: always() && needs.release.result == 'success'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

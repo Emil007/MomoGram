@@ -445,5 +445,14 @@
  "edNoCamera": "カメラを使えません。",
  "edFocus": "ピント",
  "edCamHint": "マス目が絵です。大きくすると細かくなります。",
- "edEraser": "消しゴム"
+ "edEraser": "消しゴム",
+ "sizeBig": "大",
+ "par": "パー",
+ "syncShort": "同期",
+ "syncOkShort": "OK",
+ "agoMin": "{n}分",
+ "agoHours": "{n}時間",
+ "agoDays": "{n}日",
+ "songN": "曲 {n}",
+ "storageFull": "この端末の MomoGram 用ストレージがいっぱいです。新しい進行状況が保存されない可能性があります。セーブデータをエクスポート（オプション）するかサーバーと同期し、不要なパックを削除してください。"
 }

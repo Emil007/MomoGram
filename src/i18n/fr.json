@@ -445,5 +445,14 @@
  "edNoCamera": "L’appareil photo n’est pas disponible.",
  "edFocus": "Mise au point",
  "edCamHint": "La grille est l'image. Plus elle est grande, plus elle garde de détails.",
- "edEraser": "Gomme"
+ "edEraser": "Gomme",
+ "sizeBig": "Grand",
+ "par": "Par",
+ "syncShort": "Sync",
+ "syncOkShort": "OK",
+ "agoMin": "{n} min",
+ "agoHours": "{n} h",
+ "agoDays": "{n} j",
+ "songN": "Morceau {n}",
+ "storageFull": "L'espace de stockage de MomoGram sur cet appareil est plein : les nouveaux progrès risquent de ne pas être enregistrés. Exportez votre sauvegarde dans les options ou synchronisez-la avec votre serveur, puis supprimez les packs dont vous n'avez plus besoin."
 }

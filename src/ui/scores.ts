@@ -102,9 +102,12 @@ export async function scoresScreen() {
       ? (u.rated ? 'PixELO ' + u.elo + (u.rated < 15 ? '?' : '') : '')
       : String(u.points ?? 0) + ' ' + t('pointsShort');
     const medalCount = (m: Medal, n: number | undefined) => h('span', { class: 'mcount' + (n ? '' : ' none') }, medalEl(m, false), String(n ?? 0));
-    body.append(h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: (u.name === me ? 'me ' : '') + (k < 3 ? 'top' + (k + 1) : '') },
+    // the same number shown (PixELO or points): the same place, like the puzzle rankings
+    const place: number[] = [];
+    users.forEach((u, k) => { place[k] = k && main(u) === main(users[k - 1]) ? place[k - 1] : k + 1; });
+    body.append(h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: (u.name === me ? 'me ' : '') + (place[k] <= 3 ? 'top' + place[k] : '') },
       h('button', { class: 'rank-line', onClick: () => playerGames(u, mode) },
-        h('span', { class: 'rank' }, k < 3 ? ['🥇', '🥈', '🥉'][k] : String(k + 1)),
+        h('span', { class: 'rank' }, place[k] <= 3 ? ['🥇', '🥈', '🥉'][place[k] - 1] : String(place[k])),
         h('b', { class: 'who-name' }, u.name),
         h('b', { class: 'num' }, main(u), h('small', {}, scoreSort === 'points' ? ' ' + t('pointsShort') : ''))),
       h('div', { class: 'rank-sub' },

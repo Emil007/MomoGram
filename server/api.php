@@ -285,13 +285,16 @@ switch ($a) {
         foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
           // packs made in the editor don't count; old daily entries were counted on their original game (store.ts puzzleCounts)
           if (strncmp((string)$pid, 'my-', 3) === 0 || (string)$pid === 'daily' || !is_array($pk['progress'] ?? null)) continue;
-          // as a set: in_array over a big pack's list for every puzzle was quadratic
-          $have = isset($pk['have']) && is_array($pk['have']) ? array_flip(array_filter($pk['have'], 'is_string')) : null;
+          // progress of puzzles the installed pack no longer lists ("gone", MomoGram 0.52+), or the other way round
+          // every puzzle the pack lists ("have", older versions); as sets, in_array per puzzle was quadratic
+          $gone = isset($pk['gone']) && is_array($pk['gone']) ? array_flip(array_filter($pk['gone'], 'is_string')) : null;
+          $have = $gone === null && isset($pk['have']) && is_array($pk['have']) ? array_flip(array_filter($pk['have'], 'is_string')) : null;
           foreach ($pk['progress'] as $pz => $v) {
             if (!is_array($v)) continue;
             $md = is_string($v['medal'] ?? null) ? $v['medal'] : '';
             // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
             // not deleted here; they just do not add to solved, points or records.
+            if ($gone !== null && isset($gone[(string)$pz])) continue;
             if ($have !== null && !isset($have[preg_replace('/@(mega|color)$/', '', (string)$pz)])) continue;
             $mode = modeOf((string)$pz);
             $x = &$m[$mode];

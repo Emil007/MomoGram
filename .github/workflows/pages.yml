@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,12 +22,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
       - run: find dist/web -name '*.map' -delete
+      - name: Hold back a version whose release isn't out yet
+        shell: bash
+        run: |
+          # version.json tells the desktop and Android apps (and open browser tabs) that a new version is out. While
+          # the release with its downloads is still being built, keep announcing the published version; the Release
+          # workflow runs this again once the release exists.
+          V=$(node -p "require('./package.json').version")
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then
+            curl -fsS https://emil007.github.io/MomoGram/version.json -o /tmp/version.json && cp /tmp/version.json dist/web/version.json || true
+          fi
+          cat dist/web/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist/web }

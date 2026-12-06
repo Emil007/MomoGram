@@ -172,6 +172,9 @@ async function openedFiles(files: Array<{ name: string; data: Uint8Array }>) {
 /** extras a pack needs before its lists are shown (coloured pictures, solved-picture animations) */
 async function loadExtras(pack: Pack): Promise<void> {
   if (ctx.pcks.has(pack.id)) return;
+  // which stored pack these extras belong to (an update replaces the object: packsChanged loads them again)
+  const stored = ctx.packs.find(p => p.id === pack.id);
+  if (stored) extrasFor.set(pack.id, stored);
   // daily puzzles show the pictures of their own games
   const origins = new Set(pack.levels.flatMap(l => l.puzzles.map(z => z.origin?.slice(0, z.origin.lastIndexOf('/')).replace(/@mega$/, ''))).filter((x): x is string => !!x && x !== pack.id));
   for (const o of origins) { const op = ctx.packs.find(p => p.id === o); if (op) await loadExtras(op); }
@@ -422,7 +425,12 @@ function refreshKnownPuzzles() {
   setKnownPuzzles(() => knownPuzzleMap);
 }
 /** pack list changed (import, delete, editor): drop counts and rebuild the known-puzzle index */
+/** the pack objects the cached extras (animations, pictures) were loaded for */
+const extrasFor = new Map<string, Pack>();
 export function packsChanged() {
+  // an updated or removed pack: its cached solved-picture animations are of the old version, load them again
+  const now = new Map(ctx.packs.map(p => [p.id, p]));
+  for (const id of [...ctx.pcks.keys()]) if (extrasFor.get(id) !== now.get(id)) { ctx.pcks.delete(id); extrasFor.delete(id); }
   invalidatePackCount();
   refreshKnownPuzzles();
   // a game that came (back) brings the puzzles whose numbers are still of an older rating formula
@@ -672,7 +680,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
       // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
       h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
-        blind() ? null : h('small', { class: 'par' }, 'Par ' + formatTime(puzzleRating(pz.rows, (pz.origin ?? pz.id).endsWith(MEGA)).par * 1000))),
+        blind() ? null : h('small', { class: 'par' }, t('par') + ' ' + formatTime(puzzleRating(pz.rows, (pz.origin ?? pz.id).endsWith(MEGA)).par * 1000))),
       stat(t('medal'), pr.medal ? medalEl(pr.medal, true) : '–')),
     fastestOf(pack, pz),
     difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
@@ -716,8 +724,9 @@ function syncChip(): HTMLElement | null {
     b.className = 'btn sync-chip' + (s.state === 'error' ? ' bad' : '');
     // short: "Sync", "OK", "5 min" (the details are in the tooltip)
     const err = s.state === 'error' ? serverError(new Sync.ServerError(s.error, 0)) : '';
-    b.textContent = s.state === 'syncing' ? '☁ Sync' : s.state === 'error' ? '⚠ ' + t('syncErrShort') : '☁ ' + (ago < 0 ? '–' : ago < 1 ? 'OK' : ago < 60 ? ago + ' min' : ago < 48 * 60 ? Math.round(ago / 60) + ' h' : Math.round(ago / 1440) + ' d');
-    b.title = t('loggedIn', { name: a.name }) + (err ? '\n' + err : ago >= 0 ? '\n' + (ago < 1 ? t('syncedNow') : t('syncedAgo', { n: ago < 60 ? ago + ' min' : Math.round(ago / 60) + ' h' })) : '');
+    const since = ago < 60 ? t('agoMin', { n: ago }) : ago < 48 * 60 ? t('agoHours', { n: Math.round(ago / 60) }) : t('agoDays', { n: Math.round(ago / 1440) });
+    b.textContent = s.state === 'syncing' ? '☁ ' + t('syncShort') : s.state === 'error' ? '⚠ ' + t('syncErrShort') : '☁ ' + (ago < 0 ? '–' : ago < 1 ? t('syncOkShort') : since);
+    b.title = t('loggedIn', { name: a.name }) + (err ? '\n' + err : ago >= 0 ? '\n' + (ago < 1 ? t('syncedNow') : t('syncedAgo', { n: since })) : '');
   };
   draw();
   // one chip per home screen: the listener goes when the chip is gone (else every visit home added one more)
@@ -992,7 +1001,7 @@ function usePack(pack: Pack | null, role: 'menu' | 'play' | 'clear', loop = true
 function trackName(ref: string): string {
   const [file, seq] = ref.split('#');
   const m = seq?.match(/^(gb|spc|snes):(\d+)/i);
-  if (m) return `Song ${m[1] === 'gb' ? +m[2] : (+m[2] & 0x3f) + 1}`;
+  if (m) return t('songN', { n: m[1] === 'gb' ? +m[2] : (+m[2] & 0x3f) + 1 });
   return (seq ?? file).replace(/\.(bcstm|sdat|gbsnd|spc|ogg)$/i, '').replace(/_SEQ$/i, '').replace(/[_-]+/g, ' ').trim();
 }
 
@@ -1134,7 +1143,7 @@ async function daily() {
   const rand = rng(seed), seen = new Set<string>();
   const buckets = [5, 10, 15, 0] as const;
   const levels: PackLevel[] = buckets.map(bucket => ({
-    id: `daily-${seed}-${bucket ? 's' + bucket : 'big'}`, title: { en: bucket ? `${bucket}×${bucket}` : 'Big' }, rules: 'normal' as const,
+    id: `daily-${seed}-${bucket ? 's' + bucket : 'big'}`, title: { [packLang()]: bucket ? `${bucket}×${bucket}` : t('sizeBig') }, rules: 'normal' as const,
     // a daily puzzle is known by its pattern: the same puzzle has the same id on every device and for everyone
     // (each device draws from its own games, so the lists can differ)
     puzzles: drawBySize(rand, bucket, 5, seen, true).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}`, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })),
@@ -1154,7 +1163,7 @@ function randomPuzzle() {
     await loadExtras(e.pack);
     puzzleStart(e.pack, e.lv, e.i, home);
   };
-  choose(t('randomFrom'), [['5×5', () => go(5)], ['10×10', () => go(10)], ['15×15', () => go(15)], ['Big', () => go(0)], [t('back'), () => {}]]);
+  choose(t('randomFrom'), [['5×5', () => go(5)], ['10×10', () => go(10)], ['15×15', () => go(15)], [t('sizeBig'), () => go(0)], [t('back'), () => {}]]);
 }
 
 // ---------------------------------------------------------------- play
@@ -1450,6 +1459,8 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   /** the game menu: stays open for music and hints; "End" asks whether to keep the board */
   async function pauseMenu() {
     running = false;
+    // "End" closes the menu and then asks what to do with the board: the clock stays stopped until that's answered
+    let asking = false;
     await new Promise<void>(done => panel((box, close) => {
       const end = () => { close(); done(); };
       const btn = (label: string, fn: () => void, cls = 'btn') => { const b = h('button', { class: cls, onClick: fn }, label); return b; };
@@ -1481,6 +1492,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
         }));
         box.append(btn(t('restart'), () => { end(); cleanup(); clearBoard(pack.id, lv.id, pz.id); play(pack, lv, index, back, undefined, true); }));
         box.append(btn(t('endGame'), async () => {
+          asking = true;
           end();
           // keep the board (continue later) or throw it away; nothing to ask about an untouched board
           if (board.elapsedMs < 3000 && board.cells.every(v => v === 0)) { cleanup(); back(); return; }
@@ -1495,6 +1507,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       draw();
       return end; // back: continue playing
     }));
+    if (asking) return;
     last = performance.now();
     running = true;
   }
@@ -1614,7 +1627,7 @@ function packsScreen(back: () => void = home) {
   openPackManager({
     root: root(),
     packs: () => ctx.packs,
-    setPacks: p => { ctx.packs = p; for (const id of [...ctx.pcks.keys()]) if (!p.some(x => x.id === id)) ctx.pcks.delete(id); packsChanged(); },
+    setPacks: p => { ctx.packs = p; packsChanged(); },
     header: (title: string) => header(title, back),
     screen,
     openPack: (p: Pack) => openPack(p, () => packsScreen(back)),

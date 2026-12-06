@@ -445,5 +445,14 @@
  "edNoCamera": "The camera is not available.",
  "edEraser": "Eraser",
  "edFocus": "Focus",
- "edCamHint": "The grid is the picture. A larger size keeps more detail."
+ "edCamHint": "The grid is the picture. A larger size keeps more detail.",
+ "sizeBig": "Big",
+ "par": "Par",
+ "syncShort": "Sync",
+ "syncOkShort": "OK",
+ "agoMin": "{n} min",
+ "agoHours": "{n} h",
+ "agoDays": "{n} d",
+ "songN": "Song {n}",
+ "storageFull": "This device's storage for MomoGram is full: new progress may not be saved. Export your save in the options or sync it with your server, then remove packs you no longer need."
 }

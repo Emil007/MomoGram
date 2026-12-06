@@ -445,5 +445,14 @@
  "edNoCamera": "La fotocamera non è disponibile.",
  "edFocus": "Fuoco",
  "edCamHint": "La griglia è l'immagine. Più è grande, più dettaglio resta.",
- "edEraser": "Gomma"
+ "edEraser": "Gomma",
+ "sizeBig": "Grande",
+ "par": "Par",
+ "syncShort": "Sync",
+ "syncOkShort": "OK",
+ "agoMin": "{n} min",
+ "agoHours": "{n} h",
+ "agoDays": "{n} g",
+ "songN": "Brano {n}",
+ "storageFull": "La memoria di MomoGram su questo dispositivo è piena: i nuovi progressi potrebbero non essere salvati. Esporta il salvataggio nelle opzioni o sincronizzalo con il tuo server, poi rimuovi i pack che non ti servono più."
 }

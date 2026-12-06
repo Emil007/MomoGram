@@ -614,7 +614,7 @@ export interface SaveFile {
   format: 'momogram-save'; version: 2;
   profile: { id: string; name: string };
   saved: string;
-  packs: Record<string, { updated: string; progress: Record<string, PuzzleProgress>; reset?: string; have?: string[] }>;
+  packs: Record<string, { updated: string; progress: Record<string, PuzzleProgress>; reset?: string; gone?: string[]; have?: string[] }>;
   quick: QuickSave | null;
   settings?: Partial<Settings>;
   quickSaved?: string; // when the quick save was last set or cleared (older versions)
@@ -664,10 +664,16 @@ function packsOf(p: ProgressMap): SaveFile['packs'] {
   }
   for (const id of Object.keys(packTimes)) out[id] ??= { updated: packTimes[id], progress: {} }; // reset packs too
   for (const [id, r] of Object.entries(resetTimes)) if (out[id]) out[id].reset = r;
-  // puzzles the installed pack still lists. The server ignores solves that are not in this list; every progress
-  // entry is still written above, so a puzzle that disappeared is not deleted from the save.
+  // progress of puzzles the installed pack no longer lists (an importer that reads a game differently now): the
+  // server leaves them out of the high scores. They stay in the save, so nothing is deleted. Only those are named,
+  // nearly always none (MomoGram < 0.52 sent every puzzle id of every pack as "have", about 1 MB).
   const known = knownPuzzles?.();
-  if (known) for (const [id, pk] of Object.entries(out)) { const ids = known.get(id); if (ids) pk.have = [...ids]; }
+  if (known) for (const [id, pk] of Object.entries(out)) {
+    const ids = known.get(id);
+    if (!ids) continue;
+    const gone = Object.keys(pk.progress).filter(z => !ids.has(z.replace(/@(mega|color)$/, '')));
+    if (gone.length) pk.gone = gone;
+  }
   return out;
 }
 

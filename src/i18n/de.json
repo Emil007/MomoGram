@@ -445,5 +445,14 @@
  "edNoCamera": "Die Kamera ist nicht verfügbar.",
  "edFocus": "Fokus",
  "edCamHint": "Das Raster ist das Bild. Größer heißt mehr Details.",
- "edEraser": "Radierer"
+ "edEraser": "Radierer",
+ "sizeBig": "Groß",
+ "par": "Par",
+ "syncShort": "Sync",
+ "syncOkShort": "OK",
+ "agoMin": "{n} Min.",
+ "agoHours": "{n} Std.",
+ "agoDays": "{n} T.",
+ "songN": "Lied {n}",
+ "storageFull": "Der Speicher für MomoGram auf diesem Gerät ist voll: neuer Fortschritt wird eventuell nicht gespeichert. Exportiere deinen Spielstand in den Optionen oder gleiche ihn mit deinem Server ab und entferne Packs, die du nicht mehr brauchst."
 }
