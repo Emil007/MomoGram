@@ -2,15 +2,16 @@
 
 A small server for your household. It does three things:
 
-- It keeps each player's progress, paused puzzle and settings the same on every device.
+- It keeps each player's progress, paused puzzle, settings and library order the same on every device.
 - It keeps puzzle packs that everyone with an account can download.
-- It shows high scores: puzzles solved, medals, and the fastest times for every puzzle.
+- It shows high scores: puzzles solved, medals, points, PixELO and the fastest times for every puzzle.
 
-It's a single PHP file. You need PHP 7.4 or newer and a MySQL/MariaDB database, which any Plesk hosting has. Without a database it uses SQLite.
+It's a single PHP file. You need PHP 7.4 or newer with PDO and mbstring, and either a MySQL/MariaDB database
+(any Plesk hosting has one) or nothing at all: without a database it uses SQLite (`pdo_sqlite`).
 
 ## Setup on Plesk
 
-1. **Create the database.** In Plesk, go to **Databases → Add Database**. Name it e.g. `momogram` and create a user for it, then note the user name and password. You don't need to do anything in phpMyAdmin: the tables are created on the first request.
+1. **Create the database** (or skip this for SQLite). In Plesk, go to **Databases → Add Database**. Name it e.g. `momogram` and create a user for it, then note the user name and password. You don't need to do anything in phpMyAdmin: the tables are created on the first request.
 2. **Edit `config.php`:**
    ```php
    'dsn' => 'mysql:host=localhost;dbname=momogram;charset=utf8mb4',
@@ -20,22 +21,38 @@ It's a single PHP file. You need PHP 7.4 or newer and a MySQL/MariaDB database, 
    ```
    Accounts can only be created with the invite code. Without one, nobody can register. A server takes at most
    10 players (high scores and the app's layouts are made for that many).
-3. **Upload the folder.** Use **Files** in Plesk (or FTP) to upload the `server` folder into your web space, e.g. as `httpdocs/momogram`. The `data` folder inside must be writable by PHP, which it is by default on Plesk. If you can, set `data_dir` in `config.php` to a folder outside `httpdocs`.
+3. **Upload the folder.** Use **Files** in Plesk (or FTP) to upload the `server` folder into your web space, e.g. as `httpdocs/momogram`.
 4. **Turn on HTTPS.** Use **SSL/TLS Certificates → Let's Encrypt**. The web version of MomoGram can only connect over HTTPS.
 5. **Connect the app.** In MomoGram, go to **Options → Server**, enter the address without `https://` (it is always HTTPS; e.g. `example.com/momogram`) and tap **Connect**. Then create an account with the invite code. On your other devices, log in with the same name and password.
 
-The first account created is the admin. The admin can delete any pack on the server (everyone else only their own) and, under Options → Server → Accounts, set a new password for someone who forgot theirs. That logs the account out on all devices.
+The first account created is the admin. The admin can delete any pack on the server (everyone else only their own) and, under Options → Server → Accounts, set a new password for someone who forgot theirs. That logs the account out on all devices except the admin's own current one.
+
+## Where the data goes
+
+Uploaded packs and the SQLite file live in `data_dir` (`config.php`), inside a folder with a random name, so nothing
+can be fetched by guessing its address. The default is a folder `momogram-data` **beside** the web root: with
+`httpdocs/momogram/api.php` that is `momogram-data` next to `httpdocs`, out of reach of the web. PHP must be able
+to create it; if your host doesn't allow that, create it yourself or set `data_dir` to another writable folder
+outside `httpdocs`.
+
+Servers set up before MomoGram 0.48 keep their data in `server/data`. As long as that folder holds the installation
+(its `key.php`), it stays in use: updating only means uploading the new `api.php`. Apache hides `server/data`
+through its `.htaccess`; nginx doesn't, so on nginx move the folder out and set `data_dir`. The server writes a
+warning to the PHP error log when its data folder can be reached from the web.
 
 ## Good to know
 
+- **Updating:** upload the new `api.php` (keep your `config.php`). Tables a newer version needs are created on the first request.
 - **Pack versions:** every pack carries a hidden version (when it was made). The server keeps only the newest version of each pack. The app shows which packs have a newer version on the server and can update them all at once.
 - **Big packs:** they're uploaded in parts that fit the host's `post_max_size`, so big ones with music work too.
 - **Playing offline:** progress is joined puzzle by puzzle. The best time and best medal from either device count, so playing offline on two devices loses nothing.
-- **Backups:** back up the database and the `data` folder. Uploaded packs are files in `data/<random name>/packs/`.
+- **High scores** are worked out from the players' saves each time they're opened; nothing extra is stored. PixELO is
+  replayed on the server the same way as in the app: one rated solve per puzzle, the first one.
+- **Backups:** back up the database and the data folder (`data_dir`).
 
 ## How packs are stored
 
 Packs uploaded by MomoGram 0.22 or later are kept as their `pack.json` plus their files, each file once by its
 SHA-1 in `blobs/`: the same title song in nine packs takes the space of one, and a file the server has already is
-not uploaded again. Downloading can leave out the music (and fetch it later). Packs uploaded by older versions stay
-single zip files until they are uploaded again.
+not uploaded again. Files no pack uses any more are removed a day later. Downloading can leave out the music
+(and fetch it later). Packs uploaded by older versions stay single zip files until they are uploaded again.

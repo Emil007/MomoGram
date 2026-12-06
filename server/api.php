@@ -285,15 +285,14 @@ switch ($a) {
         foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
           // packs made in the editor don't count; old daily entries were counted on their original game (store.ts puzzleCounts)
           if (strncmp((string)$pid, 'my-', 3) === 0 || (string)$pid === 'daily' || !is_array($pk['progress'] ?? null)) continue;
+          // as a set: in_array over a big pack's list for every puzzle was quadratic
+          $have = isset($pk['have']) && is_array($pk['have']) ? array_flip(array_filter($pk['have'], 'is_string')) : null;
           foreach ($pk['progress'] as $pz => $v) {
             if (!is_array($v)) continue;
             $md = is_string($v['medal'] ?? null) ? $v['medal'] : '';
             // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
             // not deleted here; they just do not add to solved, points or records.
-            if (isset($pk['have']) && is_array($pk['have'])) {
-              $base = preg_replace('/@(mega|color)$/', '', (string)$pz);
-              if (!in_array($base, $pk['have'], true)) continue;
-            }
+            if ($have !== null && !isset($have[preg_replace('/@(mega|color)$/', '', (string)$pz)])) continue;
             $mode = modeOf((string)$pz);
             $x = &$m[$mode];
             // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated).
