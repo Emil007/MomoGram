@@ -64,7 +64,7 @@
 // the biggest density (192×192, res/mipmap-xxxhdpi-v4) is decoded to RGBA and shipped as pack icon.
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon, Text } from '../format';
-import { numberedLevels } from './android';
+import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';
 import { Resources } from '../../rom/apk';
 
 type Name = Text & { ru?: string };
@@ -146,13 +146,19 @@ function catalogue(entries: Entry[]): Catalogue | null {
   return { Small: rest[0], Normal: rest[1], Large: rest[2], Complex, Colorful };
 }
 
-const CAT_TITLE: Record<string, [string, string, string]> = {
-  Small: ['Small', 'Petit', 'Маленький'],
-  Normal: ['Normal', 'Moyen', 'Средний'],
-  Large: ['Large', 'Grand', 'Большой'],
-  Complex: ['Special', 'Spécial', 'Специальный'],
-  Colorful: ['Colorful', 'Coloré', 'Цветной'],
-};
+/** plain titles for a category when the game's file does not name it */
+const CAT_FALLBACK: Record<Cat, string> = { Small: 'Small', Normal: 'Medium', Large: 'Large', Complex: 'Mosaic', Colorful: 'Colour' };
+
+/** a category's title as the game names it (string "<category>_puzzle_description" in en / fr / ru) */
+function catTitle(entries: Entry[], cat: Cat): Name {
+  const arsc = entries.find(e => e.name === 'resources.arsc');
+  const res = arsc ? new Resources(arsc.data) : null;
+  const id = res?.idOf('string', cat.toLowerCase() + '_puzzle_description');
+  const vals = id != null ? res!.values(id) : [];
+  const by = (loc: string) => vals.find(v => v.locale === loc)?.str;
+  const en = by('') ?? CAT_FALLBACK[cat];
+  return { en, fr: by('fr') || en, ru: by('ru') || en } as Name;
+}
 
 const CAT_COLOR: Record<string, string> = {
   Small: '#3f9d4f', Normal: '#e08a2e', Large: '#c0403a', Complex: '#5a86b8', Colorful: '#c64ea0',
@@ -503,9 +509,8 @@ function packFromEntries(entries: Entry[]): Pack {
       }
     }
     if (!puzzles.length) continue;
-    const [en, fr, ru] = CAT_TITLE[cat];
     const n = puzzles.length;
-    const gt = { en, fr: fr || en, ru: ru || en } as Name;
+    const gt = catTitle(entries, cat);
     levels.push(...numberedLevels(puzzles, {
       id: cat.toLowerCase(), group: cat.toLowerCase(), groupTitle: gt,
     }));
@@ -537,6 +542,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.white.black.nonogram')) return false;
     try { const entries = entriesOf(data); return looksLike(entries); } catch { return false; }
   },
   read(data, fileName) {
@@ -553,23 +560,21 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder: its own res/drawable-nodpi-v4 lives here
-      if (/^res\/drawable-nodpi-v4\//.test(n)) {
-        const r = n.slice(0, n.indexOf('res/'));
-        roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
-      }
+      const r = apkRoot(n, /^res\/drawable-nodpi-v4\//);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

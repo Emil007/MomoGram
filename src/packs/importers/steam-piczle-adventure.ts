@@ -72,6 +72,7 @@ registerSetImporter({
     if (!data) throw new Error('puzzledata.uexp could not be read.');
     return [await packOf(data, opened.files, opened.root, files, root)];
   },
+  replaces: { 'nsw-piczle-cross-adventure': 'piczle-cross-adventure', 'steam-piczle-cross-adventure': 'piczle-cross-adventure' },
   upgrade(pack) {
     if (pack.id !== 'nsw-piczle-cross-adventure' && pack.id !== 'steam-piczle-cross-adventure') return false;
     pack.id = 'piczle-cross-adventure';

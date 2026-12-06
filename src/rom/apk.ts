@@ -97,6 +97,7 @@ export class Resources {
   /** per package id, per type id: the chunks (one per configuration) */
   private types = new Map<number, Map<number, TypeChunk[]>>();
   private typeNames = new Map<number, StringPool>();
+  private keyNames = new Map<number, StringPool>();
   constructor(private d: Uint8Array) {
     const dv = this.dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     if (dv.getUint16(0, true) !== 0x0002) return;
@@ -113,6 +114,7 @@ export class Resources {
     const id = dv.getUint32(at + 8, true), byType = new Map<number, TypeChunk[]>();
     this.types.set(id, byType);
     this.typeNames.set(id, new StringPool(d, dv, at + dv.getUint32(at + 268, true)));
+    this.keyNames.set(id, new StringPool(d, dv, at + dv.getUint32(at + 276, true)));
     for (let p = at + dv.getUint16(at + 2, true); p + 8 <= at + size;) {
       const type = dv.getUint16(p, true), sz = dv.getUint32(p + 4, true);
       if (sz < 8) break;
@@ -129,6 +131,50 @@ export class Resources {
   }
   /** the type of a resource id ("mipmap", "drawable", "string", …) */
   typeName(id: number): string { return this.typeNames.get(id >>> 24)?.get(((id >> 16) & 0xff) - 1) ?? ''; }
+  /** a resource's id by its type and name ("string", "small_puzzle_description"), or null */
+  idOf(type: string, name: string): number | null {
+    const { d, dv } = this;
+    for (const [pkg, byType] of this.types) {
+      const keys = this.keyNames.get(pkg), names = this.typeNames.get(pkg);
+      if (!keys || !names) continue;
+      for (const [tid, chunks] of byType) {
+        if (names.get(tid - 1) !== type) continue;
+        for (const c of chunks) {
+          const count = dv.getUint32(c.at + 12, true), start = c.at + dv.getUint32(c.at + 16, true);
+          for (let i = 0; i < count && i < 0x10000; i++) {
+            const idx = this.entryIndex(c.at, i);
+            const off = this.entryOffset(c.at, idx);
+            if (off < 0 || start + off + 8 > d.length) continue;
+            if (keys.get(dv.getUint32(start + off + 4, true)) === name) return ((pkg << 24) | (tid << 16) | idx) >>> 0;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  /** the resource index of a type chunk's i-th entry (sparse chunks list it, the others count up) */
+  private entryIndex(at: number, i: number): number {
+    return this.d[at + 9] & 0x01 ? this.dv.getUint16(at + this.dv.getUint16(at + 2, true) + i * 4, true) : i;
+  }
+  /** where a resource's entry starts in its type chunk (from the entries' start), -1 when the chunk has none */
+  private entryOffset(at: number, idx: number): number {
+    const { dv } = this;
+    const flags = this.d[at + 9], count = dv.getUint32(at + 12, true);
+    const table = at + dv.getUint16(at + 2, true);
+    if (flags & 0x01) {
+      // sparse: (index, offset / 4) pairs sorted by index
+      let lo = 0, hi = count - 1;
+      while (lo <= hi) {
+        const m = (lo + hi) >> 1, k = dv.getUint16(table + m * 4, true);
+        if (k === idx) return dv.getUint16(table + m * 4 + 2, true) * 4;
+        if (k < idx) lo = m + 1; else hi = m - 1;
+      }
+      return -1;
+    }
+    if (idx >= count) return -1;
+    if (flags & 0x02) { const v = dv.getUint16(table + idx * 2, true); return v === 0xffff ? -1 : v * 4; }
+    const v = dv.getUint32(table + idx * 4, true); return v === 0xffffffff ? -1 : v;
+  }
   /** every configuration's value of a resource (references followed) */
   values(id: number, hops = 0): ResEntry[] {
     const chunks = this.types.get(id >>> 24)?.get((id >> 16) & 0xff) ?? [];
@@ -144,21 +190,8 @@ export class Resources {
   }
   private entry(at: number, idx: number): ResValue | null {
     const { d, dv } = this;
-    const flags = d[at + 9], count = dv.getUint32(at + 12, true), start = at + dv.getUint32(at + 16, true);
-    const table = at + dv.getUint16(at + 2, true);
-    let off = -1;
-    if (flags & 0x01) {
-      // sparse: (index, offset / 4) pairs sorted by index
-      let lo = 0, hi = count - 1;
-      while (lo <= hi) {
-        const m = (lo + hi) >> 1, k = dv.getUint16(table + m * 4, true);
-        if (k === idx) { off = dv.getUint16(table + m * 4 + 2, true) * 4; break; }
-        if (k < idx) lo = m + 1; else hi = m - 1;
-      }
-    } else if (idx < count) {
-      if (flags & 0x02) { const v = dv.getUint16(table + idx * 2, true); off = v === 0xffff ? -1 : v * 4; }
-      else { const v = dv.getUint32(table + idx * 4, true); off = v === 0xffffffff ? -1 : v; }
-    }
+    const start = at + dv.getUint32(at + 16, true);
+    const off = this.entryOffset(at, idx);
     if (off < 0) return null;
     const e = start + off;
     if (e + 8 > d.length) return null;

@@ -11,7 +11,7 @@
 // sorts them into are not stored with the records, so puzzles are grouped by size, in the order they are stored.
 import { registerImporter } from './index';
 import { Pack, PackLevel, PackPuzzle } from '../format';
-import { sfcHeaderTitle } from '../../rom/sfc';
+import { sfcHeaderTitle, sfcImporter } from '../../rom/sfc';
 
 const sjis = new TextDecoder('shift_jis');
 const SIZES = new Set([5, 10, 15, 20, 25, 30]);
@@ -87,9 +87,9 @@ function readOekakiLogic(d: Uint8Array, vol: number): Pack {
   };
 }
 
-registerImporter({
+registerImporter(sfcImporter({
   name: 'Oekaki Logic (Super Famicom)',
   version: 1, // raise when the importer reads more or reads differently
   detect: d => /^OEKAKILOGIC_0\d/.test(sfcHeaderTitle(d)),
   read: d => [readOekakiLogic(d, +sfcHeaderTitle(d).slice(12, 14))],
-});
+}));

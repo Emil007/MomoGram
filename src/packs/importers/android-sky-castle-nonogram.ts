@@ -51,6 +51,7 @@
 // picks the biggest standalone PNG (no adaptive layers here), decodes it to RGBA and ships it as pack.icon
 // (192×192 xxxhdpi; see VERIFIED.md and _code/icons/).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { readBundle, readSerialized, textAsset, UObject } from '../../rom/unity';
 import { textureSize } from '../../rom/unity-texture';
@@ -410,6 +411,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.healingjjam.skycastle')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -425,21 +428,21 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (/(?:^|\/)data\.unity3d$/i.test(n) && /assets\/bin\/Data\//i.test(n)) roots.add(n.slice(0, n.indexOf('assets/')) || '.');
-      else if (/^AndroidManifest\.xml$/i.test(n)) roots.add('.');
+      const r = apkRoot(n, /^assets\/bin\/Data\/(?:.*\/)?data\.unity3d$/i) ?? apkRoot(n, /^AndroidManifest\.xml$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

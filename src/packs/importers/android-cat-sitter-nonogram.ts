@@ -49,6 +49,7 @@
 // Icon: res/mipmap-xxxhdpi-v4/app_icon.png (192×192) → the biggest launcher PNG decoded to RGBA
 // (see VERIFIED.md; identical to the XAPK's own icon.png).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon } from '../format';
 import { unzipSync, unzlibSync, inflateSync } from 'fflate';
 import { readBundle, readSerialized, textAsset } from '../../rom/unity';
@@ -401,6 +402,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.healingjam.catslave')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -422,19 +425,21 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder whose data.unity3d lives here
-      if (/^assets\/bin\/Data\/data\.unity3d$/i.test(n)) roots.add(n.slice(0, n.indexOf('assets/')) || '.');
+      const r = apkRoot(n, /^assets\/bin\/Data\/data\.unity3d$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !n.startsWith(root)) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
-      } else all.push({ name: root === '.' ? n : n.slice(root.length + 1), data });
+      } else all.push({ name: rel, data });
     }
     const bundle = bundleFromEntries(all);
     if (!bundle) throw new Error('Not a Cat Sitter (com.healingjam.catslave) APK: data.unity3d not found.');

@@ -2,6 +2,8 @@
 // The server address is set per device; every profile can log in to its own account.
 import { activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime } from './store';
 import { sha1 } from './util/files';
+import { replacedPackIds } from './packs/importers/index';
+import './packs/importers/all';
 
 export interface Account { name: string; token: string; admin: boolean; rev: number; synced?: string }
 export interface ServerPack {
@@ -217,16 +219,13 @@ export async function serverUsers(): Promise<Array<{ name: string; admin: boolea
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
 // ---- packs on the server ----
-/** older pack ids replaced by a shared one — hide them when the replacement is also on the server */
-const SUPERSEDED_BY: Record<string, string> = {
-  'nsw-piczle-cross-adventure': 'piczle-cross-adventure',
-  'steam-piczle-cross-adventure': 'piczle-cross-adventure',
-};
 export async function serverPacks(): Promise<ServerPack[]> {
   const list: ServerPack[] = (await call('packs')).packs;
   const ids = new Set(list.map(s => s.id));
+  // older pack ids replaced by a shared one (the importers say which) — hidden when the replacement is also there
+  const replaced = replacedPackIds();
   const visible = list.filter(s => {
-    const better = SUPERSEDED_BY[s.id];
+    const better = replaced[s.id];
     return !better || !ids.has(better);
   });
   // remembered (per profile) for the "newer version on the server" badges in the library

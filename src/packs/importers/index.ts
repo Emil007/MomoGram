@@ -1,7 +1,7 @@
 // Pack creation: identify a game file the user owns and read its puzzles into a MomoGram pack.
 // Every other file in this folder is one import method and registers itself; all.ts (written by build.mjs)
 // loads them. To support a new game, add its details to the file of the method it uses, or add a new file.
-import { Pack, scansOf } from '../format';
+import { Pack, scansOf, packProblem } from '../format';
 
 export interface ImportResult { file: string; ok: boolean; packs: Pack[]; message: string }
 
@@ -14,6 +14,8 @@ export interface Importer {
   read(data: Uint8Array, fileName: string): Pack[] | Promise<Pack[]>;
   /** brings a pack stored by an older MomoGram up to date (without the game file); true when it changed it */
   upgrade?(pack: Pack): boolean;
+  /** older pack ids this importer's pack replaces (old id → new id): the server list hides an old one when the new one is there too */
+  replaces?: Record<string, string>;
 }
 
 const importers: Importer[] = [];
@@ -49,9 +51,18 @@ export interface SetImporter {
   find(names: string[]): string[];
   read(files: GameFiles, root: string): Promise<Pack[]>;
   upgrade?(pack: Pack): boolean;
+  /** older pack ids this importer's pack replaces (old id → new id): the server list hides an old one when the new one is there too */
+  replaces?: Record<string, string>;
 }
 const setImporters: SetImporter[] = [];
 export function registerSetImporter(i: SetImporter) { setImporters.push(i); }
+
+/** old pack id → the id of the pack that replaces it, as the importers declare it (see Importer.replaces) */
+export function replacedPackIds(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const i of [...importers, ...setImporters]) Object.assign(out, i.replaces);
+  return out;
+}
 
 /** the current version of an importer (by name) */
 export function importerVersion(name: string): number { return ([...importers, ...setImporters].find(i => i.name === name)?.version ?? 1); }
@@ -77,6 +88,9 @@ function topLevelGame(path: string): boolean {
     || path.startsWith('StreamingAssets/') || path.startsWith('Data/');
 }
 function underRoot(root: string, path: string): boolean {
+  // '.' is the picked folder itself being the game (an unpacked APK): every file in it is the game's, so none is
+  // handed to the single-file importers again and a changed file anywhere in it makes the game new
+  if (root === '.') return true;
   if (blankRoot(root)) return topLevelGame(path);
   return path.startsWith(root);
 }
@@ -99,6 +113,7 @@ function folderStamp(root: string, files: GameFiles, impName: string): { file: s
 /** read the folder games among the files; returns the results and which files they took */
 export async function importFileSet(files: GameFiles, each?: (r: ImportResult) => Promise<void>, known: Pack[] = []): Promise<{ results: ImportResult[]; used: (name: string) => boolean }> {
   const results: ImportResult[] = [], roots: string[] = [];
+  const failed: Array<{ root: string; file: string; message: string }> = [];
   // with `each`, every game is handed over as soon as it is read (and its packs are dropped from the result), so a
   // folder with many games never holds all of them in memory
   const push = async (r: ImportResult) => { if (each) { await each(r); r = { ...r, packs: [] }; } results.push(r); };
@@ -106,27 +121,49 @@ export async function importFileSet(files: GameFiles, each?: (r: ImportResult) =
     for (const root of imp.find(files.names)) {
       // a blank root must not hide every later game, and must not be treated as already covered by "" 
       if (!blankRoot(root) && roots.some(r => !blankRoot(r) && root.startsWith(r))) continue;
+      // the picked folder itself is a game another importer already took: it is no other game as well
+      if (root === '.' && roots.includes('.')) continue;
       const label = root.replace(/\/$/, '') || imp.name;
       const token = folderStamp(root, files, imp.name);
-      if (token && known.some(p => scansOf(p).some(s => s.file === token.file && s.size === token.size && s.v === importerVersion(s.by)))) {
+      // only this importer's own stamp counts: every '.' game has the same file name ('.')
+      if (token && known.some(p => scansOf(p).some(s => s.by === imp.name && s.file === token.file && s.size === token.size && s.v === importerVersion(s.by)))) {
         roots.push(root);
         await push({ file: label, ok: false, packs: [], message: 'uptodate' }); continue;
       }
       try {
-        const packs = await imp.read(files, root);
+        const { packs, problems } = checked(await imp.read(files, root));
         // only claim the root when this importer actually produced a pack — a speculative find
         // (e.g. every .apk) must not block later importers for the same file
-        if (!packs.length) continue;
+        if (!packs.length) { if (problems.length) failed.push({ root, file: label, message: `${imp.name}: ${problems.join('; ')}` }); continue; }
         roots.push(root);
         stamp(packs, imp, token?.file ?? label, token?.size ?? 0);
-        await push({ file: label, ok: true, packs, message: imp.name });
+        await push({ file: label, ok: true, packs, message: imp.name + (problems.length ? ` (${problems.join('; ')})` : '') });
       } catch (e: any) {
         // wrong game for this importer: leave the files for the next one (do not mark used)
         if (e instanceof ImportCancelled) await push({ file: label, ok: false, packs: [], message: 'cancelled' });
+        else failed.push({ root, file: label, message: `${imp.name}: ${e?.message || e}` });
       }
     }
   }
+  // a folder no importer could read: say why (the first importer's reason), instead of nothing at all. A root that
+  // another importer read after all was just the wrong game for this one.
+  const told = new Set<string>();
+  for (const f of failed) {
+    if (told.has(f.file) || roots.some(r => r === f.root || (!blankRoot(r) && f.root.startsWith(r)))) continue;
+    told.add(f.file);
+    await push({ file: f.file, ok: false, packs: [], message: f.message });
+  }
   return { results, used: n => roots.some(r => underRoot(r, n)) };
+}
+
+/** an importer's packs that can be stored, and what is wrong with the others (a broken pack is left out, not saved) */
+function checked(packs: Pack[]): { packs: Pack[]; problems: string[] } {
+  const ok: Pack[] = [], problems: string[] = [];
+  for (const p of packs ?? []) {
+    const why = packProblem(p);
+    if (why) problems.push(`pack ${typeof p?.id === 'string' ? p.id : '?'} left out: ${why}`); else ok.push(p);
+  }
+  return { packs: ok, problems };
 }
 
 export function is3dsEncrypted(d: Uint8Array): boolean | null {
@@ -145,9 +182,10 @@ export async function importGameFile(name: string, data: Uint8Array): Promise<Im
     try { ok = !!(await imp.detect(data, name)); } catch { ok = false; }
     if (!ok) continue;
     try {
-      const packs = await imp.read(data, name);
+      const { packs, problems } = checked(await imp.read(data, name));
+      if (!packs.length && problems.length) return { file: name, ok: false, packs: [], message: `${imp.name}: ${problems.join('; ')}` };
       stamp(packs, imp, name, data.length);
-      if (packs.length) return { file: name, ok: true, packs, message: imp.name };
+      if (packs.length) return { file: name, ok: true, packs, message: imp.name + (problems.length ? ` (${problems.join('; ')})` : '') };
     } catch (e: any) {
       if (e instanceof ImportCancelled) return { file: name, ok: false, packs: [], message: 'cancelled' };
       return { file: name, ok: false, packs: [], message: `${imp.name}: ${e.message || e}` };

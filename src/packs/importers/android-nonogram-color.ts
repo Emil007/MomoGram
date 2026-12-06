@@ -69,8 +69,8 @@
 // pack.icon. These PNGs are zlib streams (0x78 0xda), so they need unzlibSync (raw inflate reads garbage on them).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
-import { numberedLevels } from './android';
-import { unzipSync, gunzipSync, unzlibSync } from 'fflate';
+import { numberedLevels, maybePackage, apkRoot, apkRel, splitGzipMembers } from './android';
+import { unzipSync, unzlibSync } from 'fflate';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -133,20 +133,6 @@ export function entriesOf(data: Uint8Array, depth = 0): Entry[] {
   return entries;
 }
 
-/** split a gzip-member stream (the EBR resource payload area) into individual members (see android-nonogram-com). */
-export function splitGzipMembers(data: Uint8Array): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  const starts: number[] = [];
-  for (let i = 0; i + 3 <= data.length; i++) {
-    if (data[i] === 0x1f && data[i + 1] === 0x8b && data[i + 2] === 0x08) starts.push(i);
-  }
-  for (let k = 0; k < starts.length; k++) {
-    const begin = starts[k];
-    const end = k + 1 < starts.length ? starts[k + 1] : data.length;
-    try { out.push(gunzipSync(data.subarray(begin, end))); } catch { /* false positive */ }
-  }
-  return out;
-}
 
 /** the 16 localization languages, in EBR member order (identified by the content of each member). */
 const LANGS: (string | null)[] = [
@@ -383,6 +369,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.easybrain.nonogram.color')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -402,24 +390,21 @@ registerSetImporter({
       // AndroidManifest.xml would steal the root from every other Android game in the same pick (the
       // Set import loop hands a root to the first importer that claims it). A picked folder can be
       // the base APK itself (root '.') or an enclosing folder ('.*/(assets/…)').
-      const m = /^(.*?)(?:\/|^)assets\/NGData_Multicolor\.ebr$/i.exec(n);
-      if (m) {
-        const dir = m[1].replace(/\/$/, '');
-        roots.add(dir || '.');
-      }
+      const r = apkRoot(n, /^assets\/NGData_Multicolor\.ebr$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

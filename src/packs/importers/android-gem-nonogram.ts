@@ -57,7 +57,7 @@
 // (PNG preferred), decode to RGBA and ship it as the pack icon (see VERIFIED.md).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon, rowsFromBits } from '../format';
-import { addMusic } from './android';
+import { addMusic, maybePackage, apkRoot, apkRel } from './android';
 import { cocosRaw } from '../../rom/cocos';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
 
@@ -331,6 +331,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'gemnonogram')) return false;
     try { const entries = entriesOf(data); return looksLike(entries); } catch { return false; }
   },
   read(data, fileName) {
@@ -346,23 +348,21 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (/^assets\/assets\/[0-9]{2,4}\/config\.[0-9a-f]{5}\.json$/i.test(n)) {
-        const r = n.slice(0, n.indexOf('assets/'));
-        roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
-      }
+      const r = apkRoot(n, /^assets\/assets\/[0-9]{2,4}\/config\.[0-9a-f]{5}\.json$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

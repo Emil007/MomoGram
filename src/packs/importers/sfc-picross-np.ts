@@ -1,7 +1,7 @@
 // Picross NP Vol. 1-8 (Super Famicom, Nintendo Power cartridges, 1999-2000): header title "PICROSS NP VOL.n".
 import { registerImporter } from './index';
 import { Pack, PackLevel, PackPuzzle, rowsFromBits } from '../format';
-import { sfcHeaderTitle, sfcWithMusic } from '../../rom/sfc';
+import { sfcHeaderTitle, sfcWithMusic, sfcImporter } from '../../rom/sfc';
 
 const letter = (i: number) => String.fromCharCode(65 + i);
 
@@ -57,9 +57,9 @@ function readPicrossNp(d: Uint8Array, vol: number, rev: boolean): Pack {
 /** the clue stripes of each volume's notebook (1, 2, 6 from screenshots; the others guessed until checked) */
 const NP_STRIPES: Record<number, string> = { 1: '#70d8a8', 2: '#e0c878', 3: '#f0a8c0', 4: '#88c8f0', 5: '#f0b878', 6: '#d8d868', 7: '#c0a8e8', 8: '#f09898' };
 
-registerImporter({
+registerImporter(sfcImporter({
   name: 'Picross NP (Super Famicom)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => d.length >= 0x10000 && /^PICROSS NP VOL\.\d/.test(sfcHeaderTitle(d)),
   read: async (d, f) => [await sfcWithMusic(readPicrossNp(d, +sfcHeaderTitle(d).match(/VOL\.(\d)/)![1], /rev ?1/i.test(f)), d)],
-});
+}));

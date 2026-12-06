@@ -2,14 +2,19 @@
 // Written from the LZMA specification in the public-domain LZMA SDK (lzma-specification.txt).
 
 export function lzma(src: Uint8Array, outSize: number): Uint8Array {
+  // a damaged file must fail, not allocate without bound or decode garbage from bytes that are not there
+  if (!Number.isInteger(outSize) || outSize < 0 || outSize > 512 * 1024 * 1024) throw new Error('LZMA output size is not readable.');
+  if (src.length < 5) throw new Error('LZMA data is cut off.');
   const props = src[0];
+  if (props >= 9 * 5 * 5) throw new Error('LZMA properties are not readable.');
   const lc = props % 9, lp = Math.floor(props / 9) % 5, pb = Math.floor(props / 45);
   const out = new Uint8Array(outSize);
   let pos = 0;
   // range decoder
   let inp = 5, range = 0xffffffff, code = 0;
   for (let i = 0; i < 5; i++) code = ((code << 8) | src[inp++]) >>> 0;
-  const normalize = () => { if (range < 0x1000000) { range = (range << 8) >>> 0; code = ((code << 8) | src[inp++]) >>> 0; } };
+  const next = () => { if (inp >= src.length) throw new Error('LZMA data is cut off.'); return src[inp++]; };
+  const normalize = () => { if (range < 0x1000000) { range = (range << 8) >>> 0; code = ((code << 8) | next()) >>> 0; } };
   const bit = (p: Uint16Array, i: number): number => {
     const bound = (range >>> 11) * p[i];
     let b: number;
@@ -45,6 +50,7 @@ export function lzma(src: Uint8Array, outSize: number): Uint8Array {
       const base = 0x300 * (((pos & lpMask) << lc) + (prev >> (8 - lc)));
       let sym = 1;
       if (state >= 7) {
+        if (rep0 >= pos) throw new Error('LZMA data is not readable.');
         let match = out[pos - rep0 - 1];
         do {
           const mb = (match >> 7) & 1; match <<= 1;
@@ -61,7 +67,7 @@ export function lzma(src: Uint8Array, outSize: number): Uint8Array {
     let l: number;
     if (bit(isRep, state)) {
       if (!bit(isRepG0, state)) {
-        if (!bit(isRep0Long, (state << 4) + ps)) { state = state < 7 ? 9 : 11; out[pos] = out[pos - rep0 - 1]; pos++; continue; }
+        if (!bit(isRep0Long, (state << 4) + ps)) { if (rep0 >= pos) throw new Error('LZMA data is not readable.'); state = state < 7 ? 9 : 11; out[pos] = out[pos - rep0 - 1]; pos++; continue; }
       } else {
         let dist: number;
         if (!bit(isRepG1, state)) dist = rep1;
@@ -86,6 +92,8 @@ export function lzma(src: Uint8Array, outSize: number): Uint8Array {
       if (rep0 === 0xffffffff) break; // end marker
     }
     l += 2;
+    // a match reaching back before the start of the output: the data is damaged
+    if (rep0 >= pos) throw new Error('LZMA data is not readable.');
     for (let i = 0; i < l && pos < outSize; i++, pos++) out[pos] = out[pos - rep0 - 1];
   }
   return out;

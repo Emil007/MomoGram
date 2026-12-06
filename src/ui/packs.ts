@@ -378,8 +378,8 @@ export function openPackManager(pm: PM) {
  * twice) becomes one pack with all names; music and other binaries go to their own store. Returns the new list.
  */
 /**
- * A game read from two releases with the same recordings (PICROSS e on 3DS: .bcstm, in PICROSS S+ on Switch:
- * .ogg, "Ga_B_00" = "e1_ga_b_00"): each song is kept once, the smaller file. Where the dropped copy was tagged
+ * A game read from two releases with the same recordings (e.g. .bcstm from a 3DS release, .ogg from its Switch
+ * re-release, under names like "Ga_B_00" and "e1_ga_b_00"): each song is kept once, the smaller file. Where the dropped copy was tagged
  * (title, puzzle, switched off, …), the kept one takes it over. Returns the files to drop.
  */
 /**

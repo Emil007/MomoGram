@@ -47,7 +47,7 @@
 // is decoded to RGBA and shipped as the pack icon (makeIcon).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
-import { addMusic } from './android';
+import { addMusic, maybePackage, apkRoot, apkRel } from './android';
 import { cocosRaw } from '../../rom/cocos';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
 
@@ -318,6 +318,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.tech300.nonogram2')) return false;
     try { const entries = entriesOf(data); return looksLike(entries); } catch { return false; }
   },
   read(data, fileName) {
@@ -334,10 +336,8 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder: its own assets/assets/levelXX live here
-      if (/^assets\/assets\/level[1-9][0-9]\/config\.[0-9a-f]{5}\.json$/i.test(n)) {
-        const r = n.slice(0, n.indexOf('assets/'));
-        roots.add(r === '' ? '.' : r.replace(/\/$/, ''));
-      }
+      const r = apkRoot(n, /^assets\/assets\/level[1-9][0-9]\/config\.[0-9a-f]{5}\.json$/i);
+      if (r) roots.add(r);
       // an APK/XAPK/APKM/ZIP file inside the picked folder
     }
     return [...roots];
@@ -345,14 +345,14 @@ registerSetImporter({
   async read(files: GameFiles, root: string) {
     const all: Array<{ name: string; data: Uint8Array }> = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\/([^/]+\.(apk|xapk|apkm|zip))$/i.test(n) || /\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        // a loose file inside the picked folder: strip the root folder prefix
-        const rel = root === '.' ? n : n.slice(root.length + 1);
+        // a loose file inside the picked folder: rel has the root folder prefix stripped
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

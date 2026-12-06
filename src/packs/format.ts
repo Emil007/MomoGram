@@ -156,20 +156,37 @@ export function rowsFromBits(w: number, h: number, bit: (x: number, y: number) =
   return rows;
 }
 
-export function validatePack(p: any): p is Pack {
-  if (!p || p.format !== 'momogram-pack' || p.version !== 1 || !Array.isArray(p.levels)) return false;
+export function validatePack(p: any): p is Pack { return packProblem(p) === null; }
+
+/**
+ * What is wrong with a pack, or null when it can be stored and played. Packs come from files, other players and
+ * importers, so nothing is taken on trust: a pack without id, title or source, a null level or puzzle, an empty
+ * board or two puzzles with one id (progress is kept per id) would break the pack list or every later import.
+ */
+export function packProblem(p: any): string | null {
+  const obj = (x: any) => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!obj(p) || p.format !== 'momogram-pack' || p.version !== 1) return 'not a MomoGram pack';
+  if (typeof p.id !== 'string' || !p.id) return 'no id';
+  if (!obj(p.title)) return 'no title';
+  if (!obj(p.source)) return 'no source';
+  if (!Array.isArray(p.levels)) return 'no levels';
+  const ids = new Set<string>();
   for (const l of p.levels) {
-    if (!Array.isArray(l.puzzles)) return false;
+    if (!obj(l) || !Array.isArray(l.puzzles)) return 'a broken level';
     for (const z of l.puzzles) {
+      if (!obj(z)) return 'a broken puzzle';
+      if (typeof z.id !== 'string' || !z.id) return 'a puzzle without id';
+      if (ids.has(z.id)) return `two puzzles with the id ${z.id}`;
+      ids.add(z.id);
       // coerce after a JSON round-trip (some hosts have re-encoded numbers as strings)
       const w = Number(z.width), h = Number(z.height);
-      if (!Number.isFinite(w) || !Number.isFinite(h)) return false;
+      if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) return `puzzle ${z.id}: no size`;
       z.width = w; z.height = h;
-      if (!Array.isArray(z.rows) || z.rows.length !== h) return false;
-      if (z.rows.some((r: string) => typeof r !== 'string' || r.length !== w || /[^#.]/.test(r))) return false;
+      if (!Array.isArray(z.rows) || z.rows.length !== h) return `puzzle ${z.id}: rows do not match its size`;
+      if (z.rows.some((r: string) => typeof r !== 'string' || r.length !== w || /[^#.]/.test(r))) return `puzzle ${z.id}: rows do not match its size`;
     }
   }
-  return true;
+  return null;
 }
 
 /** the order in which languages are tried for a puzzle's or game's own texts (set by the interface language) */
@@ -231,7 +248,7 @@ export function mergePacks(a: Pack, b: Pack): Pack {
   const region = b.source.region || 'other';
   for (const l of b.levels) for (const p of l.puzzles) {
     const q = matched.get(p);
-    // the Mega version of a puzzle may come from the other release (PICROSS S+ has one for every e game)
+    // the Mega version of a puzzle may come from the other release (a later release of a series can carry one for every puzzle of an earlier one)
     if (q) { const n = { ...p.name, ...q.name }; if (Object.keys(n).length) q.name = n; else delete q.name; if (!q.mega && p.mega) q.mega = p.mega; if (p.color && (!q.color || (p.colorGame && !q.colorGame))) { q.color = p.color; if (p.colorGame) q.colorGame = true; } continue; }
     // exclusive to the other version: into the level it has there, or a level of its own
     const x: PackPuzzle = JSON.parse(JSON.stringify(p));

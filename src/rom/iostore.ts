@@ -47,12 +47,12 @@ function tocOf(utoc: Uint8Array): Toc {
   const dirEnd = o + u32(utoc, 48);
   const mount = fstr(utoc, o); o = mount.next;
   const dirs: Array<[number, number, number, number]> = [];
-  for (let i = 0, n = u32(utoc, o), p = o + 4; i < n; i++, p += 16) {
+  for (let i = 0, n = u32(utoc, o), p = o + 4; i < n && p + 16 <= utoc.length; i++, p += 16) {
     dirs.push([u32(utoc, p), u32(utoc, p + 4), u32(utoc, p + 8), u32(utoc, p + 12)]);
     o = p + 16;
   }
   const files: Array<[number, number, number]> = [];
-  for (let i = 0, n = u32(utoc, o), p = o + 4; i < n; i++, p += 12) {
+  for (let i = 0, n = u32(utoc, o), p = o + 4; i < n && p + 12 <= utoc.length; i++, p += 12) {
     files.push([u32(utoc, p), u32(utoc, p + 4), u32(utoc, p + 8)]);
     o = p + 12;
   }
@@ -64,18 +64,24 @@ function tocOf(utoc: Uint8Array): Toc {
     o = s.next;
   }
   const paths: Array<{ name: string; chunk: number }> = [];
-  const walk = (di: number, acc: string, depth: number) => {
-    if (depth > 40 || di < 0 || di >= dirs.length) return;
-    const [name, child, sib, first] = dirs[di];
-    const nm = name === 0xffffffff ? '' : strings[name] ?? '';
-    const here = nm ? acc + '/' + nm : acc;
-    for (let i = first, g = 0; i !== 0xffffffff && g < 200000; g++) {
-      const [fn, next, user] = files[i];
-      paths.push({ name: here + '/' + (strings[fn] ?? ''), chunk: user });
-      i = next;
+  // siblings are walked in a loop (a folder with many subfolders is no deeper than one with few), only children
+  // nest; a damaged table that links back to a folder or file already seen stops there instead of looping
+  const seenDir = new Set<number>(), seenFile = new Set<number>();
+  const walk = (first: number, acc: string, depth: number) => {
+    if (depth > 64) return;
+    for (let di = first; di >= 0 && di < dirs.length && !seenDir.has(di); di = dirs[di][2]) {
+      seenDir.add(di);
+      const [name, child, , firstFile] = dirs[di];
+      const nm = name === 0xffffffff ? '' : strings[name] ?? '';
+      const here = nm ? acc + '/' + nm : acc;
+      for (let i = firstFile; i !== 0xffffffff && i < files.length && !seenFile.has(i);) {
+        seenFile.add(i);
+        const [fn, next, user] = files[i];
+        paths.push({ name: here + '/' + (strings[fn] ?? ''), chunk: user });
+        i = next;
+      }
+      walk(child, here, depth + 1);
     }
-    walk(child, here, depth + 1);
-    walk(sib, acc, depth + 1);
   };
   walk(0, mount.s.replace(/^(\.\.\/)+/, '').replace(/\/$/, ''), 0);
   return { blockSize, records, blocks, paths };

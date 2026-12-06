@@ -144,7 +144,7 @@ function skinColors(p: NonNullable<PackTheme['palette']>): ThemeColors {
     // the Switch games' design: white board, flat clue areas, solid dark cells, orange crosses, green guide lines
     // every 5 cells; the colours come from the game's own colour table (IdxRes_PuzzleColorDef)
     // (colours checked against screenshots: light grey cells and clue lines in two shades, a blue bar for the
-    // cursor's line in the clues, a cyan cursor box; filled cells dark, or blue in PICROSS S and S2)
+    // cursor's line in the clues, a cyan cursor box; filled cells dark, or blue in the series' first two releases)
     const fill = p.fill ?? '#333333', grid5 = p.grid5 ?? '#00e626';
     return {
       accent: p.accent, accentDark: shade(p.accent, -0.12), bg: '#eef1f2', panel: '#fafbfb', top: '#ffffff', topLine: '#333333',

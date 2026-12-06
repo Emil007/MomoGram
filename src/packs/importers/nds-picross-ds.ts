@@ -1,7 +1,7 @@
 // Picross DS (Nintendo DS, 2007) and its Download Station / Nintendo Channel demos.
 //
 //  Game                  File (recognised by)                     Data (read below)
-//  Picross DS (all       game code AXP? or ROM title "PICROSS"    puzzles, names in every language of the
+//  Picross DS (all       game code AXP? or ROM title "PICROSS DS" puzzles, names in every language of the
 //    regions)                                                       release, Daily sets, solved-picture
 //                                                                   animations (anim.pck), music (SDAT), icon
 //  Picross DS demos      same, without the full game's files      the demo's puzzles and Japanese titles
@@ -423,7 +423,8 @@ export function dsTheme(): NonNullable<Pack['theme']> {
 registerImporter({
   name: 'Picross DS',
   version: 3, // 3: Korean message lists keep en/fr/es; they no longer all overwrite ko
-  detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.startsWith('AXP') || (NdsRom.looksLike(d) && new NdsRom(d).title.startsWith('PICROSS')),
+  // this game's code, or its own ROM title (the demos): not every DS title that starts with PICROSS (Picross 3D)
+  detect: d => { if (!NdsRom.looksLike(d)) return false; const rom = new NdsRom(d); return rom.gameCode.startsWith('AXP') || /^PICROSS ?DS/.test(rom.title); },
   read: d => {
     const px = new NdsRom(d).icon();
     const icon = px ? makeIcon(32, 32, px) : undefined;

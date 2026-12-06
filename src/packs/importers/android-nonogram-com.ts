@@ -80,8 +80,8 @@
 // unzlibSync (raw inflate reads garbage on them).
 import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
-import { numberedLevels } from './android';
-import { unzipSync, gunzipSync, unzlibSync } from 'fflate';
+import { numberedLevels, maybePackage, apkRoot, apkRel, splitGzipMembers, ebrCount } from './android';
+import { unzipSync, unzlibSync } from 'fflate';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -130,24 +130,6 @@ export function entriesOf(data: Uint8Array, depth = 0): Entry[] {
   return entries;
 }
 
-/** split a gzip-member stream (the EBR resource payload area) into individual members.
- *  fflate's gunzipSync() stops at the first deflate-block flush when the input carries trailing
- *  member data (concatenated gzip streams), so each member is decompressed over its own exact
- *  byte range (from its 1f 8b 08 magic up to the next magic): slicing forces a single, complete
- *  member per call and the whole per-language / per-puzzle resource is recovered. */
-export function splitGzipMembers(data: Uint8Array): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  const starts: number[] = [];
-  for (let i = 0; i + 3 <= data.length; i++) {
-    if (data[i] === 0x1f && data[i + 1] === 0x8b && data[i + 2] === 0x08) starts.push(i);
-  }
-  for (let k = 0; k < starts.length; k++) {
-    const begin = starts[k];
-    const end = k + 1 < starts.length ? starts[k + 1] : data.length;
-    try { out.push(gunzipSync(data.subarray(begin, end))); } catch { /* false positive */ }
-  }
-  return out;
-}
 
 /** the 16 localization languages, in EBR member order (NGData/NGParts/NGLayered all use it). */
 const LANGS: (string | null)[] = [
@@ -313,8 +295,8 @@ interface RawBundles { ndata: Uint8Array[]; nparts: Uint8Array[] }
 function ebrBundles(entries: Entry[]): RawBundles {
   const out: RawBundles = { ndata: [], nparts: [] };
   for (const e of entries) {
-    if (/^assets\/NGData\.ebr$/i.test(e.name)) out.ndata = splitGzipMembers(e.data);
-    else if (/^assets\/NGParts4Levels\.ebr$/i.test(e.name)) out.nparts = splitGzipMembers(e.data);
+    if (/^assets\/NGData\.ebr$/i.test(e.name)) out.ndata = splitGzipMembers(e.data, ebrCount(e.data));
+    else if (/^assets\/NGParts4Levels\.ebr$/i.test(e.name)) out.nparts = splitGzipMembers(e.data, ebrCount(e.data));
   }
   return out;
 }
@@ -481,6 +463,8 @@ registerImporter({
   version: 2,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.easybrain.nonogram')) return false;
     try { return looksLike(entriesOf(data)); } catch { return false; }
   },
   read(data, fileName) {
@@ -496,25 +480,22 @@ registerSetImporter({
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
-      if (/^assets\/NGData\.ebr$/i.test(n)) {
-        // an already-extracted base APK folder: its assets/NGData.ebr lives here with the manifest
-        roots.add(n.slice(0, n.indexOf('assets/')) || '.');
-      } else if (/^AndroidManifest\.xml$/i.test(n)) {
-        roots.add('.');
-      }
+      // an already-extracted base APK folder: its assets/NGData.ebr lives here with the manifest
+      const r = apkRoot(n, /^assets\/NGData\.ebr$/i) ?? apkRoot(n, /^AndroidManifest\.xml$/i);
+      if (r) roots.add(r);
     }
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !(n === root || n.startsWith(root + '/'))) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
       } else {
-        const rel = root === '.' ? n : n.slice(root.length + 1);
         if (!/^\.\.\//.test(rel)) all.push({ name: rel, data });
       }
     }

@@ -3,7 +3,7 @@
 // Some pairs of neighbouring lines are joined into a band. In a band, every group of filled cells that is
 // connected (side by side) and reaches into both lines is counted by one mega number, its total size; groups that
 // stay in one of the two lines are counted by that line's normal numbers. The games store only the picture and
-// which lines are paired (checked against all 150 Mega puzzles of PICROSS e7: the clues follow from these two
+// which lines are paired (checked against all 150 Mega puzzles of one such game: the clues follow from these two
 // exactly), so MomoGram keeps the same and computes the clues. For games without Mega data, pairs are chosen by
 // `generateMega` and checked to leave exactly one solution.
 //

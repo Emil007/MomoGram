@@ -45,6 +45,7 @@
 // background) → the biggest launcher PNG decoded to RGBA (also the XAPK's own icon.png).
 // See VERIFIED.md for the measured numbers.
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { unzipSync, unzlibSync } from 'fflate';
 import { readSerialized } from '../../rom/unity';
@@ -661,15 +662,10 @@ export async function rowsOf(r: Puzzle): Promise<string[]> {
 // ———————————————————————————————————————————————————————————————————————
 // Theme / level model
 // ———————————————————————————————————————————————————————————————————————
-/** the theme (level) a puzzle belongs to, from its id: leading theme index then a size marker. */
+/** the theme (level) a puzzle belongs to, from its id: leading theme index then a size marker. The id prefixes, in
+ *  the game's world order; the worlds' names are not in the files read here, so they are listed by number. */
 const THEMES = [100, 101, 102, 103, 104, 105, 106, 9, 10, 11, 8, 7, 6, 5, 4, 3, 2, 1];
 const SIZE_KEYS: Array<[string, number, number]> = [['25', 25, 25], ['20', 20, 20], ['15', 15, 15], ['10', 10, 10], ['05', 5, 5]];
-const THEME_NAMES: Record<number, string> = {
-  1: 'Building', 2: 'Vehicle', 3: 'House', 4: 'Nature', 5: 'People', 6: 'Animal',
-  7: 'Object', 8: 'Food', 9: 'Fairy tale', 10: 'Middle Ages', 11: 'Sports',
-  100: 'Abandoned Filming Studio', 101: 'Korea', 102: 'Japan', 103: 'America',
-  104: 'Detective Novel', 105: 'Germany', 106: 'Oceania',
-};
 function themeOf(id: string, w: number, h: number): { theme: number; key: string } | null {
   for (const th of THEMES) {
     const ts = String(th);
@@ -714,7 +710,7 @@ async function packFromEntries(entries: Entry[]): Promise<Pack> {
       const gk = p.kind === 'n' ? 'n' : 'g';
       (groups[gk] = groups[gk] || []).push(p);
     }
-    const title = (THEME_NAMES[theme] ?? `Theme ${theme}`);
+    const title = `World ${THEMES.indexOf(theme) + 1}`;
     // level order: n first, then g; each sorted by id
     const order: Array<'n' | 'g'> = groups.n ? ['n'] : [];
     if (groups.g) order.push('g');
@@ -865,6 +861,8 @@ registerImporter({
   version: 1,
   async detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'net.vogie.netwitch')) return false;
     try { return await looksLike(await entriesOf(data)); } catch { return false; }
   },
   async read(data, fileName) {
@@ -882,22 +880,22 @@ registerSetImporter({
   version: 1,
   find(names) {
     const roots = new Set<string>();
-    let hasData = false;
     for (const n of names) {
-      if (/^assets\/bin\/Data\/[0-9a-f]{32}$/.test(n)) { hasData = true; roots.add(n.slice(0, n.indexOf('assets/')) || '.'); }
+      const r = apkRoot(n, /^assets\/bin\/Data\/[0-9a-f]{32}$/);
+      if (r) roots.add(r);
     }
-    if (hasData) roots.add('.');
     return [...roots];
   },
   async read(files: GameFiles, root: string) {
     const all: Entry[] = [];
     for (const n of files.names) {
-      if (root !== '.' && !n.startsWith(root)) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       const data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...(await entriesOf(data))); } catch { /* skip unreadable */ }
-      } else all.push({ name: root === '.' ? n : n.slice(root.length + 1), data });
+      } else all.push({ name: rel, data });
     }
     if (!(await looksLike(all))) throw new Error('NetWitch puzzle textures not found.');
     const pack = await packFromEntries(all);

@@ -47,6 +47,7 @@
 //
 // Icon: res/mipmap-*xxhdpi-v4/ic_launcher*.png → the biggest launcher PNG decoded to RGBA.
 import { registerImporter, registerSetImporter, GameFiles } from './index';
+import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, PackIcon, makeIcon } from '../format';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
 
@@ -359,6 +360,8 @@ registerImporter({
   version: 1,
   detect(data, fileName) {
     if (data.length < 4096) return false;
+    // another app's package: no need to unpack it
+    if (!maybePackage(data, 'com.yunbu.nonogram.puzzle')) return false;
     try { const e = entriesOf(data); return looksLike(e) && hasManifest(e); } catch { return false; }
   },
   read(data, fileName) {
@@ -375,9 +378,8 @@ registerSetImporter({
     const roots = new Set<string>();
     for (const n of names) {
       // an already-extracted base APK folder: its assets/data/*_puzzles.csv live here
-      if (/^assets\/data\/\d+_puzzles\.csv$/i.test(n)) {
-        roots.add(n.slice(0, n.indexOf('assets/')) || '.');
-      }
+      const r = apkRoot(n, /^assets\/data\/\d+_puzzles\.csv$/i);
+      if (r) roots.add(r);
       // an APK/XAPK/APKM/ZIP file inside the picked folder
     }
     return [...roots];
@@ -386,12 +388,13 @@ registerSetImporter({
     const all: Entry[] = [];
     for (const n of files.names) {
       // root '.' = the whole picked folder; otherwise only files under the root
-      if (root !== '.' && !n.startsWith(root)) continue;
+      const rel = apkRel(root, n);
+      if (rel === null) continue;
       let data = await files.get(n);
       if (!data) continue;
       if (/\.(apk|xapk|apkm|zip)$/i.test(n)) {
         try { all.push(...entriesOf(data)); } catch { /* skip unreadable */ }
-      } else all.push({ name: root === '.' ? n : n.slice(root.length + 1), data });
+      } else all.push({ name: rel, data });
     }
     if (!looksLike(all)) throw new Error('Not a Nonogram+ Jigsaw APK: assets/data/*_puzzles.csv + *_datas.csv missing.');
     return [packFromEntries(all)];
