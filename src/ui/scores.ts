@@ -37,14 +37,21 @@ function fastestList(packId: string, puzzleId: string): HTMLElement | null {
   // points already include the medal (harder rules score more). The same points: the shorter time ranks higher.
   // an older server sends no points: then the stricter rules still come first, and time breaks the tie.
   const byPoints = list.every(e => typeof e[4] === 'number');
-  list.sort((a, b) => byPoints ? (b[4] ?? 0) - (a[4] ?? 0) || a[1] - b[1] : (RULE_RANK[a[2] ?? ''] ?? 4) - (RULE_RANK[b[2] ?? ''] ?? 4) || a[1] - b[1]);
+  const sec = (ms: number) => Math.floor(ms / 1000); // what is shown: 1:43.2 and 1:43.9 are the same time
+  const key = (e: typeof list[number]) => byPoints ? -(e[4] ?? 0) : RULE_RANK[e[2] ?? ''] ?? 4;
+  list.sort((a, b) => key(a) - key(b) || a[1] - b[1]);
+  // as good as the one above (same points or rules, same time shown): the same place
+  const place: number[] = [];
+  list.forEach((e, k) => { place[k] = k && key(e) === key(list[k - 1]) && sec(e[1]) === sec(list[k - 1][1]) ? place[k - 1] : k + 1; });
+  // where the time doesn't explain the order (the one above isn't faster), its points are shown as the reason
+  const why = new Set<number>();
+  for (let k = 1; k < list.length; k++) if (place[k] !== place[k - 1] && sec(list[k - 1][1]) >= sec(list[k][1])) { why.add(k - 1); why.add(k); }
   return h('p', { class: 'fastest' }, '🏆 ' + t('puzzleBest') + ': ',
-    ...list.slice(0, 3).map(([n, ms, r, m, pts], k) => h('span', { class: n === me.name ? 'me' : '', title: (r ? rulesName(r as PlayRules) + ' · ' : '') + formatTime(ms) },
-      `${k + 1}. ${n} ${byPoints ? pts : formatTime(ms)}`,
-      byPoints ? h('small', {}, ' ' + formatTime(ms)) : null,
+    ...list.slice(0, 3).map(([n, ms, r, m, pts], k) => h('span', { class: n === me.name ? 'me' : '', title: (r ? rulesName(r as PlayRules) + ' · ' : '') + formatTime(ms) + (byPoints ? ` · ${pts} ${t('pointsShort')}` : '') },
+      `${place[k]}. ${n} ${formatTime(ms)}`,
+      byPoints && why.has(k) ? h('small', {}, ` (${pts} ${t('pointsShort')})`) : null,
       m ? medalEl(m as Medal) : r ? h('i', { class: 'rule-tag r-' + r }, rulesName(r as PlayRules).slice(0, 1)) : null)));
 }
-// the same order as the server's (api.php): Platinum is the strictest
 const RULE_RANK: Record<string, number> = { platinum: 0, free: 1, hard: 1, normal: 2, easy: 3 };
 /** a puzzle's best time under the strictest rules it was solved with (older progress: its best time, rules unknown) */
 function strictestTime(p: { best?: number; times?: Partial<Record<string, number>> }): [number, string] | null {
