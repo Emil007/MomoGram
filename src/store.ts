@@ -223,8 +223,11 @@ export function saveSettings() {
   localStorage.setItem('momogram.settings', JSON.stringify(settings));
   // only a change of a shared setting counts for syncing
   try {
-    const was = old ? JSON.parse(old) : {};
-    if (Object.keys(settings).some(k => !DEVICE_SETTINGS.includes(k as keyof Settings) && JSON.stringify(was[k]) !== JSON.stringify((settings as any)[k]))) {
+    // compared with the defaults filled in: a fresh device, or a setting added in a newer version, has nothing
+    // stored yet, and that must not count as a change that overrides the account's settings
+    const was = { ...DEFAULTS, ...(old ? JSON.parse(old) : {}) };
+    // which tutorials were offered is joined, not timed (offering one on a new device must not override the account)
+    if (Object.keys(settings).some(k => !DEVICE_SETTINGS.includes(k as keyof Settings) && k !== 'tutAsked' && JSON.stringify((was as any)[k]) !== JSON.stringify((settings as any)[k]))) {
       localStorage.setItem('momogram.settingstime', nowIso());
       changed();
     }
@@ -376,11 +379,20 @@ export function renameProfile(name: string) {
   const all = loadProfiles(), me = activeProfile();
   storeProfiles(all.map(p => p.id === me.id ? { ...p, name: name.trim().slice(0, 40) || p.name } : p));
 }
+/** every stored key of a profile (momogram.<what>.<profile id>: progress, boards, practice, library, songs, …) */
+function profileKeys(id: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('momogram.') && k.endsWith('.' + id) && k.split('.').length === 3) out.push(k);
+  }
+  return out;
+}
 export function deleteProfile(id: string) {
   const all = loadProfiles().filter(p => p.id !== id);
   if (!all.length) return;
   storeProfiles(all);
-  for (const k of ['progress', 'quick', 'quicktime', 'boards', 'packtimes', 'resets', 'account']) localStorage.removeItem(`momogram.${k}.${id}`);
+  for (const k of profileKeys(id)) localStorage.removeItem(k);
   if (localStorage.getItem('momogram.profile') === id) switchProfile(all[0].id);
 }
 
@@ -399,14 +411,15 @@ export function rekeyPackProgress(oldId: string, newId: string) {
   }
   if (packTimes[oldId]) {
     if (!packTimes[newId] || packTimes[oldId] > packTimes[newId]) packTimes[newId] = packTimes[oldId];
-    delete packTimes[oldId];
     any = true;
   }
-  if (resetTimes[oldId]) {
-    if (!resetTimes[newId] || resetTimes[oldId] > resetTimes[newId]) resetTimes[newId] = resetTimes[oldId];
-    delete resetTimes[oldId];
+  if (resetTimes[oldId] && (!resetTimes[newId] || resetTimes[oldId] > resetTimes[newId])) resetTimes[newId] = resetTimes[oldId];
+  if (any) {
+    // the old id stays as an emptied pack, newer than the server's copy: a sync must not bring its puzzles back
+    // (they would count twice), and the server's copy is emptied by it too
+    const now = nowIso();
+    packTimes[oldId] = now; resetTimes[oldId] = now;
     localStorage.setItem(pk('resets'), JSON.stringify(resetTimes));
-    any = true;
   }
   const boards = loadBoards();
   let boardsChanged = false;
@@ -440,7 +453,7 @@ export function recordClear(packId: string, puzzleId: string, totalMs: number, u
   const k = packId + '/' + puzzleId;
   const p = progress[k] ?? {};
   // PixELO: only the very first solve of a puzzle is rated (any rules: replays know the picture)
-  if (rules && extra?.rated && !firstRated(p)) {
+  if (rules && extra?.rated && willRate(p)) {
     (p.rated ??= {})[rules] = { at: nowIso(), ...extra.rated, firstMs: extra.rated.firstMs ?? totalMs };
   }
   if (!p.cleared) p.at = nowIso();
@@ -451,18 +464,18 @@ export function recordClear(packId: string, puzzleId: string, totalMs: number, u
   if (underLimit) p.underLimit = true;
   if (p.best === undefined || totalMs < p.best) p.best = totalMs;
   if (extra?.pts) {
-    // points of an older formula are replaced, not topped up
-    const now = extra.pts(p);
-    p.pts = (p.rv ?? 0) === RATING.version ? Math.max(p.pts ?? 0, now) : now;
+    // worked out from the stored times and medals alone (they only get better), so it never goes down
+    p.pts = extra.pts(p);
     if (Object.values(p.rated ?? {}).every(r => !r || r.v === RATING.version)) p.rv = RATING.version;
   }
+
   progress[k] = p;
   persist([packId]);
   packProgressChanged(packId);
   return better;
 }
 
-/** the solve PixELO counts for a puzzle: its first one. Saves from before 0.50.3 may hold one per rule set; only the
+/** the solve PixELO counts for a puzzle: its first one. Saves from before 0.51 may hold one per rule set; only the
  * earliest counts (the server picks the same one). */
 export function firstRated(p: PuzzleProgress): NonNullable<PuzzleProgress['rated']>[Rules] | undefined {
   let first: NonNullable<PuzzleProgress['rated']>[Rules] | undefined;
@@ -470,18 +483,27 @@ export function firstRated(p: PuzzleProgress): NonNullable<PuzzleProgress['rated
   return first;
 }
 
+/** whether the next solve of this puzzle is rated: only one that was never solved (or rated) before. A puzzle solved
+ * before PixELO existed, or rated and then reset, is known already. */
+export function willRate(p: PuzzleProgress): boolean { return !p.cleared && !firstRated(p); }
+
 /** true when this puzzle's points or rated solves were worked out with an older rating formula */
 export function needsRating(p: PuzzleProgress): boolean {
-  return !!p.cleared && ((p.medal !== undefined && (p.rv ?? 0) < RATING.version) || Object.values(p.rated ?? {}).some(r => r && r.v !== RATING.version));
+  // only older: numbers of a newer formula (from a device with a newer app) are left alone, never worked back down.
+  // A reset puzzle (not solved any more) keeps its rated solve, which is worked out again too.
+  return (!!p.cleared && p.medal !== undefined && (p.rv ?? 0) < RATING.version) || Object.values(p.rated ?? {}).some(r => r && (r.v ?? 0) < RATING.version);
 }
 /** overwrite rated pr/s and points with the current formula's numbers */
-export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number }>) {
+/** what a rebuild worked from: an entry that changed meanwhile (a sync merged in another device's solve) is skipped
+ * and worked out again on the next rebuild */
+export const ratingStamp = (p: PuzzleProgress) => JSON.stringify([p.rated ?? null, p.pts ?? null, p.medal ?? null, p.times ?? null]);
+export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number; was: string }>) {
   if (!updates.length) return;
   loadActive();
   const packs = new Set<string>();
   for (const u of updates) {
     const p = progress[u.key];
-    if (!p) continue;
+    if (!p || ratingStamp(p) !== u.was) continue;
     p.rated = u.rated;
     if (u.pts !== undefined) p.pts = u.pts;
     p.rv = RATING.version;
@@ -492,7 +514,11 @@ export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNulla
 
 export function resetProgress(packId: string) {
   loadActive();
-  for (const k of Object.keys(progress)) if (k.startsWith(packId + '/')) delete progress[k];
+  // the rated (first) solves stay: they still count for PixELO, and solving the pictures again must not rate them anew
+  for (const [k, v] of Object.entries(progress)) {
+    if (!k.startsWith(packId + '/')) continue;
+    if (v.rated && Object.keys(v.rated).length) progress[k] = { rated: v.rated }; else delete progress[k];
+  }
   resetTimes[packId] = nowIso();
   localStorage.setItem(pk('resets'), JSON.stringify(resetTimes));
   persist([packId]);
@@ -577,6 +603,8 @@ export function setKnownPuzzles(fn: () => Map<string, Set<string>>) { knownPuzzl
 
 /** true when this solve should add to solved totals and points */
 export function puzzleCounts(packId: string, puzzleId: string): boolean {
+  // old daily entries: their solve was recorded on the original game as well (dailyToGames); counted there only
+  if (packId === 'daily') return false;
   const ids = knownPuzzles?.().get(packId);
   if (!ids) return true;
   return ids.has(puzzleId.replace(/@(mega|color)$/, ''));
@@ -708,8 +736,9 @@ export function mergeSave(s: SaveFile): boolean {
     // a reset on one side drops what the other side did before it; otherwise both sides are joined puzzle by puzzle.
     // a puzzle the pack no longer lists is kept too: a bad import must not delete its record
     let merged: Record<string, PuzzleProgress>;
-    if (!local || (rp.reset && rp.reset > local)) merged = { ...rp.progress };
-    else if (resetTimes[id] && resetTimes[id] > rp.updated) merged = mine;
+    // no local time for the pack (very old saves, or a write that failed) is not "nothing here": then both are joined
+    if (rp.reset && (!local || rp.reset > local)) merged = { ...rp.progress };
+    else if (local && resetTimes[id] && resetTimes[id] > rp.updated) merged = mine;
     else {
       merged = { ...mine };
       for (const [pz, v] of Object.entries(rp.progress)) merged[pz] = bestOf(merged[pz], v);
@@ -730,8 +759,10 @@ export function mergeSave(s: SaveFile): boolean {
   any = mergeLibrary(s) || any;
   any = mergeSongs(s) || any;
   const st = localStorage.getItem('momogram.settingstime');
+  const asked = [...new Set([...(settings.tutAsked ?? []), ...((s.settings as Partial<Settings> | undefined)?.tutAsked ?? [])])];
+  if (asked.length !== (settings.tutAsked ?? []).length) { settings.tutAsked = asked; localStorage.setItem('momogram.settings', JSON.stringify(settings)); any = true; }
   if (s.settings && s.settingsSaved && (!st || s.settingsSaved > st)) {
-    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && k in DEFAULTS) (settings as any)[k] = v;
+    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && k in DEFAULTS && k !== 'tutAsked') (settings as any)[k] = v;
     localStorage.setItem('momogram.settings', JSON.stringify(settings));
     localStorage.setItem('momogram.settingstime', s.settingsSaved);
     any = true;
@@ -767,7 +798,10 @@ function bestOf(a: PuzzleProgress | undefined, b: PuzzleProgress): PuzzleProgres
     for (const [r, v] of Object.entries(b.rated ?? {})) {
       const o = out.rated[r as Rules];
       if (!v) continue;
-      if (!o || (v.v ?? 0) > (o.v ?? 0) || ((v.v ?? 0) === (o.v ?? 0) && v.at < o.at)) out.rated[r as Rules] = v;
+      // the earlier solve wins (one of an older formula is worked out again anyway); the same solve on both sides:
+      // the newer formula's numbers, then a fixed order, so A+B and B+A give the same and devices converge
+      const vo = o?.v ?? 0, vv = v.v ?? 0;
+      if (!o || v.at < o.at || (v.at === o.at && (vv > vo || (vv === vo && JSON.stringify(v) > JSON.stringify(o))))) out.rated[r as Rules] = v;
     }
   }
   return out;
@@ -776,10 +810,10 @@ function bestOf(a: PuzzleProgress | undefined, b: PuzzleProgress): PuzzleProgres
 /** give a local profile another id (to join it with an account's profile); its progress moves along */
 export function rekeyProfile(from: string, to: string, name?: string) {
   if (from === to) return;
-  for (const k of ['progress', 'quick', 'quicktime', 'boards', 'packtimes', 'resets', 'account']) {
-    const v = localStorage.getItem(`momogram.${k}.${from}`);
-    if (v !== null) localStorage.setItem(`momogram.${k}.${to}`, v);
-    localStorage.removeItem(`momogram.${k}.${from}`);
+  for (const k of profileKeys(from)) {
+    const v = localStorage.getItem(k);
+    if (v !== null) localStorage.setItem(k.slice(0, -from.length) + to, v);
+    localStorage.removeItem(k);
   }
   storeProfiles(loadProfiles().map(p => p.id === from ? { ...p, id: to, name: name ?? p.name } : p));
   if (localStorage.getItem('momogram.profile') === from) localStorage.setItem('momogram.profile', to);
@@ -793,17 +827,19 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
   const week = new Date(Date.parse(nowIso()) - 7 * 86400000).toISOString();
   const solves: Array<{ at: string; pr: number; s: number }> = [];
   for (const [k, v] of Object.entries(progress)) {
-    if (!v.cleared || modeOf(k) !== mode) continue;
+    if (modeOf(k) !== mode) continue;
     const slash = k.lastIndexOf('/'), id = k.slice(0, slash);
     if (id.startsWith('my-')) continue; // packs made in the editor don't count
     if (!puzzleCounts(id, k.slice(slash + 1))) continue; // kept in the save; the pack no longer lists this puzzle
+    // a reset puzzle keeps its rated solve: it still counts for PixELO (the server does the same)
+    const first = firstRated(v);
+    if (first) solves.push(first);
+    if (!v.cleared) continue;
     out.solved++; out.packs[id] = (out.packs[id] ?? 0) + 1;
     if (v.at && v.at >= week) out.week++;
     if (v.medal) out.medals[v.medal]++;
     if (v.best !== undefined) out.time += v.best;
     out.points += v.pts ?? 0;
-    const first = firstRated(v);
-    if (first) solves.push(first);
   }
   const e = replay(solves);
   return { ...out, elo: e.elo, peak: e.peak, rated: e.n };
@@ -841,20 +877,13 @@ export function progressSummary(s?: SaveFile): Map<string, number> {
 export function importSave(s: SaveFile): { profile: string; created: boolean; packsTaken: number; packsKept: number } {
   const exists = loadProfiles().some(p => p.id === s.profile.id);
   if (!exists) createProfile(s.profile.name, s.profile.id); else switchProfile(s.profile.id);
+  // joined like a sync, puzzle by puzzle (the better result wins): a file never deletes newer local solves, and its
+  // practice records, library layout and song marks come along too
+  loadActive();
+  const before = { ...packTimes };
+  mergeSave(s);
   let taken = 0, kept = 0;
-  for (const [id, pk] of Object.entries(s.packs)) {
-    const local = packTimes[id];
-    if (exists && local && local >= pk.updated) { kept++; continue; }
-    for (const k of Object.keys(progress)) if (k.startsWith(id + '/')) delete progress[k];
-    for (const [pz, v] of Object.entries(pk.progress)) progress[id + '/' + pz] = { ...v };
-    packTimes[id] = pk.updated;
-    taken++;
-  }
-  persist();
-  if (taken) packProgressChanged(null);
-  if (s.boards) mergeBoards(s.boards);
-  else if (s.quick) mergeBoards({ [bkey(s.quick.packId, s.quick.levelId, s.quick.puzzleId)]: { q: s.quick, saved: s.quickSaved ?? s.saved } });
-  if (!exists && s.settings) { Object.assign(settings, s.settings); saveSettings(); }
+  for (const id of Object.keys(s.packs)) { if (packTimes[id] !== before[id]) taken++; else kept++; }
   return { profile: s.profile.name, created: !exists, packsTaken: taken, packsKept: kept };
 }
 

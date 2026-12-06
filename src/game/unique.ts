@@ -45,26 +45,29 @@ const cluesOf = (l: ArrayLike<number>) => { const c: number[] = []; let r = 0; f
  * `null`: undecided within the budget (do not cache as unplayable / unique).
  * rows use '#' for filled.
  */
-export function solutionCount(rows: string[], budgetMs = 300): 0 | 1 | 2 | null {
-  const until = Date.now() + budgetMs;
+export function solutionCount(rows: string[], budgetMs = 300, maxSteps = Infinity): 0 | 1 | 2 | null {
+  // a step budget (instead of time) gives the same answer on every device
+  const until = maxSteps < Infinity ? Infinity : Date.now() + budgetMs;
   const h = rows.length, w = rows[0]?.length ?? 0;
   const goal = rows.join('').split('').map(c => (c === '#' ? 1 : 0));
   const rc: number[][] = [], cc: number[][] = [];
   for (let y = 0; y < h; y++) rc.push(cluesOf(goal.slice(y * w, y * w + w)));
   for (let x = 0; x < w; x++) { const l: number[] = []; for (let y = 0; y < h; y++) l.push(goal[y * w + x]); cc.push(cluesOf(l)); }
-  let work = 0, found = 0, gaveUp = false;
+  let work = 0, lines = 0, found = 0, gaveUp = false; // maxSteps counts line solves: the real work, on any size
   const row = new Int8Array(w), col = new Int8Array(h);
   const propagate = (g: Int8Array): boolean => {
     let changed = true;
     while (changed) {
       changed = false;
       for (let y = 0; y < h; y++) {
+        if (++lines > maxSteps) { gaveUp = true; return false; }
         for (let x = 0; x < w; x++) row[x] = g[y * w + x];
         const r = solveLine(row, rc[y]);
         if (r < 0) return false;
         if (r) { changed = true; for (let x = 0; x < w; x++) g[y * w + x] = row[x]; }
       }
       for (let x = 0; x < w; x++) {
+        if (++lines > maxSteps) { gaveUp = true; return false; }
         for (let y = 0; y < h; y++) col[y] = g[y * w + x];
         const r = solveLine(col, cc[x]);
         if (r < 0) return false;

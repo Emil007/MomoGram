@@ -11,7 +11,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, firstRated, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -295,11 +295,18 @@ function progressOf(pack: Pack, pz: PackPuzzle): PuzzleProgress {
 }
 
 /** points and rated solves of an older rating formula, worked out again (for every puzzle whose game is here) */
+let rebuilding = false;
 async function rebuildRatings() {
+  // one at a time (start, imports and syncs all ask for it); the next request finds what is still left
+  if (rebuilding) { scheduleRebuild(); return; }
+  rebuilding = true;
+  try { await rebuildRatingsNow(); } finally { rebuilding = false; }
+}
+async function rebuildRatingsNow() {
   const ids = new Set([STARTER.id, ...ctx.packs.map(p => p.id)]);
   if (![...ids].some(id => packProgress(id).some(([, pr]) => needsRating(pr)))) return;
   const find = puzzleIndex();
-  const updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number }> = [];
+  const updates: Array<{ key: string; rated: NonNullable<PuzzleProgress['rated']>; pts?: number; was: string }> = [];
   // progress keys are packId/puzzleId, with Mega/Colour as puzzleId suffixes (@mega / @color)
   let n = 0;
   for (const id of ids) {
@@ -317,8 +324,7 @@ async function rebuildRatings() {
         // the solve's own conditions (hints, roulette) where it kept them; solves from before 0.51.1 didn't
         rated[rk as Rules] = { ...rv, pr: newPr, s: perfScore(ms, par, rk as RatedRules, { logic: rv.logic, roulette: rv.spins }), firstMs: ms, v: RATING.version };
       }
-      const ms = pr.times?.[RULES_OF[pr.medal ?? 'bronze'] as Rules] ?? pr.best;
-      updates.push({ key, rated, pts: pr.medal ? points(z.rows, mega, pr.medal, ms, par) : pr.pts });
+      updates.push({ key, rated, pts: pr.medal ? bestPoints(z.rows, mega, pr, par) : pr.pts, was: ratingStamp(pr) });
       if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
     }
   }
@@ -614,9 +620,10 @@ function solutionCountOf(rows: string[], mega: MegaPairs | null = null): 0 | 1 |
   const k = rows.join('/') + (mega ? '|' + JSON.stringify(mega) : '');
   let c = solutionCounts.get(k);
   if (c === undefined) {
-    const n = mega ? megaSolutionCount(rows, mega, 2000) : solutionCount(rows, 2000);
-    if (n === null) return 0; // budget exhausted: do not cache as “not unique”
-    c = n;
+    // a fixed amount of work, not time: every device shows the same warning. Undecided (huge, ambiguous pictures)
+    // counts as no warning, and is remembered too so the screen doesn't work it out again on every visit.
+    const n = mega ? megaSolutionCount(rows, mega, 0, 20000) : solutionCount(rows, 0, 40000);
+    c = n ?? 0;
     solutionCounts.set(k, c);
   }
   return c;
@@ -760,6 +767,18 @@ function setMode(m: Mode) { settings.mode = m; settings.mega = m === 'mega'; sav
 export const COLOR = '@color';
 /** which rules a medal is earned with (its time is what points look at) */
 export const RULES_OF: Record<string, Rules> = { bronze: 'easy', silver: 'normal', gold: 'free', platinum: 'platinum' };
+const MEDAL_OF: Record<string, Medal> = { easy: 'bronze', normal: 'silver', free: 'gold', hard: 'gold', platinum: 'platinum' };
+/**
+ * A puzzle's points: the best of what each rule set's best time is worth with that rule set's medal (a fast gold can
+ * be worth more than a slow platinum). Worked out from the stored times alone, so a solve and a later rebuild agree.
+ * Older progress without times per rules: its medal with its best time.
+ */
+function bestPoints(rows: string[], mega: boolean, p: { medal?: Medal; times?: Partial<Record<string, number>>; best?: number }, par: number): number {
+  let best = 0;
+  for (const [r, ms] of Object.entries(p.times ?? {})) if (ms !== undefined && MEDAL_OF[r]) best = Math.max(best, points(rows, mega, MEDAL_OF[r], ms, par));
+  if (p.medal && !p.times?.[RULES_OF[p.medal]]) best = Math.max(best, points(rows, mega, p.medal, p.best, par));
+  return best;
+}
 const views = new WeakMap<Pack, Pack>(), megaViews = new WeakMap<Pack, Pack>(), originals = new WeakMap<Pack, Pack>();
 const keep = (levels: PackLevel[]) => levels.filter(l => l.puzzles.length);
 export function plainView(p: Pack): Pack {
@@ -1123,9 +1142,14 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   const pz = lv.puzzles[index];
   // a board left earlier is picked up again
   if (!restore && !fresh) restore = getBoard(pack.id, lv.id, pz.id)?.state;
-  const rules = rulesFor(lv);
+  // a paused board goes on with the rules it was started with (changing the difficulty meanwhile must not turn an
+  // Easy start into a Platinum solve, nor leave a Hard trial layer on a board that has no trial button)
+  const saved = (restore as any)?.rules;
+  const rules: PlayRules = saved === 'easy' || saved === 'normal' || saved === 'free' ? saved : rulesFor(lv);
   const board = new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz));
   if (restore) board.restore(restore); else board.crossEmptyLines();
+  // a trial layer only exists on Hard (older saves didn't keep their rules): drop it elsewhere, it could never be kept
+  if (rules !== 'free' && board.trial) board.discardTrial();
   // on Hard, lazy stays off until this puzzle turns it on: it costs gold and platinum
   const lazyFromSave = !!(restore as any)?.usedLazy;
   board.lazy = !!settings.lazy && (rules !== 'free' || lazyFromSave);
@@ -1185,9 +1209,10 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   }
   const boardWrap = h('section', { class: 'boardwrap' }, canvas);
   const tbtn = (ico: string, label: string, fn: () => void) => h('button', { class: 'rbtn small', title: label, 'aria-label': label, onClick: fn }, icon(ico), h('small', {}, label));
-  const undoBtn = tbtn('undo', t('undo'), () => { if (board.undo()) { view.invalidate(); updateInfo(); } });
+  const undoBtn = tbtn('undo', t('undo'), () => undo());
   const trialBtn = rules === 'free' ? tbtn('trial', t('tryIt'), () => trialToggle()) : null;
   const trialLabel = trialBtn?.querySelector('small') ?? h('small');
+  if (board.trial && trialBtn) { trialLabel.textContent = t('keep') + '?'; trialBtn.classList.add('on'); } // resumed in a trial
   // logic hints (blue clue numbers): switched in the game menu
   let logicOn = settings.logicHints && (rules !== 'free' || !!restore?.usedHints);
   async function setLogic(on: boolean) {
@@ -1281,6 +1306,13 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   }
   function toggleMark() { setTool(view.tool === 'mark' ? lastTool : 'mark'); }
 
+  /** undo; taking back a wrong cell can finish the picture */
+  function undo() {
+    if (!board.undo()) return;
+    view.invalidate(); updateInfo();
+    if (board.checkSolved()) solved();
+  }
+
   function trialToggle() {
     if (!board.trial) { board.startTrial(); trialLabel.textContent = t('keep') + '?'; trialBtn?.classList.add('on'); }
     else {
@@ -1346,13 +1378,13 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const k = e.key;
     const dirs: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
     if (dirs[k]) { e.preventDefault(); view.moveCursor(dirs[k][0], dirs[k][1], held as any); return; }
-    if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (board.undo()) view.invalidate(); return; }
+    if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); return; }
     if ((k === 'z' || k === ' ' || k === 'Enter') && !e.repeat) { held = view.pressAtCursor(view.tool === 'mark' ? 'mark' : 'fill'); }
     else if (k === 'v' && !e.repeat) { held = view.pressAtCursor('mark'); }
     else if ((k === 'x' || k === 'Shift') && !e.repeat) { held = view.pressAtCursor('cross'); }
     else if (k === 'c') view.toggleZoom();
     else if (k === 'Escape') pauseMenu();
-    else if (k === 'u') { if (board.undo()) view.invalidate(); }
+    else if (k === 'u') undo();
   };
   const keyUp = (e: KeyboardEvent) => { if (['z', 'x', 'v', ' ', 'Enter', 'Shift'].includes(e.key)) held = null; };
   window.addEventListener('keydown', key);
@@ -1363,14 +1395,14 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     b: down => { held = down ? view.pressAtCursor('cross') : null; },
     y: () => view.toggleZoom(),
     start: () => pauseMenu(),
-    l: () => { if (board.undo()) view.invalidate(); },
+    l: () => undo(),
     r: () => trialBtn ? trialToggle() : toggleMark(),
   });
 
   /** keep the board as it is, to come back to (pause menu, or when the app is put away) */
   function keepBoard() {
     if (finished) return;
-    saveBoard({ packId: pack.id, levelId: lv.id, puzzleId: pz.id, state: { ...board.snapshot(), usedHints, roulette, usedWrong, usedLazy, wrongOn: view.showWrong } as any,
+    saveBoard({ packId: pack.id, levelId: lv.id, puzzleId: pz.id, state: { ...board.snapshot(), rules, usedHints, roulette, usedWrong, usedLazy, wrongOn: view.showWrong } as any,
       puzzle: pz, level: { title: lv.title, rules: lv.rules }, packTitle: pack.title });
   }
   const onHide = () => {
@@ -1478,10 +1510,10 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const extra = {
       rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs, v: RATING.version,
         pen: board.penaltyMs, mist: board.mistakes, logic: usedHints, spins: roulette, wrong: usedWrong, lazy: usedLazy, play: rules },
-      pts: (p: { medal?: Medal; times?: Partial<Record<string, number>> }) => points(pz.rows, mega, p.medal, p.times?.[RULES_OF[p.medal ?? 'bronze']], par),
+      pts: (p: PuzzleProgress) => bestPoints(pz.rows, mega, p, par),
     };
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];
-    const wasRated = !!firstRated(getProgress(target[0], target[1]));
+    const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
     const after = localStats(mode);
     clearBoard(pack.id, lv.id, pz.id);
@@ -1596,6 +1628,7 @@ function saveSection(): HTMLElement {
     try { s = upgradeSave(unpackSave(new Uint8Array(await f.arrayBuffer()))); } catch { s = null; }
     if (!s) { await message(t('notASave')); return; }
     const r = importSave(s);
+    scheduleRebuild(); // solves of an older rating formula in the file are worked out again
     await message(r.created ? t('saveNewProfile', { name: r.profile }) : t('saveMerged', { name: r.profile, a: r.packsTaken, b: r.packsKept }));
     optionsScreen();
   };

@@ -370,6 +370,9 @@ export class BoardView {
     const step = a <= b ? 1 : -1;
     for (let i = a; i !== b + step; i += step) {
       if (s.axis === 1) this.paint(i, s.y0); else this.paint(s.x0, i);
+      // a caught mistake ended the stroke: the rest of this move must not be painted (one fast swipe jumps many
+      // cells in a single event, iOS especially)
+      if (this.stroke !== s) break;
     }
     this.cursorX = tx; this.cursorY = ty;
     if (this.zoomed) this.ensureVisible(tx, ty); // follow a stroke that leaves the visible part
@@ -418,6 +421,7 @@ export class BoardView {
 
   private paint(x: number, y: number) {
     const s = this.stroke;
+    if (!s) return; // only a stroke paints (it ends on a caught mistake)
     const cur = this.board.at(x, y);
     // filling: a ✕ under the stroke is cleared, not filled. The same drag must not fill it on the next pass.
     if (s && s.value === FILL) {
@@ -462,14 +466,21 @@ export class BoardView {
     this.dirty = true;
   }
 
-  /** Press A/B: like a tap with that tool. Holding and moving continues with the same value. */
-  pressAtCursor(tool: Tool): Cell {
+  /** what a held A/B erases (the kind of cell it was pressed on), and whether a caught mistake ended the hold */
+  private keyErase: { cell: Cell; color: number } | null = null;
+  private keyStopped = false;
+
+  /** Press A/B: like a tap with that tool. Holding and moving continues with the same value; null: nothing to do
+   * (then moving the cursor must not paint either). */
+  pressAtCursor(tool: Tool): Cell | null {
     if (this.showWrong) { this.showWrong = false; this.dirty = true; }
-    if (this.spin) return EMPTY;
+    if (this.spin) return null;
     this.showCursor = true;
     const value = this.valueAt(tool, this.cursorX, this.cursorY);
-    if (value === null) return EMPTY;
+    if (value === null) return null;
     this.board.pushUndo();
+    this.keyStopped = false;
+    this.keyErase = { cell: this.board.at(this.cursorX, this.cursorY), color: this.board.colorAt(this.cursorX, this.cursorY) };
     this.applyAtCursor(value, false);
     return value;
   }
@@ -482,6 +493,8 @@ export class BoardView {
   }
 
   private applyAtCursor(value: Cell, continuing: boolean) {
+    // like a pointer stroke: a caught mistake ends the hold
+    if (continuing && this.keyStopped) return;
     const cur = this.board.at(this.cursorX, this.cursorY);
     // holding fill over a ✕ only clears it; the next press fills the empty cell
     if (continuing && value === FILL && cur === CROSS) {
@@ -491,8 +504,11 @@ export class BoardView {
     }
     if (continuing && (value === MARK ? cur !== EMPTY : value !== EMPTY && !blank(cur))) return;
     if (continuing && value === EMPTY && cur === EMPTY) return;
+    // erasing only takes cells of the kind it started on (like a pointer stroke)
+    if (continuing && value === EMPTY && this.keyErase && (cur !== this.keyErase.cell ||
+      (this.board.color && cur === FILL && this.board.colorAt(this.cursorX, this.cursorY) !== this.keyErase.color))) return;
     const r = this.board.set(this.cursorX, this.cursorY, value, this.color);
-    if (r === 'mistake') this.mistakeFlash.set(this.cursorY * this.board.w + this.cursorX, performance.now());
+    if (r === 'mistake') { this.mistakeFlash.set(this.cursorY * this.board.w + this.cursorX, performance.now()); this.keyStopped = true; }
     if (r !== 'nochange') { this.dirty = true; this.ev.onChange(r); }
   }
 
