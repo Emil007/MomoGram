@@ -20,22 +20,22 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <img alt="No game data included" src="https://img.shields.io/badge/game%20data-not%20included-f39a2c">
 </p>
 
-| Your library | Pick a puzzle | Play, one-handed |
-|---|---|---|
-| <img src="docs/screenshots/phone-home.png" alt="Home screen: the mode switch, the daily nonogram and random buttons, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-play.png" alt="Play screen on a phone: striped clue bands, greyed-out clue numbers, the tools at the bottom" width="100%"> |
-| **Mega mode** | **Color mode** | **Solved** |
-| <img src="docs/screenshots/phone-mega.png" alt="A Mega nonogram: framed Mega numbers that count two rows or columns together" width="100%"> | <img src="docs/screenshots/phone-color.png" alt="A color nonogram: colored clue numbers and the color palette with the tools" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen with the medal, the picture, its name, the time, points and PixELO" width="100%"> |
+| Your library | Pick a puzzle | Play, one-handed | Solved |
+|---|---|---|---|
+| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals, the choice of rules" width="100%"> | <img src="docs/screenshots/phone-play.png" alt="Play screen on a phone: striped clue bands, greyed-out clue numbers, the tools at the bottom" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen with the medal, the picture, its name, the time, points, PixELO and the best times of all players" width="100%"> |
+| **Mega mode** | **Color mode** | **High scores** | **Practice** |
+| <img src="docs/screenshots/phone-mega.png" alt="A Mega nonogram: framed Mega numbers that count two rows or columns together" width="100%"> | <img src="docs/screenshots/phone-color.png" alt="A color nonogram: colored clue numbers and the color palette with the tools" width="100%"> | <img src="docs/screenshots/phone-scores.png" alt="High scores of three players: PixELO, points, puzzles solved and medals" width="100%"> | <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> |
 
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Mega puzzle: framed Mega numbers span two rows or columns, the tool column beside the board" width="80%"><br>
-<em>Desktop / Steam Deck in dark mode, playing Mega: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles.</em></p>
+<em>Desktop / Steam Deck in dark mode, playing Mega: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles, played by three players on one server.</em></p>
 
 > **No game data is included.** Start with MomoGram's own starter puzzles, then add the games you own:
 > MomoGram reads the puzzles, names, pictures and music from your files. Everything stays on your device
 > (or on your own server, if you set one up).
 
-> **Disclaimer: 100% AI.** MomoGram (the game, the ROM readers, the importers, the sound code, the server,
-> the builds and this documentation) was written entirely by an AI (Claude, by Anthropic), directed and tested
-> by a human. No line of code was written by hand. Expect AI-typical mistakes, and please report what you find.
+> **Disclaimer: made by AI.** MomoGram (the game, the ROM readers, the importers, the sound code, the server,
+> the builds and this documentation) was written by several AI models, directed and tested by a human.
+> No line of code was written by hand. Expect AI-typical mistakes, and please report what you find.
 
 The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men who steal people's time.
 Nonograms do that too.
@@ -62,6 +62,7 @@ Nonograms do that too.
 - **Practice:** little games with random puzzles from your own games, in the mode that is on (Normal, Mega or Color), which don't count as solved: *Find the mistakes* (a finished picture with a few wrong cells), *Finish it* (most of a puzzle already solved), *5×5 sprint* (as many small puzzles as you can in a minute), *The next step* (a puzzle halfway through: find a cell that is certain now), *One line* (find every cell one marked line decides) and *Memory* (see the picture for 3 seconds, then solve it). Your best result in each is kept.
 - **Interactive tutorials** for nonograms, Mega and Color (each offered once, all in the options), plus **technique lessons** for each (overlap from both ends, edges, joining, gaps, what-if, Mega shapes, color rules), one technique per step, an **editor** for your own puzzles, light and **dark mode**, and six languages (English, German, French, Spanish, Italian, Japanese) – the puzzle names come in every language the games have. [Adding a language](#translations) is one file.
 - **Your progress is never lost:** paused puzzles, best times per difficulty, medals, profiles with their own saves.
+- **Just for fun:** an option that hides PixELO, points, par times and rankings, for playing without numbers. Only your own times stay on screen; everything is still saved and counts on your server as usual.
 - **Your own server (optional):** progress and settings on all your devices, packs shared within your family or friends, and high scores for up to 10 players.
 
 ## Supported games
@@ -134,7 +135,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Android</b> · 84,138 nonograms, 16,794 color nonograms, 15 songs</summary>
+<summary><b>Android</b> · 84,138 nonograms, 16,792 color nonograms, 15 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -148,7 +149,7 @@ One importer reads each group of games below (click a system to open it). Every 
 | Nonogram King | Android (.apk, .xapk, .apkm) | 4,162 | – | – | 3 |
 | Eyes Nonogram | Android (.apk, .xapk, .apkm) | 1,683 | – | – | 2 |
 | Somnus : Nonogram | Android (.apk, .xapk, .apkm) | 1,068 | – | – | – |
-| Nonograms (Classic) | Android (.apk, .xapk, .apkm) | 837 | – | 1,560 | – |
+| Nonograms (Classic) | Android (.apk, .xapk, .apkm) | 837 | – | 1,558 | – |
 | Sky Castle (nonogram) | Android (.apk, .xapk, .apkm) | 797 | – | – | – |
 | Nonogram (Kimbuja) | Android (.apk, .xapk, .apkm) | 476 | – | – | – |
 | NetWitch | Android (.apk, .xapk, .apkm) | 379 | – | – | – |
@@ -172,9 +173,9 @@ One importer reads each group of games below (click a system to open it). Every 
 
 | | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---:|---:|---:|---:|
-| **Total** | **103,229** | **4,474** | **21,523** | **1,034** |
+| **Total** | **103,229** | **4,474** | **21,521** | **1,034** |
 
-MomoGram adds more on top: every nonogram can also be played as a Mega nonogram (with Mega numbers MomoGram places), and a game's pictures with a few colors become Color nonograms where they have exactly one solution (95 of Hudson's in Illust Logic DS, for example). Still to come: Animal Color Cross (DSiWare).
+MomoGram adds more on top: every nonogram can also be played as a Mega nonogram (with Mega numbers MomoGram places), and a game's pictures with a few colors become Color nonograms where they have exactly one solution (95 of Hudson's in Illust Logic DS, for example).
 
 To add another game, see [docs/writing-importers.md](docs/writing-importers.md); each file in `src/packs/importers/` lists the games it reads and where their data is.
 
@@ -222,7 +223,7 @@ an earlier one (Picross S+ and the 3DS Picross e games, for example).
 
 ## Points and PixELO
 
-MomoGram keeps two numbers for every player, and keeps them **twice**: once for normal puzzles and once for Mega puzzles (Mega is a game of its own). **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores have a tab for each. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
+MomoGram keeps two numbers for every player, and keeps them **for each mode**: normal, Mega and Color puzzles are games of their own. **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores have a tab for each. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
 
 Both start from the **par time**: the time a 1000-PixELO player needs for a puzzle. It is worked out from the solution alone (`src/game/rating.ts`), so it is the same on every device:
 
@@ -252,7 +253,7 @@ PixELO is a rating like in chess: every rated solve is a game against a 1000 pla
 3. **What was expected** of you: expected = 1 / (1 + 10^((1000 − you) / 400)).
 4. **The change:** K · (score − expected), rounded. K is 40 for your first 15 rated solves and 20 after that. Until then PixELO is *provisional* ("?"). Floor 100.
 
-When the formula changes (`RATING.version`), the app works points and rated solves out again from the stored times, for every puzzle whose game is on the device. Until then, older rated solves don't count, so devices and the server never mix two formulas. Constants live in `src/game/rating.ts` (`RATING`).
+Each rated solve is stored with everything its score came from (time, first-try time, mistakes, penalties, help used, rules), and replays keep their times too. So when the formula changes (`RATING.version`), the app works points and rated solves out again from the stored data, for every puzzle whose game is on the device. Until then, older rated solves don't count, so devices and the server never mix two formulas. Constants live in `src/game/rating.ts` (`RATING`).
 
 ## Platforms
 
@@ -286,8 +287,8 @@ If you want to, you can run a small server on your own web space (PHP with MySQL
 | Progress of every puzzle: solved, medals, times per rules, points, PixELO | The server address and the login |
 | Boards you started (and the paused puzzle) | Your games and packs themselves (download them from the server's shelf) |
 | Practice records (per game and mode) | Music on/off, music volume, sound effects, the music style per rule set |
-| Language, hint roulette, logic hints, lazy mode, unlock all levels, difficulty, timer shown, how music is picked, the games' own music and colors, Mega mark, the mode (Normal / Mega / Color), which tutorials were offered | Light / dark mode, left-handed layout, tools on the right |
-| | How the library is arranged (order, folders, hidden games) |
+| Language, hint roulette, logic hints, lazy mode, *Just for fun*, unlock all levels, difficulty, timer shown, how music is picked, the games' own music and colors, Mega mark, which tutorials were offered | Light / dark mode, left-handed layout, tools on the right |
+| How the library is arranged (order, folders, hidden games) | The mode that is on (Normal / Mega / Color) |
 
 When both sides changed something, the better result wins per puzzle and per practice game. For settings, the newest change wins.
 
