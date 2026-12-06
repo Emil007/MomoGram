@@ -23,6 +23,7 @@ import { Audio as Snd } from './audio';
 import { packSave, unpackSave, download } from './util/files';
 import { themeColors, applyThemeCss, ThemeColors } from './packs/theme';
 import { STARTER } from './packs/starter';
+import { packCode, shortId } from './packs/short-id';
 import { unpackPictures } from './rom/jtex';
 import { icon } from './ui/icons';
 import { editorHome } from './ui/editor';
@@ -64,10 +65,10 @@ export function screen(...kids: Array<Node | null>): HTMLElement {
   return s;
 }
 
-export function header(title: string, back?: () => void): HTMLElement {
+export function header(title: string, back?: () => void, right?: Node | null): HTMLElement {
   return h('header', { class: 'bar' },
     back ? h('button', { class: 'btn ghost back', onClick: back, 'aria-label': t('back') }, '‹ ' + t('back')) : h('span'),
-    h('h1', {}, title), h('span'));
+    h('h1', {}, title), right ?? h('span'));
 }
 
 export function packLang(): Lang { return lang(); }
@@ -635,6 +636,18 @@ function solutionCountOf(rows: string[], mega: MegaPairs | null = null): 0 | 1 |
   return c;
 }
 
+/** the puzzle's short id ("PE1#245", packs/short-id.ts), small in the corner; the real ids in its tooltip */
+function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
+  // a daily puzzle shows the id of the puzzle in its game
+  const [opid, ozid] = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
+  const home = opid === pack.id ? original(pack) : [STARTER, ...ctx.packs].find(p => p.id === opid);
+  // the mode from the puzzle shown (a daily puzzle's origin may not carry it)
+  const mode = pz.id.endsWith(MEGA) ? MEGA : pz.id.endsWith(COLOR) ? COLOR : '';
+  const zid = ozid.replace(/@(mega|color)$/, '') + mode;
+  const id = home ? shortId(home, zid) : `${packCode(opid)}#?`;
+  return h('small', { class: 'pid', title: `${opid}/${zid}` }, id);
+}
+
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   usePack(pack, 'menu');
@@ -647,7 +660,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   const go = () => play(pack, lv, i, back);
   const nav = (d: number) => { const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back); };
   const stat = (label: string, value: Node | string) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value));
-  screen(header(pickAny(lv.title, packLang()), back), h('div', { class: 'pstart' },
+  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart' },
     h('div', { class: 'pstart-pic' },
       h('button', { class: 'rbtn ghost', disabled: i === 0 ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
       h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),

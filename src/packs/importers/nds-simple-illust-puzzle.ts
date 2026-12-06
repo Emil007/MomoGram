@@ -38,6 +38,8 @@ const VOLS: Record<string, { id: string; vol: number; ja: string }> = {
 };
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("SI7#12"): never change or reuse one
+  codes: { 'nds-simple-ds-7-illust-puzzle': 'SI7', 'nds-simple-ds-28-illust-puzzle-2': 'S28' },
   name: 'SIMPLE DS: THE Illust Puzzle (DS)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && !!VOLS[new NdsRom(d).gameCode.slice(0, 3)],

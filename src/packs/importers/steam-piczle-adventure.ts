@@ -49,6 +49,8 @@ const SIZES: Record<number, Array<[number, number]>> = {
 };
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PZW#12"): never change or reuse one
+  codes: { 'steam-piczle-cross-adventure': 'PZW' },
   name: 'Piczle Cross Adventure (Steam)',
   version: 5, // 5: shared pack id with Switch (one menu entry)
   find(names) {

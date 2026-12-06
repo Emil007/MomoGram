@@ -25,6 +25,8 @@ import { readSerialized, audioClip } from '../../rom/unity';
 import { fsbClipOgg } from '../../audio/fsb5';
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("SQK#12"): never change or reuse one
+  codes: { 'nsw-squeakross-home-squeak-home': 'SQK' },
   name: 'Squeakross: Home Squeak Home (Switch)',
   version: 4, // 4: music files use safe ASCII names (no spaces / '!')
   find(names) {

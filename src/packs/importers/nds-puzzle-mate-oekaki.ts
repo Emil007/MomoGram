@@ -80,6 +80,8 @@ function readArc(d: Uint8Array): ArcPuzzle[] {
 const GROUPS: Record<string, { en: string; ja: string }> = { 1: { en: 'Beginner', ja: '初級' }, 2: { en: 'Intermediate', ja: '中級' }, 3: { en: 'Advanced', ja: '上級' } };
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("OKM#12"): never change or reuse one
+  codes: { 'nds-puzzle-mate-oekaki-mate': 'OKM' },
   name: 'Puzzle Mate DS: Oekaki Mate (DS)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.startsWith('YX9'),

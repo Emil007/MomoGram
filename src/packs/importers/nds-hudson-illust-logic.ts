@@ -114,6 +114,11 @@ function readB(rom: NdsRom): PackLevel[] {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("IL6#12"): never change or reuse one
+  codes: {
+    'nds-illust-logic-ps6': 'IL6', 'nds-illust-logic-ds': 'ILD', 'dsi-illust-logic': 'ILI',
+    'dsi-illust-logic-mukashi': 'ILM'
+  },
   name: 'Illust Logic (Hudson, DS / DSiWare)',
   version: 3, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.slice(0, 4) in GAMES,

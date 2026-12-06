@@ -327,6 +327,8 @@ export function packFromEntries(entries: Entry[]): Pack {
 
 // ---- two entry points, one read path (same as the kungfu importer) ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("GEM#12"): never change or reuse one
+  codes: { 'android-gem-nonogram': 'GEM' },
   name: 'Gem Nonogram (Android)',
   version: 1,
   detect(data, fileName) {

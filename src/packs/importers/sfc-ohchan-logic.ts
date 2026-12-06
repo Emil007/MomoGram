@@ -87,6 +87,8 @@ function readOhchan(d: Uint8Array): Pack {
 }
 
 registerImporter(sfcImporter({
+  // the packs' short codes for the puzzle ids players see ("OCH#12"): never change or reuse one
+  codes: { 'sfc-ohchan-oekaki-logic': 'OCH' },
   name: "Oh-chan no Oekaki Logic (Super Famicom)",
   version: 1, // raise when the importer reads more or reads differently
   detect: d => /^OHCHAN NO LOGIC/.test(loRomTitle(d)),

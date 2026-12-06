@@ -167,6 +167,8 @@ function readTamori(d: Uint8Array): Pack {
 const isTamori = (d: Uint8Array) => d.length >= 0x10000 && d[0xffc1] === 0xc0 && d[0xffc2] === 0xd3 && d[0xffc3] === 0xd8;
 
 registerImporter(sfcImporter({
+  // the packs' short codes for the puzzle ids players see ("MSP#12"): never change or reuse one
+  codes: { 'sfc-mario-no-super-picross': 'MSP', 'bs-tamori-no-picross': 'TAM' },
   name: 'Mario no Super Picross (Super Famicom)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => d.length >= 0x10000 && sfcHeaderTitle(d).startsWith('SUPER PICROSS'),

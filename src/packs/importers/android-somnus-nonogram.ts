@@ -426,6 +426,8 @@ function paeth(a: number, b: number, c: number) {
 
 // ---- entry points ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("SOM#12"): never change or reuse one
+  codes: { 'android-somnus-nonogram': 'SOM' },
   name: 'Somnus : Nonogram (Android)',
   version: 1,
   detect(data, fileName) {

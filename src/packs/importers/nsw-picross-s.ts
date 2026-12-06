@@ -210,6 +210,14 @@ function gameOf(key: string, hasTutorialKeys: boolean, product: string | null): 
 const AB = 'StreamingAssets/AssetBundles/';
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PS1#12"): never change or reuse one
+  codes: {
+    'nsw-picross-s': 'PS1', 'nsw-picross-s2': 'PS2', 'nsw-picross-s3': 'PS3', 'nsw-picross-s4': 'PS4',
+    'nsw-picross-s5': 'PS5', 'nsw-picross-s6': 'PS6', 'nsw-picross-s7': 'PS7', 'nsw-picross-s8': 'PS8',
+    'nsw-picross-s9': 'PS9', 'nsw-picross-s-plus': 'PSP', 'nsw-picross-s-genesis': 'PSG',
+    'nsw-picross-s-capcom': 'PSC', 'nsw-picross-s-snk': 'PSK', 'nsw-picross-nazarick': 'PLN',
+    'nsw-picross-logiart-grimoire': 'PLG', 'nsw-picross-raden': 'PRG'
+  },
   name: 'Picross S (Switch)',
   version: 7, // 7: CAPCOM (SC_) and SNK (SSN_); roots that have their own importer are left alone
   find(names) {

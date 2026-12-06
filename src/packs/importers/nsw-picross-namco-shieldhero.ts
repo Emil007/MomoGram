@@ -117,6 +117,8 @@ function gameOf(key: string): string | null {
 const AB = 'StreamingAssets/AssetBundles/';
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PSN#12"): never change or reuse one
+  codes: { 'nsw-picross-s-namco': 'PSN', 'nsw-picross-shield-hero': 'PSH' },
   name: 'Picross S NAMCO & Shield Hero (Switch)',
   version: 1,
   find(names) {

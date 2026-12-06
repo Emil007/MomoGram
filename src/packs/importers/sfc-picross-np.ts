@@ -58,6 +58,11 @@ function readPicrossNp(d: Uint8Array, vol: number, rev: boolean): Pack {
 const NP_STRIPES: Record<number, string> = { 1: '#70d8a8', 2: '#e0c878', 3: '#f0a8c0', 4: '#88c8f0', 5: '#f0b878', 6: '#d8d868', 7: '#c0a8e8', 8: '#f09898' };
 
 registerImporter(sfcImporter({
+  // the packs' short codes for the puzzle ids players see ("NP1#12"): never change or reuse one
+  codes: {
+    'sfc-picross-np-1': 'NP1', 'sfc-picross-np-2': 'NP2', 'sfc-picross-np-3': 'NP3', 'sfc-picross-np-4': 'NP4',
+    'sfc-picross-np-5': 'NP5', 'sfc-picross-np-6': 'NP6', 'sfc-picross-np-7': 'NP7', 'sfc-picross-np-8': 'NP8'
+  },
   name: 'Picross NP (Super Famicom)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => d.length >= 0x10000 && /^PICROSS NP VOL\.\d/.test(sfcHeaderTitle(d)),

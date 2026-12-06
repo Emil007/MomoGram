@@ -407,6 +407,8 @@ function paeth(a: number, b: number, c: number) {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("SKY#12"): never change or reuse one
+  codes: { 'android-sky-castle-nonogram': 'SKY' },
   name: 'Sky castle - nonogram (Android)',
   version: 1,
   detect(data, fileName) {

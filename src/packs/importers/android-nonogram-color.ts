@@ -365,6 +365,8 @@ export function packFromEntries(entries: Entry[]): Pack {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("NCO#12"): never change or reuse one
+  codes: { 'android-nonogram-color': 'NCO' },
   name: 'Nonogram Color (Android)',
   version: 1,
   detect(data, fileName) {

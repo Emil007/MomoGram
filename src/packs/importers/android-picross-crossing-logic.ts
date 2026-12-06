@@ -373,6 +373,8 @@ function rgbHex(c: { r: number; g: number; b: number; a?: number }): string {
 
 // ---- entry points ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("PCL#12"): never change or reuse one
+  codes: { 'android-picross-crossing-logic': 'PCL' },
   name: 'Nonogram Crossing Logic (Android)',
   version: 1,
   detect(data, fileName) {

@@ -23,6 +23,8 @@ const LEVELS = [
 ];
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("VOW#12"): never change or reuse one
+  codes: { 'nds-illu-logi-vow': 'VOW' },
   name: 'Illu-Logi VOW (DS)',
   version: 3, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.startsWith('A8I'),

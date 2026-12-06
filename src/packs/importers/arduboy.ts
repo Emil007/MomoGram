@@ -97,6 +97,8 @@ function readPicrossA(d: Uint8Array, at: number): Pack {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("ARP#12"): never change or reuse one
+  codes: { 'arduboy-picross': 'ARP', 'arduboy-picross-a': 'ARA' },
   name: 'Arduboy',
   version: 1, // raise when the importer reads more or reads differently
   detect: (d, name) => /\.hex$/i.test(name) && d[0] === 0x3a,

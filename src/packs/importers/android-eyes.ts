@@ -460,6 +460,8 @@ function bundleFromEntries(entries: Entry[]): Uint8Array | null {
 
 // ---- entry points ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("EYE#12"): never change or reuse one
+  codes: { 'android-eyes-nonogram': 'EYE' },
   name: 'Eyes Nonogram (Android)',
   version: 1,
   detect(data, fileName) {

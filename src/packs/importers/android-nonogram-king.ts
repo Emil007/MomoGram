@@ -301,6 +301,8 @@ function paeth(a: number, b: number, c: number) {
 
 // ---- entry points ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("KNG#12"): never change or reuse one
+  codes: { 'android-nonogram-king': 'KNG' },
   name: 'Nonogram King (Android)',
   version: 1,
   detect(data, fileName) {

@@ -18,6 +18,11 @@ const VOLS: Record<string, number> = { KX7: 1, KX8: 2, KX9: 3, KXX: 4, KXY: 5, K
 const runs = (l: boolean[]) => { const out: number[] = []; let r = 0; for (const v of l) { if (v) r++; else if (r) { out.push(r); r = 0; } } if (r) out.push(r); return out; };
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("IR1#12"): never change or reuse one
+  codes: {
+    'dsi-puzzle-iro-iro-1': 'IR1', 'dsi-puzzle-iro-iro-2': 'IR2', 'dsi-puzzle-iro-iro-3': 'IR3',
+    'dsi-puzzle-iro-iro-4': 'IR4', 'dsi-puzzle-iro-iro-5': 'IR5', 'dsi-puzzle-iro-iro-6': 'IR6'
+  },
   name: 'Puzzle Iro Iro (DSiWare)',
   version: 1, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && !!VOLS[new NdsRom(d).gameCode.slice(0, 3)],

@@ -58,6 +58,8 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/
 const WHITE = 250; // near-white only counts as empty; the art uses light beige/gray fills
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PIB#12"): never change or reuse one
+  codes: { 'steam-paint-it-back': 'PIB' },
   name: 'Paint it Back (Steam)',
   version: 2, // 2: flip the texture; Unity stores the bottom row first
   find(names) {

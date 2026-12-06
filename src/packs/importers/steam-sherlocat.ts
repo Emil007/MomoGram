@@ -26,6 +26,8 @@ const SIZE_NAME: Record<string, string> = {
 };
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("SHC#12"): never change or reuse one
+  codes: { 'steam-sherlocat': 'SHC' },
   name: 'SherloCAT Holmes Nonogram (Steam)',
   version: 2, // 2: texture header prefers the Unity 4/5 layout unless the 2017+ size is the one that fits
   find(names) {

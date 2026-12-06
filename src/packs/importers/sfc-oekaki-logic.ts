@@ -88,6 +88,8 @@ function readOekakiLogic(d: Uint8Array, vol: number): Pack {
 }
 
 registerImporter(sfcImporter({
+  // the packs' short codes for the puzzle ids players see ("OL1#12"): never change or reuse one
+  codes: { 'sfc-oekaki-logic-1': 'OL1', 'sfc-oekaki-logic-2': 'OL2' },
   name: 'Oekaki Logic (Super Famicom)',
   version: 1, // raise when the importer reads more or reads differently
   detect: d => /^OEKAKILOGIC_0\d/.test(sfcHeaderTitle(d)),

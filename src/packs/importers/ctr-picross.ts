@@ -506,6 +506,14 @@ function music3ds(files: CtrFile[]): { theme: PackTheme; assets: PackAsset[] } {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("PE1#12"): never change or reuse one
+  codes: {
+    'ctr-picross-e': 'PE1', 'ctr-picross-e2': 'PE2', 'ctr-picross-e3': 'PE3', 'ctr-picross-e4': 'PE4',
+    'ctr-picross-e5': 'PE5', 'ctr-picross-e6': 'PE6', 'ctr-picross-e7': 'PE7', 'ctr-picross-e8': 'PE8',
+    'ctr-picross-e9': 'PE9', 'ctr-pok-mon-picross': 'PKP', 'ctr-club-nintendo-picross': 'CNP',
+    'ctr-club-nintendo-picross-plus': 'CNX', 'ctr-my-nintendo-picross': 'MNP',
+    'ctr-sanrio-characters-picross': 'SAN'
+  },
   name: 'Nintendo 3DS',
   version: 4, // raise when the importer reads more or reads differently
   // packs read before a title was made complete keep their id, only the title changes

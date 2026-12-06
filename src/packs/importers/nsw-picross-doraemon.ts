@@ -114,6 +114,8 @@ function parseIpc(key: string, d: Uint8Array): Raw | null {
 const AB = 'StreamingAssets/AssetBundles/';
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PSD#12"): never change or reuse one
+  codes: { 'nsw-picross-s-doraemon': 'PSD' },
   name: 'Picross S Doraemon (Switch)',
   version: 1,
   find(names) {

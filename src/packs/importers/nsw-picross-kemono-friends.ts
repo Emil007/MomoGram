@@ -108,6 +108,8 @@ function productName(d: Uint8Array): string | null {
 const AB = 'StreamingAssets/AssetBundles/';
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PKF#12"): never change or reuse one
+  codes: { 'nsw-picross-kemono-friends': 'PKF' },
   name: 'Kemono Friends Picross (Switch)',
   version: 1,
   find(names) {

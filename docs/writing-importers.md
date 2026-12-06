@@ -58,6 +58,10 @@ registerImporter({
   upgrade(pack) {                    // optional: brings a pack stored by an older version up to date without the
     return false;                    // game file (a renamed field, a fixed title); true when it changed the pack
   },
+  codes: { 'my-game-id': 'MYG' },    // each pack's short code for the puzzle ids players see ("MYG#12"): three
+                                     // characters, starting with a letter, unused by any other importer; never
+                                     // changed later. A pack without one gets a code made from its id.
+  replaces: { 'old-id': 'new-id' },  // optional: old pack ids a pack of this importer replaces (server shelf)
 });
 ```
 

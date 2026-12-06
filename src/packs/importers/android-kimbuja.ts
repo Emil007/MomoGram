@@ -16,6 +16,8 @@ const SETS: Array<[string, Text]> = [
 ];
 
 registerAndroidGame({
+  // the packs' short codes for the puzzle ids players see ("KIM#12"): never change or reuse one
+  codes: { 'android-kimbuja-nonogram': 'KIM' },
   name: 'Nonogram by Kimbuja (Android)', version: 3, pkg: 'com.kimbuja.nonogram', versions: ['1.55'],
   read(apk) {
     const levels: PackLevel[] = [];

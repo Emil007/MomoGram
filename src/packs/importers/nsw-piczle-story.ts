@@ -203,6 +203,8 @@ function pack(id: string, title: string, accent: string, raws: Raw[]): Pack {
 }
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PZS#12"): never change or reuse one
+  codes: { 'nsw-piczle-cross-story-of-seasons': 'PZS', 'nsw-piczle-cross-rune-factory': 'PZR' },
   name: 'Piczle Cross (Nintendo Switch)',
   version: 5, // 5: orientation and polarity from the line solver, not "no blank line"
   find(names) {

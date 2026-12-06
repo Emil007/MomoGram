@@ -22,6 +22,8 @@ function bmp(b: Uint8Array): { w: number; h: number; px: (x: number, y: number) 
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("HKL#12"): never change or reuse one
+  codes: { 'nds-hello-kitty-logic': 'HKL' },
   name: 'Hello Kitty no Paku Paku & Logic (DS)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.startsWith('BHK'),

@@ -776,3 +776,7 @@ body.dark .player-card { border-color: #4a5563; }
 .prac-row { display: flex; flex-direction: column; gap: .15rem; }
 .prac-list { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-weight: 700; color: var(--muted); }
 .prac-list .me { color: var(--accent); }
+
+/* the puzzle's short id ("PE1#245") in the corner of its start screen: can be selected and copied */
+.bar .pid { justify-self: end; font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .03em;
+  font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; padding-right: .2rem; }

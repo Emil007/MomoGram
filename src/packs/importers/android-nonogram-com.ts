@@ -459,6 +459,8 @@ export function monoRowsOf(w: number, h: number, rgb: Uint8Array): string[] {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("NDC#12"): never change or reuse one
+  codes: { 'android-nonogram-com': 'NDC' },
   name: 'Nonogram.com (Android)',
   version: 2,
   detect(data, fileName) {

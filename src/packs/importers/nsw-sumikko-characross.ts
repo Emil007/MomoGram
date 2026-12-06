@@ -134,6 +134,8 @@ function productName(d: Uint8Array): string | null {
 
 // ---- the files of a game ----
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("SUM#12"): never change or reuse one
+  codes: { 'nsw-sumikko-characross': 'SUM' },
   name: 'Asobo Characross (Switch)',
   version: 1,
   find(names) {

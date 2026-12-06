@@ -16,6 +16,9 @@ export interface Importer {
   upgrade?(pack: Pack): boolean;
   /** older pack ids this importer's pack replaces (old id → new id): the server list hides an old one when the new one is there too */
   replaces?: Record<string, string>;
+  /** short codes of the packs it makes (pack id → three characters, starting with a letter), for the puzzle ids
+   * players see ("PE1#245", packs/short-id.ts). Never change or reuse one: players quote them. */
+  codes?: Record<string, string>;
 }
 
 const importers: Importer[] = [];
@@ -53,6 +56,9 @@ export interface SetImporter {
   upgrade?(pack: Pack): boolean;
   /** older pack ids this importer's pack replaces (old id → new id): the server list hides an old one when the new one is there too */
   replaces?: Record<string, string>;
+  /** short codes of the packs it makes (pack id → three characters, starting with a letter), for the puzzle ids
+   * players see ("PE1#245", packs/short-id.ts). Never change or reuse one: players quote them. */
+  codes?: Record<string, string>;
 }
 const setImporters: SetImporter[] = [];
 export function registerSetImporter(i: SetImporter) { setImporters.push(i); }
@@ -61,6 +67,20 @@ export function registerSetImporter(i: SetImporter) { setImporters.push(i); }
 export function replacedPackIds(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const i of [...importers, ...setImporters]) Object.assign(out, i.replaces);
+  return out;
+}
+
+/** pack id → short code, as the importers declare them (see Importer.codes); a code declared twice is reported */
+let codeCache: Record<string, string> | null = null;
+export function packCodes(): Record<string, string> {
+  if (codeCache) return codeCache;
+  const out: Record<string, string> = {}, owner: Record<string, string> = {};
+  for (const i of [...importers, ...setImporters]) for (const [id, c] of Object.entries(i.codes ?? {})) {
+    if (owner[c] && owner[c] !== id) console.warn(`pack code ${c} is used for ${owner[c]} and ${id}`);
+    owner[c] = id; out[id] = c;
+  }
+  // the importers register themselves when all.ts is loaded: only keep the list once they have
+  if (importers.length) codeCache = out;
   return out;
 }
 

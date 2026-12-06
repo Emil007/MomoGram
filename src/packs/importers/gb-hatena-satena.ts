@@ -191,6 +191,8 @@ function colourRows(w: number, h: number, cells: Uint8Array, paletteOf: (id: num
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("HSA#12"): never change or reuse one
+  codes: { 'gb-hatena-satena': 'HSA' },
   name: 'Hatena Satena (Game Boy Advance)',
   version: 3, // v3: board chrome
   detect(d, fileName) {

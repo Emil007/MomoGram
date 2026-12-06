@@ -82,6 +82,8 @@ function withSuffix(t: Text, suffix: string): Text {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("PKG#12"): never change or reuse one
+  codes: { 'gbc-pokemon-picross': 'PKG' },
   name: 'Pokémon Picross (Game Boy Color)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => isGb(d) && /^POKEPICROSS/.test(gbTitle(d)),

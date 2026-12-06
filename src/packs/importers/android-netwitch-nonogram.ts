@@ -857,6 +857,8 @@ export async function entriesOf(data: Uint8Array, depth = 0): Promise<Entry[]> {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("NWI#12"): never change or reuse one
+  codes: { 'netwitch': 'NWI' },
   name: 'NetWitch (Android)',
   version: 1,
   async detect(data, fileName) {

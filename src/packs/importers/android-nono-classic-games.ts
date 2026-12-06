@@ -455,6 +455,8 @@ export function entriesOf(data: Uint8Array, depth = 0): Entry[] {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("NCG#12"): never change or reuse one
+  codes: { 'android-nonogram-classic-games': 'NCG' },
   name: 'Nonogram Classic Games (Android)',
   version: 1,
   detect(data, fileName) {

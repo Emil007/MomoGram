@@ -78,6 +78,8 @@ function colourOf(cells: number[], hex: (idx: number) => string): { palette: str
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("GGG#12"): never change or reuse one
+  codes: { 'nds-gaogaigar-oekaki': 'GGG' },
   name: 'Oekaki Puzzle Battle: GaoGaiGar (DS)',
   version: 2, // 2: board chrome
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode === 'AMRJ',

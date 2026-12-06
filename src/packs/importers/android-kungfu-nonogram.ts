@@ -314,6 +314,8 @@ function rowsOf(size: number, cells: number[]): string[] {
 
 // ---- two entry points, one read path (same as the Kimbuja importer) ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("KFU#12"): never change or reuse one
+  codes: { 'android-kungfu-nonogram': 'KFU' },
   name: 'kungfu nonogram (Android)',
   version: 1,
   detect(data, fileName) {

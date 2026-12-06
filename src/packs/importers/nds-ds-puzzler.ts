@@ -43,6 +43,8 @@ function locNames(rom: NdsRom): Map<Lang, string[]> {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("DSP#12"): never change or reuse one
+  codes: { 'nds-ds-puzzler': 'DSP', 'nds-ds-puzzler-wifi': 'DSW' },
   name: 'DS Puzzler / Challenge Me (DS)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => NdsRom.looksLike(d) && new NdsRom(d).gameCode.slice(0, 4) in GAMES,

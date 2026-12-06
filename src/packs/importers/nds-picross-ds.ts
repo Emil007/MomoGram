@@ -421,6 +421,8 @@ export function dsTheme(): NonNullable<Pack['theme']> {
 
 // ---------------------------------------------------------------- the importer
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("PDS#12"): never change or reuse one
+  codes: { 'picross-ds': 'PDS', 'picross-ds-demo': 'PDD' },
   name: 'Picross DS',
   version: 3, // 3: Korean message lists keep en/fr/es; they no longer all overwrite ko
   // this game's code, or its own ROM title (the demos): not every DS title that starts with PICROSS (Picross 3D)

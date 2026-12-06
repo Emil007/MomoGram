@@ -398,6 +398,8 @@ function paeth(a: number, b: number, c: number) {
 
 // ——— entry points ———
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("CAT#12"): never change or reuse one
+  codes: { 'android-cat-sitter': 'CAT' },
   name: 'Cat Sitter (+ nonogram) (Android)',
   version: 1,
   detect(data, fileName) {

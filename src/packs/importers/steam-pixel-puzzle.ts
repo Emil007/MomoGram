@@ -31,6 +31,8 @@ const MUSIC = new Set([
 ]);
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("PPM#12"): never change or reuse one
+  codes: { 'steam-pixel-puzzle-makeout-league': 'PPM' },
   name: 'Pixel Puzzle Makeout League (Steam)',
   version: 1,
   find(names) {

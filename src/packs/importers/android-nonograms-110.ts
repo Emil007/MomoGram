@@ -538,6 +538,8 @@ function packFromEntries(entries: Entry[]): Pack {
 // ---- entry points (one read path, like the other Android importers) ----
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("N11#12"): never change or reuse one
+  codes: { 'android-nonograms-110': 'N11' },
   name: 'Nonograms Classic (Android)',
   version: 1,
   detect(data, fileName) {

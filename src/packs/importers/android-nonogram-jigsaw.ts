@@ -356,6 +356,8 @@ export function packFromEntries(entries: Entry[]): Pack {
 
 // ---- two entry points, one read path (like the kungfu / nonogram.com importers) ----
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("JIG#12"): never change or reuse one
+  codes: { 'android-nonogram-jigsaw': 'JIG' },
   name: 'Nonogram+ Jigsaw Puzzle Game (Android)',
   version: 1,
   detect(data, fileName) {

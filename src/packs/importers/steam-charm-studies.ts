@@ -58,6 +58,8 @@ function levelFromPuzzles(id: string, title: Text, puzzles: PackPuzzle[]): PackL
 }
 
 registerSetImporter({
+  // the packs' short codes for the puzzle ids players see ("CHS#12"): never change or reuse one
+  codes: { 'renpy-charm-studies': 'CHS' },
   name: 'Charm Studies (RenPy)',
   version: 1,
   find(names) {

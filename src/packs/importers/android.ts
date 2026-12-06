@@ -15,6 +15,8 @@ export interface AndroidGame {
   /** the versionNames the reader was written for */
   versions: string[];
   read(apk: Apk): Pack[] | Promise<Pack[]>;
+  /** see Importer.codes */
+  codes?: Record<string, string>;
 }
 
 const isZip = (d: Uint8Array) => d.length > 30 && d[0] === 0x50 && d[1] === 0x4b && d[2] === 3 && d[3] === 4;
@@ -23,6 +25,7 @@ export function registerAndroidGame(g: AndroidGame) {
   registerImporter({
     name: g.name,
     version: g.version,
+    codes: g.codes,
     detect: d => isZip(d) && openApk(d)?.pkg === g.pkg,
     async read(d) {
       const apk = openApk(d)!;

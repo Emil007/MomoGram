@@ -475,6 +475,8 @@ function bundleDetect(data: Uint8Array): boolean {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("N2G#12"): never change or reuse one
+  codes: { 'android-no2g': 'N2G' },
   name: 'No2g: Nonogram (Android)',
   version: 1,
   detect(data, fileName) {

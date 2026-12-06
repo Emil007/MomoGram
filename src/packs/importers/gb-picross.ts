@@ -106,6 +106,8 @@ function readPicross2(d: Uint8Array): Pack {
 }
 
 registerImporter({
+  // the packs' short codes for the puzzle ids players see ("MPG#12"): never change or reuse one
+  codes: { 'gb-marios-picross': 'MPG', 'gb-picross-2': 'P2G' },
   name: 'Picross 2 (Game Boy)',
   version: 2, // raise when the importer reads more or reads differently
   detect: d => isGb(d) && /^PICROSS 2/.test(gbTitle(d)),
