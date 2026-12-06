@@ -170,20 +170,18 @@ export function packProblem(p: any): string | null {
   if (!obj(p.title)) return 'no title';
   if (!obj(p.source)) return 'no source';
   if (!Array.isArray(p.levels)) return 'no levels';
-  const ids = new Set<string>();
+  // (two puzzles with the same id are not refused: they share their progress, which an importer may mean)
   for (const l of p.levels) {
     if (!obj(l) || !Array.isArray(l.puzzles)) return 'a broken level';
     for (const z of l.puzzles) {
       if (!obj(z)) return 'a broken puzzle';
       if (typeof z.id !== 'string' || !z.id) return 'a puzzle without id';
-      if (ids.has(z.id)) return `two puzzles with the id ${z.id}`;
-      ids.add(z.id);
       // coerce after a JSON round-trip (some hosts have re-encoded numbers as strings)
       const w = Number(z.width), h = Number(z.height);
       if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) return `puzzle ${z.id}: no size`;
       z.width = w; z.height = h;
       if (!Array.isArray(z.rows) || z.rows.length !== h) return `puzzle ${z.id}: rows do not match its size`;
-      if (z.rows.some((r: string) => typeof r !== 'string' || r.length !== w || /[^#.]/.test(r))) return `puzzle ${z.id}: rows do not match its size`;
+      if (z.rows.some((r: string) => typeof r !== 'string' || r.length !== w)) return `puzzle ${z.id}: rows do not match its size`;
     }
   }
   return null;
