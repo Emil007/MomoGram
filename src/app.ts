@@ -314,7 +314,8 @@ async function rebuildRatings() {
       for (const [rk, rv] of Object.entries(pr.rated ?? {})) {
         if (!rv) continue;
         const ms = rv.firstMs ?? pr.times?.[rk as Rules] ?? pr.best ?? 0;
-        rated[rk as Rules] = { at: rv.at, pr: newPr, s: perfScore(ms, par, rk as RatedRules), firstMs: ms, v: RATING.version };
+        // the solve's own conditions (hints, roulette) where it kept them; solves from before 0.51.1 didn't
+        rated[rk as Rules] = { ...rv, pr: newPr, s: perfScore(ms, par, rk as RatedRules, { logic: rv.logic, roulette: rv.spins }), firstMs: ms, v: RATING.version };
       }
       const ms = pr.times?.[RULES_OF[pr.medal ?? 'bronze'] as Rules] ?? pr.best;
       updates.push({ key, rated, pts: pr.medal ? points(z.rows, mega, pr.medal, ms, par) : pr.pts });
@@ -1475,7 +1476,8 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const { pr, par } = puzzleRating(pz.rows, mega);
     const before = localStats(mode);
     const extra = {
-      rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs, v: RATING.version },
+      rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs, v: RATING.version,
+        pen: board.penaltyMs, mist: board.mistakes, logic: usedHints, spins: roulette, wrong: usedWrong, lazy: usedLazy, play: rules },
       pts: (p: { medal?: Medal; times?: Partial<Record<string, number>> }) => points(pz.rows, mega, p.medal, p.times?.[RULES_OF[p.medal ?? 'bronze']], par),
     };
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];

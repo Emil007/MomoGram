@@ -135,7 +135,7 @@ export interface PuzzleProgress {
   /** first solved (for "this week" in the high scores) */
   at?: string;
   /** PixELO: the first solve under each rule set (game/rating.ts); firstMs = clock used for that rated solve */
-  rated?: Partial<Record<Rules, { at: string; pr: number; s: number; firstMs?: number; v?: number }>>;
+  rated?: Partial<Record<Rules, RatedEntry>>;
   /** points this puzzle is worth so far (its best result; only goes up while the formula stays the same) */
   pts?: number;
   /** the rating formula (RATING.version) pts was worked out with */
@@ -156,6 +156,24 @@ export function setServerTime(serverNow: string) {
   clockOffset = Math.abs(d) > 2000 ? d : 0;
   localStorage.setItem('momogram.clockOffset', String(clockOffset));
 }
+/**
+ * The rated (first) solve of a puzzle. Besides the result (pr, s) it keeps everything the score was worked out from,
+ * so a new rating formula (other par times, factors or curve) can work every rated solve out again exactly.
+ */
+export interface RatedEntry {
+  at: string; pr: number; s: number;
+  /** the time counted: play time + penalties (ms) */
+  firstMs?: number;
+  /** the rating formula it was worked out with (RATING.version) */
+  v?: number;
+  /** of firstMs: the penalty time for mistakes (ms), and how many mistakes */
+  pen?: number; mist?: number;
+  /** logic hints were on; roulette spins; mistakes were shown; lazy mode was on */
+  logic?: boolean; spins?: number; wrong?: boolean; lazy?: boolean;
+  /** the rules the puzzle was played with (the slot key is the rules it counts as) */
+  play?: string;
+}
+
 export interface Settings {
   lang: string;
   music: boolean;
@@ -417,7 +435,7 @@ export function packProgress(packId: string): Array<[string, PuzzleProgress]> {
 
 /** returns true when the medal is better than the one the puzzle had */
 export function recordClear(packId: string, puzzleId: string, totalMs: number, underLimit: boolean, medal?: Medal, rules?: Rules,
-  extra?: { rated?: { pr: number; s: number; firstMs?: number; v?: number }; pts?: (best: PuzzleProgress) => number }): boolean {
+  extra?: { rated?: Omit<RatedEntry, 'at'>; pts?: (best: PuzzleProgress) => number }): boolean {
   loadActive(); // another tab / the installed app may have saved meanwhile: never write back an old copy
   const k = packId + '/' + puzzleId;
   const p = progress[k] ?? {};
