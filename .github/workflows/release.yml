@@ -125,7 +125,7 @@ jobs:
           cd android-app
           npm init -y > /dev/null
           # fixed versions: a new Capacitor release must not change the app by itself (raise them on purpose)
-          npm install @capacitor/core@9.1.0 @capacitor/cli@9.1.0 @capacitor/android@9.1.0 @capacitor/app@9.0.2
+          npm install @capacitor/core@8.6.3 @capacitor/cli@8.6.3 @capacitor/android@8.6.3 @capacitor/app@8.1.2
           cp -r ../dist/web www && find www -name '*.map' -delete
           npx cap init MomoGram io.github.emil007.momogram --web-dir www
           npx cap add android
