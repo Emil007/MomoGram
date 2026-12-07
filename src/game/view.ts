@@ -76,7 +76,9 @@ export class BoardView {
   /** lines a tutorial points at (drawn like the cursor's row and column) */
   focus: { rows: number[]; cols: number[] } | null = null;
   // stroke state
-  private stroke: null | { x0: number; y0: number; axis: 0 | 1 | 2; value: Cell; erase: Cell; eraseColor: number; pointer: number } = null;
+  // px, py, touch: where and how it began (a finger must really move before the stroke leaves its first cell)
+  private stroke: null | { x0: number; y0: number; axis: 0 | 1 | 2; value: Cell; erase: Cell; eraseColor: number; pointer: number;
+    px: number; py: number; touch: boolean } = null;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinch: null | { d: number; cell: number; cx: number; cy: number; sx: number; sy: number; gx?: number; gy?: number } = null;
   private raf = 0;
@@ -334,7 +336,8 @@ export class BoardView {
     const value = this.valueAt(tool, c.x, c.y);
     if (value === null) return;
     this.board.pushUndo();
-    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId };
+    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId,
+      px: p.x, py: p.y, touch: e.pointerType !== 'mouse' };
     this.cursorX = c.x; this.cursorY = c.y;
     this.paint(c.x, c.y);
     e.preventDefault();
@@ -367,6 +370,9 @@ export class BoardView {
     if (!s || s.pointer !== e.pointerId) return;
     const c = this.cellAt(Math.max(this.padX + this.clueW + 1, p.x), Math.max(this.padY + this.clueH + 1, p.y));
     if (!c) return;
+    // a tap near the edge of a cell: the finger rolls a few pixels over the line into the next cell, which painted
+    // that cell too (a mistake, under the rules). Until it has moved half a cell, a touch stays on its first cell.
+    if (s.axis === 0 && s.touch && Math.hypot(p.x - s.px, p.y - s.py) < Math.max(8, this.cell * 0.5)) return;
     // lock to the row or column of the first movement
     if (s.axis === 0 && (c.x !== s.x0 || c.y !== s.y0)) s.axis = Math.abs(c.x - s.x0) >= Math.abs(c.y - s.y0) ? 1 : 2;
     let tx = c.x, ty = c.y;
