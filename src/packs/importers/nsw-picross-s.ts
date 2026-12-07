@@ -126,6 +126,38 @@ function colorTable(d: Uint8Array): Map<string, number[][]> {
 const hex = (c?: number[]) => c && c.length >= 3 ? '#' + c.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('') : undefined;
 const rgba = (c?: number[], a?: number) => c && c.length >= 3 ? `rgba(${c.slice(0, 3).map(Math.round).join(', ')}, ${a ?? (c[3] ?? 255) / 255})` : undefined;
 
+/**
+ * The dark modes of LogiartGrimoire and Raden's Guide (option "Dark mode": OFF, A, B, C): the colour table holds
+ * four values for the board's background, filled cells, ✕ and marks, one per mode; the names are the option's.
+ */
+function darkDesigns(t: Map<string, number[][]>, base: NonNullable<NonNullable<Pack['theme']>['palette']>, menu: ReturnType<typeof idxRes2>): NonNullable<NonNullable<Pack['theme']>['designs']> {
+  const bg = t.get('ColorPrs_BG'), nuri = t.get('ColorPrs_Nuri');
+  if (!bg || bg.length < 2 || !nuri || nuri.length < bg.length || !menu) return [];
+  // the option's texts: Japanese, English, French, Spanish, Italian, German, … (or only Japanese and English)
+  const LANGS: Lang[] = ['ja', 'en', 'fr', 'es', 'it', 'de'];
+  const out: NonNullable<NonNullable<Pack['theme']>['designs']> = [];
+  for (let i = 1; i < bg.length; i++) {
+    const row = menu.rows.find(r => new RegExp(`_DarkMode_0${i}$`).test(r.key));
+    if (!row) continue;
+    const name: Text = {};
+    row.values.forEach((v, k) => { if (typeof v === 'string' && v.trim() && LANGS[k]) name[LANGS[k]] = v.trim(); });
+    const c = (k: string) => hex(t.get(k)?.[i]);
+    const cell = hex(bg[i])!, fill = hex(nuri[i])!;
+    out.push({ key: 'dark' + String.fromCharCode(96 + i), name, palette: {
+      ...base, fill, cross: c('ColorPrs_Batu') ?? base.cross, mark: c('ColorPrs_Mark') ?? base.mark,
+      board: { ...(base.board ?? {}), cell, cellDither: cell, bg: shadeHex(cell, -0.35), clueArea: shadeHex(cell, -0.25), clueAreaAlt: shadeHex(cell, -0.15),
+        clueBg: shadeHex(cell, -0.25), clueBgAlt: shadeHex(cell, -0.15), clue: '#ffffff', clueDone: '#8c8c8c', outline: shadeHex(cell, -0.35) },
+      screen: { bg: shadeHex(cell, -0.45), panel: '#f4f4f4', top: '#ececec' },
+    } });
+  }
+  return out;
+}
+/** a colour lighter (amount > 0) or darker */
+function shadeHex(h: string, amount: number): string {
+  const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  return '#' + v.map(x => Math.round(amount < 0 ? x * (1 + amount) : x + (255 - x) * amount).toString(16).padStart(2, '0')).join('');
+}
+
 /** the board's colours: the game's table, or the same values (PICROSS S has no table) */
 function switchPalette(t: Map<string, number[][]> | null, g: string): NonNullable<NonNullable<Pack['theme']>['palette']> {
   const c = (k: string) => t?.get(k)?.[0];
@@ -223,7 +255,7 @@ registerSetImporter({
     'nsw-picross-logiart-grimoire': 'PLG', 'nsw-picross-raden': 'PRG'
   },
   name: 'Picross S (Switch)',
-  version: 8, // 8: the board graphics (S3 and later); 7: CAPCOM (SC_) and SNK (SSN_); roots that have their own importer are left alone
+  version: 9, // 9: the dark modes of LogiartGrimoire and Raden as designs; 8: the board graphics (S3 and later); 7: CAPCOM (SC_) and SNK (SSN_); roots that have their own importer are left alone
   find(names) {
     const roots = new Set<string>();
     // another importer owns this folder (NAMCO/Shield sn_|ta_, Doraemon sf_, Kemono, Sumikko prince_)
@@ -283,7 +315,7 @@ registerSetImporter({
     // tables: only the ones read here; bundles, or plain IdxRes2 files (Addressables games)
     for (const n of mine) {
       const base = n.slice(n.lastIndexOf('/') + 1).replace(/_[0-9a-f]{32}(?=\.bundle$)/, '');
-      const m = base.match(/^(idxres_(?:puzzlelist_picross|text_puzzletitle|puzzlelist_title|sounddef|puzzlecolordef))(\.bytes)?(\.unity3d|\.bundle)?$/i);
+      const m = base.match(/^(idxres_(?:puzzlelist_picross|text_puzzletitle|puzzlelist_title|sounddef|puzzlecolordef|textmenu))(\.bytes)?(\.unity3d|\.bundle)?$/i);
       if (!m || !/idxresdata\//i.test(n)) continue;
       const d = await files.get(n);
       if (!d) continue;
@@ -363,14 +395,16 @@ registerSetImporter({
       const levels = [...sizeLevels(list.filter(r => !r.colors), order, names, rules), ...sizeLevels(list.filter(r => r.colors), order, names, rules, true)];
       const music = await gameMusic(g, sound, audio, files, clipFiles);
       const colors = blobs.find(x => x.name.toLowerCase() === 'idxres_puzzlecolordef');
-      const palette = switchPalette(colors ? colorTable(colors.bytes) : null, g);
+      const ctab = colors ? colorTable(colors.bytes) : null;
+      const palette = switchPalette(ctab, g);
+      const designs = ctab ? darkDesigns(ctab, palette, table('IdxRes_TextMenu')) : [];
       // the board graphics, only for the Switch packs (S+ also makes the Picross e packs, which have the 3DS ones)
       const skin = game.id.startsWith('nsw-') ? (skinData ??= await switchSkin(files, root)) : null;
       const assets = [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])];
       packs.push({
         format: 'momogram-pack', version: 1, id: game.id, title: game.title,
         source: { game: game.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: game.year },
-        levels, theme: { ...music.theme, palette, ...(skin ? { skin: { cell: skin.cell, tint: true } } : {}) }, assets: assets.length ? assets : undefined,
+        levels, theme: { ...music.theme, palette, ...(designs.length ? { designs } : {}), ...(skin ? { skin: { cell: skin.cell, tint: true } } : {}) }, assets: assets.length ? assets : undefined,
       });
     }
     return packs;

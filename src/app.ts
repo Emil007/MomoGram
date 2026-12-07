@@ -172,10 +172,8 @@ async function openedFiles(files: Array<{ name: string; data: Uint8Array }>) {
 /** extras a pack needs before its lists are shown (coloured pictures, solved-picture animations) */
 async function loadExtras(pack: Pack): Promise<void> {
   // one design for every game (Options): its board graphics are needed wherever a game is played
-  if (settings.designPack && settings.packColors && pack.id !== settings.designPack) {
-    const d = allPacks().find(p => p.id === settings.designPack);
-    if (d) await loadExtras(d);
-  }
+  const fixed = settings.designPack && settings.packColors ? designOf(settings.designPack)?.pack : undefined;
+  if (fixed && fixed.id !== pack.id) await loadExtras(fixed);
   if (ctx.pcks.has(pack.id)) return;
   // which stored pack these extras belong to (an update replaces the object: packsChanged loads them again)
   const stored = ctx.packs.find(p => p.id === pack.id);
@@ -790,6 +788,25 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
 /** the games with a design of their own, for "always one game's design" */
 function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+/** one board design: a game's default (key '') or one of its other designs (theme.designs) */
+interface Design { pack: Pack; key: string }
+const designId = (d: Design) => d.key ? `${d.pack.id}#${d.key}` : d.pack.id;
+function designOf(id: string): Design | null {
+  const i = id.indexOf('#'), pack = allPacks().find(p => p.id === (i < 0 ? id : id.slice(0, i)));
+  return pack ? { pack, key: i < 0 ? '' : id.slice(i + 1) } : null;
+}
+function designPalette(d: Design) {
+  return (d.key && d.pack.theme?.designs?.find(x => x.key === d.key)?.palette) || d.pack.theme?.palette;
+}
+/** a design's name: the game, and the design's own name when the game has several */
+function designName(d: Design): string {
+  const own = d.key ? d.pack.theme?.designs?.find(x => x.key === d.key)?.name : undefined;
+  return pickAny(d.pack.title, packLang()) + (d.pack.theme?.designs?.length ? ' · ' + (own ? pickAny(own, packLang()) : t('designStandard')) : '');
+}
+/** every design of every game */
+function allDesigns(): Design[] {
+  return designPacks().flatMap(pack => [{ pack, key: '' }, ...(pack.theme?.designs ?? []).map(x => ({ pack, key: x.key }))]);
+}
 // the same design in several games (the series share their board graphics and often their colours) is offered once
 type Pics = Map<string, { w: number; h: number; rgba: Uint8Array }>;
 const skinPics = new Map<string, Pics | null>(); // pack id + revision → its board graphics
@@ -822,21 +839,22 @@ function samePics(a: Pics, b: Pics): boolean {
   }
   return true;
 }
-/** two games' boards look the same: the same colours and the same board graphics */
-function sameDesign(a: Pack, b: Pack): boolean {
-  const x = a.theme!, y = b.theme!;
-  if (JSON.stringify(x.palette) !== JSON.stringify(y.palette)) return false;
+/** two designs look the same: the same colours and the same board graphics */
+function sameDesign(a: Design, b: Design): boolean {
+  if (JSON.stringify(designPalette(a)) !== JSON.stringify(designPalette(b))) return false;
+  const x = a.pack.theme!, y = b.pack.theme!;
   if (!x.skin || !y.skin) return !x.skin && !y.skin;
   if (x.skin.cell !== y.skin.cell || !!x.skin.tint !== !!y.skin.tint) return false;
-  const pa = skinPics.get(a.id + '|' + packRev(a)), pb = skinPics.get(b.id + '|' + packRev(b));
+  if (a.pack.id === b.pack.id) return true;
+  const pa = skinPics.get(a.pack.id + '|' + packRev(a.pack)), pb = skinPics.get(b.pack.id + '|' + packRev(b.pack));
   return !!pa && !!pb && samePics(pa, pb);
 }
 /** one entry per design: the first game that has it, and the others */
-function designGroups(): Array<{ pack: Pack; all: Pack[] }> {
-  const groups: Array<{ pack: Pack; all: Pack[] }> = [];
-  for (const p of designPacks()) {
-    const g = groups.find(g => sameDesign(g.pack, p));
-    if (g) g.all.push(p); else groups.push({ pack: p, all: [p] });
+function designGroups(): Array<{ design: Design; all: Design[] }> {
+  const groups: Array<{ design: Design; all: Design[] }> = [];
+  for (const d of allDesigns()) {
+    const g = groups.find(g => sameDesign(g.design, d));
+    if (g) g.all.push(d); else groups.push({ design: d, all: [d] });
   }
   return groups;
 }
@@ -1046,13 +1064,17 @@ function playMusicFor(pack: Pack) {
 }
 
 /** colours of the pack's original game (or null for MomoGram's own), with its board graphics when it has them */
-function packColors(pack: Pack | null, exact = false): ThemeColors | null {
+function packColors(pack: Pack | null, exact = false, key?: string): ThemeColors | null {
   if (!settings.packColors && !exact) return null;
-  // one design for every game (Options): that pack's, while it is still there
-  if (settings.designPack && pack && !exact) pack = allPacks().find(p => p.id === settings.designPack) ?? pack;
-  if (!pack?.theme?.palette) return null;
-  const c = themeColors(pack.theme.palette);
-  const sp = skins.get(pack.id.replace(/@(mega|color)$/, ''));
+  if (!pack) return null;
+  // the game's chosen design (Options), or `key`
+  let d: Design = { pack, key: key ?? settings.packDesign?.[pack.id.replace(/@(mega|color)$/, '')] ?? '' };
+  // one design for every game (Options): that one, while its game is still there
+  if (settings.designPack && !exact) d = designOf(settings.designPack) ?? d;
+  const pal = designPalette(d);
+  if (!pal) return null;
+  const c = themeColors(pal);
+  const sp = skins.get(d.pack.id.replace(/@(mega|color)$/, ''));
   if (sp) c.board = { ...c.board, sprites: sp };
   return c;
 }
@@ -2084,16 +2106,27 @@ function optionsScreen() {
           const now = !settings.packColors ? 'momogram' : settings.designPack ? 'fixed' : 'game';
           return h('button', { class: 'segbtn' + (now === v ? ' on' : ''), onClick: () => {
             settings.packColors = v !== 'momogram';
-            settings.designPack = v === 'fixed' ? settings.designPack || designPacks()[0]?.id || '' : '';
+            settings.designPack = v === 'fixed' ? settings.designPack || (designPacks()[0] ? designPacks()[0].id : '') : '';
             saveSettings(); redraw();
           } }, l);
         })),
         settings.packColors && settings.designPack ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
           settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
-          const p = allPacks().find(x => x.id === settings.designPack); if (p) await loadExtras(p);
-        } }, ...designGroups().map(({ pack: p, all }) => h('option', { value: all.some(x => x.id === settings.designPack) ? settings.designPack : p.id,
-          selected: all.some(x => x.id === settings.designPack) ? true : undefined, title: all.length > 1 ? all.map(x => pickAny(x.title, packLang())).join(', ') : undefined },
-          pickAny(p.title, packLang()) + (all.length > 1 ? ` +${all.length - 1}` : '')))) : null)),
+          const d = designOf(settings.designPack); if (d) await loadExtras(d.pack);
+        } }, ...designGroups().map(({ design, all }) => {
+          const on = all.some(x => designId(x) === settings.designPack);
+          return h('option', { value: on ? settings.designPack : designId(design), selected: on ? true : undefined, title: all.length > 1 ? all.map(designName).join(', ') : undefined },
+            designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
+        })) : null,
+        // each game in its own design: games with several designs (a dark mode …) choose one here
+        settings.packColors && !settings.designPack ? h('div', { class: 'design-games' }, ...designPacks().filter(p => p.theme?.designs?.length).map(p =>
+          h('label', { class: 'design-game' }, h('span', {}, pickAny(p.title, packLang())), h('select', { onChange: (e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            settings.packDesign = { ...(settings.packDesign ?? {}) };
+            if (v) settings.packDesign[p.id] = v; else delete settings.packDesign[p.id];
+            saveSettings();
+          } }, h('option', { value: '' }, t('designStandard')), ...p.theme!.designs!.map(x =>
+            h('option', { value: x.key, selected: settings.packDesign?.[p.id] === x.key ? true : undefined }, pickAny(x.name, packLang()))))))) : null)),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('toolsRight'), toggle('toolsRight')),
       row(t('language'), langSel)),
@@ -2145,17 +2178,17 @@ function galleryScreen(mode: 'games' | 'designs' = 'games') {
 /** every design once (MomoGram's, then the games'), each with a few half-solved boards: small, large, Mega */
 async function designGallery(body: HTMLElement, io: IntersectionObserver) {
   await readDesigns();
-  const entries: Array<{ title: string; others: string; pack: Pack; design: Pack | null }> = [{ title: t('designMomo'), others: '', pack: STARTER, design: null }];
+  const entries: Array<{ title: string; others: string; pack: Pack; design: Design | null }> = [{ title: t('designMomo'), others: '', pack: STARTER, design: null }];
   for (const g of designGroups()) {
     // examples from a game with puzzles (a pack can be a design only)
-    const src = g.all.find(p => p.levels.some(l => l.puzzles.length)) ?? g.pack;
-    entries.push({ title: pickAny(g.pack.title, packLang()), others: g.all.slice(1).map(p => pickAny(p.title, packLang())).join(', '), pack: src, design: g.pack });
+    const src = g.all.find(d => d.pack.levels.some(l => l.puzzles.length))?.pack ?? g.design.pack;
+    entries.push({ title: designName(g.design), others: g.all.slice(1).map(designName).join(', '), pack: src, design: g.design });
   }
   for (const e of entries) {
     const row = h('div', { class: 'gal-row' });
     const card = h('section', { class: 'opt-card gal-card' }, h('h2', {}, e.title), e.others ? h('p', { class: 'fine' }, t('designAlso', { list: e.others })) : null, row);
     (card as any).__load = async () => {
-      if (e.design) await loadExtras(e.design);
+      if (e.design) await loadExtras(e.design.pack);
       const all = e.pack.levels.flatMap(l => l.puzzles).filter(z => !colorOfPz(z));
       const bySize = [...all].sort((a, b) => a.width * a.height - b.width * b.height);
       const small = bySize.find(z => z.width >= 10) ?? bySize[0], big = bySize[bySize.length - 1];
@@ -2174,7 +2207,7 @@ async function designGallery(body: HTMLElement, io: IntersectionObserver) {
 }
 
 /** a picture of a puzzle's board, half solved (filled and crossed cells, greyed clues), in its game's look (or in `design`'s; null: MomoGram's) */
-async function boardShot(pack: Pack, pz: PackPuzzle, design?: Pack | null): Promise<HTMLImageElement> {
+async function boardShot(pack: Pack, pz: PackPuzzle, design?: Design | null): Promise<HTMLImageElement> {
   const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz));
   for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) {
     if (y >= board.h / 2 && (x + y) % 3) continue;
@@ -2185,7 +2218,7 @@ async function boardShot(pack: Pack, pz: PackPuzzle, design?: Pack | null): Prom
   const host = h('div', { style: 'position:fixed;left:-2000px;top:0;width:360px;height:360px' }, cv);
   document.body.append(host);
   const view = new BoardView(cv, board, { onChange: () => {} });
-  view.setTheme((design === undefined ? packColors(pack) : design ? packColors(design, true) : null)?.board ?? null);
+  view.setTheme((design === undefined ? packColors(pack) : design ? packColors(design.pack, true, design.key) : null)?.board ?? null);
   view.resize(360, 360);
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const img = h('img', { class: 'gal-board', alt: '' }) as HTMLImageElement;

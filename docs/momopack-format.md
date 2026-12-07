@@ -117,6 +117,7 @@ Mega and Colour versions of a puzzle is kept under the id with `@mega` / `@color
     "menu": "sound.spcsnap#spc:68", "play": "…", "play2": "…", "clear": "…", "title": "…"
   },
   "roles": { "menu": ["…", "…"] },  // optional: several songs for a role, one is picked at random
+  "designs": [{ "key": "darka", "name": { "en": "Dark mode A" }, "palette": { … } }], // optional: the game's other board designs, named as in the game
   "skin": { "cell": 16, "tint": false }, // optional: the game's own board graphics in assets/skin.bin (see below)
   "tracks": ["…"],                    // every in-game track (random music picks from these)
   "songs": ["…"],                     // every song of the game, also unused ones (sound test)

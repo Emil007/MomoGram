@@ -790,3 +790,6 @@ body.dark .player-card { border-color: #4a5563; }
 /* Options: board design: the three choices, below them the game whose design is always used */
 .design-pick { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; max-width: 100%; }
 .design-pick select { max-width: 100%; }
+.design-games { display: flex; flex-direction: column; gap: .3rem; align-items: stretch; max-width: 100%; }
+.design-game { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; font-size: .85rem; }
+.design-game select { max-width: 55%; }

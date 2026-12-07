@@ -73,6 +73,11 @@ export interface PackTheme {
     /** more board colours (used by the switch style): guide lines every 5, the cursor's line in the clues and on the board, marks, solved clues */
     grid5?: string; clueFocus?: string; hl?: string; mark?: string; done?: string; cursorBox?: string; mistake?: string;
   };
+  /**
+   * the game's other board designs (an option in the game, like a dark mode), each with its name from the game;
+   * `palette` is the game's default design. Same board graphics (skin) for all.
+   */
+  designs?: Array<{ key: string; name: Text; palette: NonNullable<PackTheme['palette']> }>;
   /** asset names per role; an SDAT asset also names the sequence ("sound.sdat#SEQ_NAME") */
   music?: Partial<Record<'menu' | 'play' | 'play2' | 'clear' | 'title', string>>;
   /** the pack has coloured solved pictures (asset pictures.bin) */
@@ -279,7 +284,7 @@ function mergeThemes(a: PackTheme | undefined, b: PackTheme | undefined): PackTh
   const out: PackTheme = JSON.parse(JSON.stringify(a));
   // a game read from two systems (the Picross e games from their 3DS files and from PICROSS S+): the design that
   // comes with the game's own board graphics wins, whichever was read last
-  if (b.skin && !a.skin) { out.skin = { ...b.skin }; if (b.palette) out.palette = JSON.parse(JSON.stringify(b.palette)); }
+  if (b.skin && !a.skin) { out.skin = { ...b.skin }; if (b.palette) out.palette = JSON.parse(JSON.stringify(b.palette)); out.designs = b.designs && JSON.parse(JSON.stringify(b.designs)); }
   const songs = [...new Set([...songsOf(a), ...songsOf(b)])];
   if (songs.length) out.songs = songs;
   if (!out.music && b.music) { out.music = { ...b.music }; out.tracks = b.tracks?.slice(); }
