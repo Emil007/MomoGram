@@ -306,13 +306,18 @@ body { background: var(--surface); }
 .tool-toggle { --s: 62px; overflow: visible; padding: 0; }
 .tool-toggle .switch-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .switch-art .arrow { fill: var(--accent); transition: transform .25s; transform-origin: 48px 34px; }
-.switch-art .badge { fill: #fff; stroke: var(--line); stroke-width: 2.5; }
-.switch-art .tool-f rect { fill: var(--tf, #1a1a1a); }
+.switch-art .badge { fill: var(--panel); stroke: var(--line); stroke-width: 2.5; }
+/* outlined in the text colour: a black square on the dark button of the dark mode was nearly invisible, so the red
+   ✕ in the small circle looked like the active tool */
+.switch-art .tool-f rect { fill: var(--tf, #1a1a1a); stroke: var(--ink); stroke-width: 3; paint-order: stroke; }
 .switch-art .tool-x path { stroke: #c43c3c; stroke-width: 5.2; stroke-linecap: round; fill: none; }
 .switch-art g { transition: transform .22s cubic-bezier(.3, 1.35, .5, 1); }
 /* big in the middle / small in the circle */
 .switch-art .tool-f, .tool-toggle.crossing .switch-art .tool-x { transform: translate(28px, 34px) scale(1); }
 .switch-art .tool-x, .tool-toggle.crossing .switch-art .tool-f { transform: translate(50px, 12px) scale(.43); }
+/* the other tool, in the small circle, stays quieter than the active one */
+.switch-art .tool-x, .tool-toggle.crossing .switch-art .tool-f { opacity: .7; }
+.switch-art .tool-f, .tool-toggle.crossing .switch-art .tool-x { opacity: 1; }
 .tool-toggle.crossing .switch-art .tool-x path { stroke-width: 5.2; }
 .tool-toggle.swapping .switch-art .arrow { transform: rotate(-25deg) scale(1.12); }
 .tool-toggle.idle .switch-art { opacity: .5; }
