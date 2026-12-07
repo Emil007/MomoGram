@@ -34,6 +34,7 @@
 // pairs of lines, attached with the pack's `mega` property (exactly like PICROSS S / S2). Some keys carry an
 // animal-name suffix ("prs_10x10_002_EzoRedfox", "prs_15x15_014_Prairiedog", …) that the title table uses too.
 import { registerSetImporter, GameFiles } from './index';
+import { switchSkin } from './nsw-picross-s';
 import { Lang, Pack, PackAsset, PackLevel, PackPuzzle, Text, rowsFromBits } from '../format';
 import { parseDpc } from './ctr-picross';
 import { serializedFiles, readSerialized, namedBlobs, audioClip } from '../../rom/unity';
@@ -111,7 +112,7 @@ registerSetImporter({
   // the packs' short codes for the puzzle ids players see ("PKF#12"): never change or reuse one
   codes: { 'nsw-picross-kemono-friends': 'PKF' },
   name: 'Kemono Friends Picross (Switch)',
-  version: 1,
+  version: 2, // 2: the board graphics
   find(names) {
     // Claim a folder only when it is really this game. The one unambiguous marker is its character bundle
     // StreamingAssets/AssetBundles/kemochara.unity3d, which no other Jupiter Switch game ships. gating on it
@@ -127,6 +128,8 @@ registerSetImporter({
     return [...roots].filter(r => ![...roots].some(o => o !== r && o.startsWith(r)));
   },
   async read(files, root) {
+    // the board graphics of the series (see switchSkin), shared by these games
+    const skin = await switchSkin(files, root).catch(() => null);
     const has = (n: string) => files.names.includes(n);
     const mine = files.names.filter(n => n.startsWith(root) && !/\.manifest$/i.test(n));
     // only folders that are really this game: the character bundle or the product name must be present, else a
@@ -219,8 +222,8 @@ registerSetImporter({
     return [{
       format: 'momogram-pack', version: 1, id: GAME.id, title: GAME.title,
       source: { game: GAME.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: GAME.year },
-      levels, theme: { ...music.theme, palette: { style: 'switch', accent: '#1d9e3a', fill: '#333333', cross: '#ff7f00', mark: '#808080', grid: '#666666', grid5: '#00e626', mistake: '#ff0000' } },
-      assets: music.assets.length ? music.assets : undefined,
+      levels, theme: { ...music.theme, palette: { style: 'switch', accent: '#1d9e3a', fill: '#333333', cross: '#ff7f00', mark: '#808080', grid: '#666666', grid5: '#00e626', mistake: '#ff0000' }, ...(skin ? { skin: { cell: 48, tint: true } } : {}) },
+      assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])] : undefined,
     }];
   },
 });

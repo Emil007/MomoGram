@@ -190,7 +190,7 @@ async function loadExtras(pack: Pack): Promise<void> {
   const skin = pack.theme?.skin;
   if (skin && !skins.has(pack.id)) {
     const d = await storage.loadAsset(pack.id, 'skin.bin').catch(() => undefined);
-    try { const sp = d ? makeSprites(skin.cell, unpackPictures(d)) : null; if (sp) skins.set(pack.id, sp); } catch (e) { console.warn('skin', e); }
+    try { const sp = d ? makeSprites(skin.cell, unpackPictures(d), skin.tint) : null; if (sp) skins.set(pack.id, sp); } catch (e) { console.warn('skin', e); }
   }
   const an = pack.anims;
   if (!an) { ctx.pcks.set(pack.id, null); return; }
@@ -1009,7 +1009,7 @@ function packColors(pack: Pack | null): ThemeColors | null {
 
 /** the board graphics of packs with a skin (see PackTheme.skin), once loaded */
 const skins = new Map<string, Sprites>();
-function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgba: Uint8Array }>): Sprites | null {
+function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgba: Uint8Array }>, tint?: boolean): Sprites | null {
   const one = (key: string): Sprite | undefined => {
     const p = pics.get(key);
     if (!p || !p.w || !p.h || p.rgba.length !== p.w * p.h * 4 || p.w > 512 || p.h > 512) return undefined;
@@ -1018,15 +1018,16 @@ function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgb
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.w, p.h), 0, 0);
     return { img: c, w: p.w, h: p.h };
   };
-  const fill = one('fill');
-  if (!fill || !(cell > 0 && cell < 256)) return null;
+  const fill = one('fill'), cross = one('cross'), cursor = one('cursor');
+  if (!(fill || cross || cursor) || !(cell > 0 && cell < 256)) return null;
   const digits = { n: new Map<number, Sprite>(), d: new Map<number, Sprite>(), c: new Map<number, Sprite>() };
   for (const k of pics.keys()) {
-    const m = /^([ndc])(\d{1,2})$/.exec(k);
+    const m = /^([ndcw])(\d{1,2})$/.exec(k);
     const g = m ? one(k) : undefined;
-    if (m && g) digits[m[1] as 'n' | 'd' | 'c'].set(+m[2], g);
+    // w: white digits (tint), used for every state
+    if (m && g) for (const st of m[1] === 'w' ? ['n', 'd', 'c'] as const : [m[1] as 'n' | 'd' | 'c']) digits[st].set(+m[2], g);
   }
-  return { cell, fill, cross: one('cross'), cursor: one('cursor'), digits: digits.n.size ? digits : undefined };
+  return { cell, fill, cross, cursor, tint: !!tint, digits: digits.n.size ? digits : undefined };
 }
 
 /** a game's look and one of its tracks ('menu', 'clear' …) */

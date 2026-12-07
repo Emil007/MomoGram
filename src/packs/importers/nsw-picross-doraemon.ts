@@ -31,6 +31,7 @@
 // S2_T01/T02, S3_T04 and the UniversalColorSetMin colour-table helper, which are skipped as everywhere).
 // Product name in Data/globalgamemanagers: "Prj_PicrossSDFCe".
 import { registerSetImporter, GameFiles } from './index';
+import { switchSkin } from './nsw-picross-s';
 import { Lang, Pack, PackAsset, PackLevel, PackPuzzle, Text, rowsFromBits } from '../format';
 import { parseDpc } from './ctr-picross';
 import { serializedFiles, readSerialized, namedBlobs, audioClip } from '../../rom/unity';
@@ -117,7 +118,7 @@ registerSetImporter({
   // the packs' short codes for the puzzle ids players see ("PSD#12"): never change or reuse one
   codes: { 'nsw-picross-s-doraemon': 'PSD' },
   name: 'Picross S Doraemon (Switch)',
-  version: 1,
+  version: 2, // 2: the board graphics
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {
@@ -129,6 +130,8 @@ registerSetImporter({
     return [...roots];
   },
   async read(files, root) {
+    // the board graphics of the series (see switchSkin), shared by these games
+    const skin = await switchSkin(files, root).catch(() => null);
     const has = (n: string) => files.names.includes(n);
     const blobs: Array<{ name: string; bytes: Uint8Array }> = [];
     const audio = new Map<string, () => Promise<Uint8Array | undefined>>();
@@ -237,7 +240,7 @@ registerSetImporter({
       format: 'momogram-pack', version: 1, id: 'nsw-picross-s-doraemon',
       title: { en: 'PICROSS S Doraemon & F Characters Edition' },
       source: { game: 'PICROSS S Doraemon & F Characters Edition', platform: 'Nintendo Switch', developer: 'Jupiter', year: 2024 },
-      levels, theme: { ...music.theme, palette: switchPalette() }, assets: music.assets.length ? music.assets : undefined,
+      levels, theme: { ...music.theme, palette: switchPalette(), ...(skin ? { skin: { cell: 48, tint: true } } : {}) }, assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])] : undefined,
     };
     return [pack];
   },

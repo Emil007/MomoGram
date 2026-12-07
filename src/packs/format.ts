@@ -79,9 +79,10 @@ export interface PackTheme {
   pictures?: boolean;
   /**
    * the game's own board graphics, in asset skin.bin (packPictures): "fill", "cross", "cursor" as drawn on a cell
-   * of `cell` pixels, and the clue digits "n<number>" (normal), "d<number>" (solved), "c<number>" (cursor's line)
+   * of `cell` pixels, and the clue digits "n<number>" (normal), "d<number>" (solved), "c<number>" (cursor's line).
+   * tint: the pictures are white and take the board's colours; digits are then "w<number>", one for every state
    */
-  skin?: { cell: number };
+  skin?: { cell: number; tint?: boolean };
   /** every in-game track the game offers (random music picks from these); defaults to play / play2 */
   tracks?: string[];
   /** every song of the game, also those it plays nowhere MomoGram knows of (for the sound test) */
@@ -276,6 +277,9 @@ export function mergePacks(a: Pack, b: Pack): Pack {
 function mergeThemes(a: PackTheme | undefined, b: PackTheme | undefined): PackTheme | undefined {
   if (!a || !b) return JSON.parse(JSON.stringify(a ?? b ?? null)) ?? undefined;
   const out: PackTheme = JSON.parse(JSON.stringify(a));
+  // a game read from two systems (the Picross e games from their 3DS files and from PICROSS S+): the design that
+  // comes with the game's own board graphics wins, whichever was read last
+  if (b.skin && !a.skin) { out.skin = { ...b.skin }; if (b.palette) out.palette = JSON.parse(JSON.stringify(b.palette)); }
   const songs = [...new Set([...songsOf(a), ...songsOf(b)])];
   if (songs.length) out.songs = songs;
   if (!out.music && b.music) { out.music = { ...b.music }; out.tracks = b.tracks?.slice(); }

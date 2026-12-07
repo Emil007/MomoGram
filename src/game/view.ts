@@ -49,6 +49,8 @@ export interface Sprite { img: CanvasImageSource; w: number; h: number }
  */
 export interface Sprites {
   cell: number; fill?: Sprite; cross?: Sprite; mark?: Sprite; cursor?: Sprite;
+  /** white pictures, drawn in the board's colours (✕ in the cross colour, digits in the clue colours …) */
+  tint?: boolean;
   digits?: { n: Map<number, Sprite>; d: Map<number, Sprite>; c: Map<number, Sprite> };
 }
 
@@ -125,12 +127,27 @@ export class BoardView {
   setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.dirty = true; }
 
   /** a skin picture on the cell at px, py (cs wide): scaled like the cell, centred on it; pixel art stays sharp */
-  private sprite(sp: Sprite, px: number, py: number, cs: number) {
+  private sprite(sp: Sprite, px: number, py: number, cs: number, color?: string) {
     const sc = cs / this.theme.sprites!.cell, w = sp.w * sc, h = sp.h * sc;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = sc < 1.5;
-    ctx.drawImage(sp.img, px + (cs - w) / 2, py + (cs - h) / 2, w, h);
+    ctx.drawImage(color ? this.tinted(sp, color) : sp.img, px + (cs - w) / 2, py + (cs - h) / 2, w, h);
     ctx.imageSmoothingEnabled = true;
+  }
+  /** a white skin picture in a colour (made once per colour) */
+  private tints = new WeakMap<Sprite, Map<string, CanvasImageSource>>();
+  tinted(sp: Sprite, color: string): CanvasImageSource {
+    if (!this.theme.sprites?.tint) return sp.img;
+    let m = this.tints.get(sp);
+    if (!m) this.tints.set(sp, m = new Map());
+    let c = m.get(color);
+    if (!c) {
+      const cv = document.createElement('canvas'); cv.width = sp.w; cv.height = sp.h;
+      const g = cv.getContext('2d')!;
+      g.drawImage(sp.img, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, sp.w, sp.h);
+      m.set(color, c = cv);
+    }
+    return c;
   }
   /** logic hints: clue numbers turn blue when their line allows a new deduction (like the 3DS / Switch games) */
   logicHints = false;
@@ -635,7 +652,7 @@ export class BoardView {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'; ctx.fillRect(px, py + cs - Math.max(1, cs / 10), cs, Math.max(1, cs / 10)); ctx.fillRect(px + cs - Math.max(1, cs / 10), py, Math.max(1, cs / 10), cs);
         if (trial) { ctx.save(); ctx.strokeStyle = inkOn(c); ctx.setLineDash([cs / 6, cs / 8]); ctx.lineWidth = Math.max(1, cs / 14); ctx.strokeRect(px + cs * 0.15, py + cs * 0.15, cs * 0.7, cs * 0.7); ctx.restore(); }
       } else if (v === FILL && !trial && T.sprites?.fill) {
-        this.sprite(T.sprites.fill, px, py, cs);
+        this.sprite(T.sprites.fill, px, py, cs, T.fill);
       } else if (v === FILL) {
         const col = trial ? T.trialFill : T.fill;
         if (T.fillStyle === 'inset') {
@@ -665,7 +682,7 @@ export class BoardView {
         const t = this.mistakeFlash.get(i);
         let col = trial ? T.trialFill : T.cross;
         if (t !== undefined) { if (now - t > 1200) this.mistakeFlash.delete(i); else col = T.mistake; }
-        if (col === T.cross && T.sprites?.cross) { this.sprite(T.sprites.cross, px, py, cs); continue; }
+        if (col === T.cross && T.sprites?.cross) { this.sprite(T.sprites.cross, px, py, cs, T.cross); continue; }
         ctx.strokeStyle = col;
         ctx.lineWidth = Math.max(1.5, cs * (T.crossWidth ?? 1 / 7));
         ctx.lineCap = T.crossCap ?? 'round';
@@ -720,7 +737,7 @@ export class BoardView {
     if (this.showCursor && !this.spin) {
       // black-and-white cursor box
       const x = ox + this.cursorX * cs, y = oy + this.cursorY * cs, lw = Math.max(2, cs / 9);
-      if (T.sprites?.cursor) this.sprite(T.sprites.cursor, x, y, cs);
+      if (T.sprites?.cursor) this.sprite(T.sprites.cursor, x, y, cs, T.cursorBox ?? T.cursor);
       else if (T.cursorBox) { ctx.lineWidth = lw * 1.4; ctx.strokeStyle = T.cursorBox; ctx.strokeRect(x + lw * 0.7, y + lw * 0.7, cs - lw * 1.4, cs - lw * 1.4); }
       else {
         ctx.lineWidth = lw * 2; ctx.strokeStyle = '#fff'; ctx.strokeRect(x + lw, y + lw, cs - lw * 2, cs - lw * 2);
@@ -750,9 +767,9 @@ export class BoardView {
       const g = digits?.[state].get(n) ?? digits?.n.get(n);
       if (!g) { text(String(n), x, y, col); return; }
       // as tall as the font, at least; pixel digits stay sharp when enlarged
-      const sc = Math.max(fs * 0.95 / g.h, 0.5), w = g.w * sc, hh = g.h * sc;
+      const sc = fs * 0.95 / g.h, w = g.w * sc, hh = g.h * sc;
       ctx.imageSmoothingEnabled = sc < 1.5;
-      ctx.drawImage(g.img, x - w / 2, y - 1 - hh / 2, w, hh);
+      ctx.drawImage(this.tinted(g, col), x - w / 2, y - 1 - hh / 2, w, hh);
       ctx.imageSmoothingEnabled = true;
     };
     /** a colour clue number: a chip in the block's colour (faded when done, ringed on the cursor's line) */

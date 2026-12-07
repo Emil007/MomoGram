@@ -37,6 +37,10 @@ import { Lang, Pack, PackAsset, PackLevel, PackPuzzle, Text, rowsFromBits } from
 import { parseDpc } from './ctr-picross';
 import { serializedFiles, readSerialized, namedBlobs, audioClip } from '../../rom/unity';
 import { readFsb5, fsbVorbisToOgg } from '../../audio/fsb5';
+import { objectName } from '../../rom/unity-texture';
+import { textureImage } from '../../rom/unity-image';
+import { crop, Img } from '../../rom/sprites';
+import { packPictures } from '../../rom/jtex';
 
 interface Game { id: string; title: Text; year?: number }
 const GAMES: Record<string, Game> = {
@@ -219,7 +223,7 @@ registerSetImporter({
     'nsw-picross-logiart-grimoire': 'PLG', 'nsw-picross-raden': 'PRG'
   },
   name: 'Picross S (Switch)',
-  version: 7, // 7: CAPCOM (SC_) and SNK (SSN_); roots that have their own importer are left alone
+  version: 8, // 8: the board graphics (S3 and later); 7: CAPCOM (SC_) and SNK (SSN_); roots that have their own importer are left alone
   find(names) {
     const roots = new Set<string>();
     // another importer owns this folder (NAMCO/Shield sn_|ta_, Doraemon sf_, Kemono, Sumikko prince_)
@@ -246,6 +250,7 @@ registerSetImporter({
   },
   async read(files, root) {
     const has = (n: string) => files.names.includes(n);
+    let skinData: Uint8Array | null | undefined;
     const blobs: Array<{ name: string; bytes: Uint8Array }> = [];
     const audio = new Map<string, () => Promise<Uint8Array | undefined>>();
     const load = async (n: string) => {
@@ -359,15 +364,56 @@ registerSetImporter({
       const music = await gameMusic(g, sound, audio, files, clipFiles);
       const colors = blobs.find(x => x.name.toLowerCase() === 'idxres_puzzlecolordef');
       const palette = switchPalette(colors ? colorTable(colors.bytes) : null, g);
+      // the board graphics, only for the Switch packs (S+ also makes the Picross e packs, which have the 3DS ones)
+      const skin = game.id.startsWith('nsw-') ? (skinData ??= await switchSkin(files, root)) : null;
+      const assets = [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])];
       packs.push({
         format: 'momogram-pack', version: 1, id: game.id, title: game.title,
         source: { game: game.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: game.year },
-        levels, theme: { ...music.theme, palette }, assets: music.assets.length ? music.assets : undefined,
+        levels, theme: { ...music.theme, palette, ...(skin ? { skin: { cell: 48, tint: true } } : {}) }, assets: assets.length ? assets : undefined,
       });
     }
     return packs;
   },
 });
+
+/**
+ * The board graphics of the games since S3 (asset bundles commonm10, the 10×10 board's cells, and prsdpcs10, the
+ * clue digits 0–20 of the 15×15 board): white pictures the game tints with its colour table, so MomoGram does too
+ * (theme skin with tint). ✕ (Masu_B) and cursor (MasuCursor) on a 48-pixel cell; NumberH: digits 0–10 in the top
+ * row, 11–20 in the second, 32 pixels apart. The filled cell is a plain square and stays drawn.
+ */
+export async function switchSkin(files: GameFiles, root: string): Promise<Uint8Array | null> {
+  const tex = async (bundle: string, names: string[]) => {
+    const out = new Map<string, Img>();
+    if (!files.names.includes(root + AB + bundle)) return out;
+    try {
+      const s = serializedFiles((await files.get(root + AB + bundle))!);
+      for (const f of s.files) for (const o of readSerialized(f)) {
+        const n = o.classId === 28 ? objectName(o) : null;
+        if (n && names.includes(n) && !out.has(n)) { const im = textureImage(o, s.resources); if (im) out.set(n, im); }
+      }
+    } catch { /* no skin from this bundle */ }
+    return out;
+  };
+  const cells = await tex('commonm10', ['Masu_B', 'MasuCursor']);
+  const nums = await tex('prsdpcs10', ['NumberH']);
+  const list: Array<{ key: string } & Img> = [];
+  const b = cells.get('Masu_B'), c = cells.get('MasuCursor'), sheet = nums.get('NumberH');
+  if (b) list.push({ key: 'cross', ...b });
+  if (c) list.push({ key: 'cursor', ...c });
+  if (sheet && sheet.w >= 11 * 32 && sheet.h >= 64) {
+    for (let n = 0; n <= 20; n++) {
+      const row = n <= 10 ? 0 : 1, col = n <= 10 ? n : n - 11;
+      const box = { x: col * 32, y: row * 32, w: 32, h: 32 };
+      // trimmed to the glyph's own columns, the row's height kept
+      let lo = -1, hi = -1;
+      for (let x = box.x; x < box.x + box.w; x++) for (let y = box.y; y < box.y + box.h; y++) if (sheet.rgba[(y * sheet.w + x) * 4 + 3] > 16) { if (lo < 0) lo = x; hi = x; break; }
+      if (lo >= 0) list.push({ key: 'w' + n, ...crop(sheet, { x: lo, y: box.y, w: hi - lo + 1, h: box.h }) });
+    }
+  }
+  return list.length ? packPictures(list) : null;
+}
 
 /** levels by size like the 3DS games (15 puzzles each), in the game's order; ids from the puzzle keys */
 function sizeLevels(list: Raw[], order: Map<string, number>, names: Map<string, Text>, rules: 'free' | 'normal', color = false): PackLevel[] {

@@ -24,6 +24,7 @@
 // Neither game carries a puzzle under the plain s1..s9 prefix, so a "Picross S" set-importer (nsw-picross-s.ts)
 // never claims them; this file only needs to distinguish the two from each other, by prefix.
 import { registerSetImporter, GameFiles } from './index';
+import { switchSkin } from './nsw-picross-s';
 import { Lang, Pack, PackAsset, PackLevel, PackPuzzle, Text, rowsFromBits } from '../format';
 import { parseDpc } from './ctr-picross';
 import { serializedFiles, readSerialized, namedBlobs, audioClip } from '../../rom/unity';
@@ -120,7 +121,7 @@ registerSetImporter({
   // the packs' short codes for the puzzle ids players see ("PSN#12"): never change or reuse one
   codes: { 'nsw-picross-s-namco': 'PSN', 'nsw-picross-shield-hero': 'PSH' },
   name: 'Picross S NAMCO & Shield Hero (Switch)',
-  version: 1,
+  version: 2, // 2: the board graphics
   find(names) {
     // Narrow gate: claim a folder ONLY when it is genuinely one of the two licensed editions. The two editions
     // are the only S3+-layout Jupiter games whose gifanimations/ preview bundle uses the SN_/TA_ key family
@@ -146,6 +147,8 @@ registerSetImporter({
     return [...roots].filter(r => ![...roots].some(o => o !== r && o.startsWith(r)));
   },
   async read(files, root) {
+    // the board graphics of the series (see switchSkin), shared by these games
+    const skin = await switchSkin(files, root).catch(() => null);
     const has = (n: string) => files.names.includes(n);
     const blobs: Array<{ name: string; bytes: Uint8Array }> = [];
     const audio = new Map<string, () => Promise<Uint8Array | undefined>>();
@@ -263,7 +266,7 @@ registerSetImporter({
       packs.push({
         format: 'momogram-pack', version: 1, id: game.id, title: game.title,
         source: { game: game.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: game.year },
-        levels, theme: { ...music.theme, palette: switchPalette() }, assets: music.assets.length ? music.assets : undefined,
+        levels, theme: { ...music.theme, palette: switchPalette(), ...(skin ? { skin: { cell: 48, tint: true } } : {}) }, assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])] : undefined,
       });
     }
     return packs;
