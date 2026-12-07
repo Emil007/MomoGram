@@ -790,6 +790,56 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
 /** the games with a design of their own, for "always one game's design" */
 function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+// the same design in several games (the series share their board graphics and often their colours) is offered once
+type Pics = Map<string, { w: number; h: number; rgba: Uint8Array }>;
+const skinPics = new Map<string, Pics | null>(); // pack id + revision → its board graphics
+let readingDesigns = false;
+/** read the board graphics not read yet; true when something new was found */
+async function readDesigns(): Promise<boolean> {
+  if (readingDesigns) return false;
+  readingDesigns = true;
+  let found = false;
+  try {
+    for (const p of designPacks()) {
+      const k = p.id + '|' + packRev(p);
+      if (!p.theme?.skin || skinPics.has(k)) continue;
+      const d = await storage.loadAsset(p.id, 'skin.bin').catch(() => undefined);
+      try { skinPics.set(k, d ? unpackPictures(d) : null); } catch { skinPics.set(k, null); }
+      found = true;
+    }
+  } finally { readingDesigns = false; }
+  return found;
+}
+/** the same pictures: the games' files differ by compression noise only */
+function samePics(a: Pics, b: Pics): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, p] of a) {
+    const q = b.get(k);
+    if (!q || q.w !== p.w || q.h !== p.h) return false;
+    let sum = 0;
+    for (let i = 0; i < p.rgba.length; i++) { const d = Math.abs(p.rgba[i] - q.rgba[i]); if (d > 48) return false; sum += d; }
+    if (sum > p.rgba.length * 2) return false;
+  }
+  return true;
+}
+/** two games' boards look the same: the same colours and the same board graphics */
+function sameDesign(a: Pack, b: Pack): boolean {
+  const x = a.theme!, y = b.theme!;
+  if (JSON.stringify(x.palette) !== JSON.stringify(y.palette)) return false;
+  if (!x.skin || !y.skin) return !x.skin && !y.skin;
+  if (x.skin.cell !== y.skin.cell || !!x.skin.tint !== !!y.skin.tint) return false;
+  const pa = skinPics.get(a.id + '|' + packRev(a)), pb = skinPics.get(b.id + '|' + packRev(b));
+  return !!pa && !!pb && samePics(pa, pb);
+}
+/** one entry per design: the first game that has it, and the others */
+function designGroups(): Array<{ pack: Pack; all: Pack[] }> {
+  const groups: Array<{ pack: Pack; all: Pack[] }> = [];
+  for (const p of designPacks()) {
+    const g = groups.find(g => sameDesign(g.pack, p));
+    if (g) g.all.push(p); else groups.push({ pack: p, all: [p] });
+  }
+  return groups;
+}
 
 export function allPacks(): Pack[] {
   const ps = [STARTER, ...ctx.packs], m = curMode();
@@ -1992,6 +2042,8 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
 
 function optionsScreen() {
   const redraw = () => optionsScreen();
+  // games with the same design are offered once, as soon as their board graphics are compared
+  void readDesigns().then(n => { if (n && document.querySelector('.design-pick select')) optionsScreen(); });
   // switch, segmented choice and slider in one consistent style
   const toggle = (key: keyof typeof settings, after?: () => void) => {
     const b = h('button', { class: 'switch' + (settings[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!settings[key]),
@@ -2038,7 +2090,9 @@ function optionsScreen() {
         settings.packColors && settings.designPack ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
           settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
           const p = allPacks().find(x => x.id === settings.designPack); if (p) await loadExtras(p);
-        } }, ...designPacks().map(p => h('option', { value: p.id, selected: p.id === settings.designPack ? true : undefined }, pickAny(p.title, packLang())))) : null)),
+        } }, ...designGroups().map(({ pack: p, all }) => h('option', { value: all.some(x => x.id === settings.designPack) ? settings.designPack : p.id,
+          selected: all.some(x => x.id === settings.designPack) ? true : undefined, title: all.length > 1 ? all.map(x => pickAny(x.title, packLang())).join(', ') : undefined },
+          pickAny(p.title, packLang()) + (all.length > 1 ? ` +${all.length - 1}` : '')))) : null)),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('toolsRight'), toggle('toolsRight')),
       row(t('language'), langSel)),
