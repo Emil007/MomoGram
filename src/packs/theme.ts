@@ -119,8 +119,9 @@ function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColo
   const fc = parseHex(b.fill), cc = parseHex(b.cell);
   if (fc && cc && contrastOf(fc, cc) < 2) {
     const ok = (hex: string) => { const x = parseHex(hex); return x ? contrastOf(x, cc) : 0; };
-    const fill = [b.clue, '#3a3a3a', '#ffffff'].reduce((best, x) => ok(x) >= 3 ? best || x : best, '') ||
-      [b.clue, '#3a3a3a', '#ffffff'].reduce((best, x) => ok(x) > ok(best) ? x : best);
+    // the game's accent colour first (more like the game than a dark clue colour), when it stands out enough
+    const cands = [c.accent, b.clue, '#3a3a3a', '#ffffff'];
+    const fill = cands.find(x => ok(x) >= 3) ?? cands.reduce((best, x) => ok(x) > ok(best) ? x : best);
     b.fill = fill; b.fillDither = fill;
     if (b.fillStyle === 'bevel') b.fillBevel = [shade(fill, 0.25), shade(fill, -0.25)];
   }
