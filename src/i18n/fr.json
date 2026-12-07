@@ -454,5 +454,10 @@
  "agoHours": "{n} h",
  "agoDays": "{n} j",
  "songN": "Morceau {n}",
- "storageFull": "L'espace de stockage de MomoGram sur cet appareil est plein : les nouveaux progrès risquent de ne pas être enregistrés. Exportez votre sauvegarde dans les options ou synchronisez-la avec votre serveur, puis supprimez les packs dont vous n'avez plus besoin."
+ "storageFull": "L'espace de stockage de MomoGram sur cet appareil est plein : les nouveaux progrès risquent de ne pas être enregistrés. Exportez votre sauvegarde dans les options ou synchronisez-la avec votre serveur, puis supprimez les packs dont vous n'avez plus besoin.",
+ "design": "Style du plateau",
+ "designGame": "Par jeu",
+ "designMomo": "MomoGram",
+ "designFixed": "Fixe",
+ "designPick": "Style de"
 }

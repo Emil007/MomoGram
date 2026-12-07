@@ -20,6 +20,7 @@ import { readCtr, ctrCode, lz11, ctrEncrypted, SMDH_LANGS, u16, u32, CtrFile, Ct
 import { Lang, Pack, PackLevel, PackPuzzle, PackTheme, PackAsset, Text, rowsFromBits, makeIcon } from '../format';
 import { accentFromColors } from '../theme';
 import { jtexPixels, dominantColors, jtexImage, jtexOldHeader, packPictures } from '../../rom/jtex';
+import { biggestSquare, digitRows, Img } from '../../rom/sprites';
 import { isBcstm } from '../../audio/bcstm';
 import { solutionCount } from '../../game/unique';
 
@@ -256,6 +257,8 @@ export function read3ds(data: Uint8Array): Pack[] {
     }
   }
   if (pics.length) { assets.push({ name: 'pictures.bin', data: packPictures(pics) }); theme.pictures = true; }
+  const skin = boardSkin(t.files);
+  if (skin) { assets.push({ name: 'skin.bin', data: packPictures(skin.list) }); theme.skin = { cell: skin.cell }; }
   const accent = accentFromColors(t.iconColors);
   const board = boardColors(t.files);
   theme.palette = { style: '3ds', accent: accent ?? board?.cursor ?? '#1f9be0', ...board, ...KNOWN_LOOKS.find(([re]) => re.test(key))?.[1] };
@@ -452,6 +455,36 @@ function addNames(t: CtrTitle, data: Uint8Array, raws: Raw[], levels: PackLevel[
 }
 
 /**
+ * The game's own board graphics (theme skin), from the textures of its 10×10 board (GameL_1010_*; 5×5 when a
+ * game has no 10×10): the filled cell and the ✕ (the last, full frame of their animations), the cursor, and the
+ * clue digits of its number sheets (0–10 from the 10×10 board, bigger numbers from the 15×15 and 20×15 ones).
+ * Number sheets hold one row of digits per state: normal, solved, red, blue (the cursor's line), light.
+ */
+function boardSkin(files: CtrFile[]): { cell: number; list: Array<{ key: string } & Img> } | null {
+  // (these are stored the same way up in every game, unlike the solved pictures of the old ones)
+  const tex = (name: string) => { const f = files.find(x => x.path === `/${name}.jtex`); return f ? jtexImage(f.data, true) : null; };
+  const size = tex('GameL_1010_Paint') ? '1010' : tex('GameL_0505_Paint') ? '0505' : null;
+  if (!size) return null;
+  const list: Array<{ key: string } & Img> = [];
+  const add = (key: string, im: Img | null) => { if (im) list.push({ key, ...im }); };
+  const cell = size === '0505' ? 24 : 16;
+  add('fill', biggestSquare(tex(`GameL_${size}_Paint`), cell));
+  add('cross', biggestSquare(tex(`GameL_${size}_Check`), cell));
+  add('cursor', biggestSquare(tex(`GameL_${size}_Cursor`), cell));
+  if (!list.some(p => p.key === 'fill')) return null;
+  const have = new Set<string>();
+  for (const s of [size, '1515', '2015']) {
+    const im = tex(`GameL_${s}_Number`);
+    const rows = im ? digitRows(im, 5) : null;
+    if (!rows) continue;
+    for (const [st, row] of [['n', 0], ['d', 1], ['c', 3]] as const)
+      for (const [n, g] of rows[row]) if (n <= 20 && !have.has(st + n)) { have.add(st + n); add(st + n, g); }
+  }
+  // the cell the sprites are drawn for: 24 pixels on the 5×5 board, 16 on the 10×10 one
+  return { cell, list };
+}
+
+/**
  * The game's own board colours, from its in-game textures (GameL_<size>_Bg / _Paint / _Check / _Cursor / _Number).
  * Only formats that decode unambiguously are used; anything else keeps MomoGram's colours for that part.
  */
@@ -515,7 +548,7 @@ registerImporter({
     'ctr-sanrio-characters-picross': 'SAN'
   },
   name: 'Nintendo 3DS',
-  version: 4, // raise when the importer reads more or reads differently
+  version: 5, // raise when the importer reads more or reads differently (5: the board graphics)
   // packs read before a title was made complete keep their id, only the title changes
   upgrade: p => p.id.startsWith('ctr-') && fullTitle(p.title as Record<string, string>),
   detect: d => ctrEncrypted(d) === false,

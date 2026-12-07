@@ -37,6 +37,19 @@ export interface Theme {
   cursorBox?: string;
   /** clue numbers: font weight and family */
   clueFont?: string;
+  /** the game's own board graphics (pack theme skin): drawn instead of the shapes above where present */
+  sprites?: Sprites | null;
+}
+
+/** one picture of a skin, ready to draw */
+export interface Sprite { img: CanvasImageSource; w: number; h: number }
+/**
+ * A game's board graphics: filled cell, ✕, mark and cursor as drawn on a cell of `cell` pixels, and its digits
+ * (number → picture) for normal clues (n), solved ones (d) and those on the cursor's line (c).
+ */
+export interface Sprites {
+  cell: number; fill?: Sprite; cross?: Sprite; mark?: Sprite; cursor?: Sprite;
+  digits?: { n: Map<number, Sprite>; d: Map<number, Sprite>; c: Map<number, Sprite> };
 }
 
 // MomoGram's own sky-blue look: striped clue bands, dithered cells, orange 5-cell guides
@@ -110,6 +123,15 @@ export class BoardView {
   private theme: Theme = { ...THEME };
   /** colours of the pack's original game (null = MomoGram's own) */
   setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.dirty = true; }
+
+  /** a skin picture on the cell at px, py (cs wide): scaled like the cell, centred on it; pixel art stays sharp */
+  private sprite(sp: Sprite, px: number, py: number, cs: number) {
+    const sc = cs / this.theme.sprites!.cell, w = sp.w * sc, h = sp.h * sc;
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = sc < 1.5;
+    ctx.drawImage(sp.img, px + (cs - w) / 2, py + (cs - h) / 2, w, h);
+    ctx.imageSmoothingEnabled = true;
+  }
   /** logic hints: clue numbers turn blue when their line allows a new deduction (like the 3DS / Switch games) */
   logicHints = false;
   /** only the row clues are shown (lessons about one line: the columns would give the answer away) */
@@ -612,6 +634,8 @@ export class BoardView {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.22)'; ctx.fillRect(px, py, cs, Math.max(1, cs / 10)); ctx.fillRect(px, py, Math.max(1, cs / 10), cs);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'; ctx.fillRect(px, py + cs - Math.max(1, cs / 10), cs, Math.max(1, cs / 10)); ctx.fillRect(px + cs - Math.max(1, cs / 10), py, Math.max(1, cs / 10), cs);
         if (trial) { ctx.save(); ctx.strokeStyle = inkOn(c); ctx.setLineDash([cs / 6, cs / 8]); ctx.lineWidth = Math.max(1, cs / 14); ctx.strokeRect(px + cs * 0.15, py + cs * 0.15, cs * 0.7, cs * 0.7); ctx.restore(); }
+      } else if (v === FILL && !trial && T.sprites?.fill) {
+        this.sprite(T.sprites.fill, px, py, cs);
       } else if (v === FILL) {
         const col = trial ? T.trialFill : T.fill;
         if (T.fillStyle === 'inset') {
@@ -641,6 +665,7 @@ export class BoardView {
         const t = this.mistakeFlash.get(i);
         let col = trial ? T.trialFill : T.cross;
         if (t !== undefined) { if (now - t > 1200) this.mistakeFlash.delete(i); else col = T.mistake; }
+        if (col === T.cross && T.sprites?.cross) { this.sprite(T.sprites.cross, px, py, cs); continue; }
         ctx.strokeStyle = col;
         ctx.lineWidth = Math.max(1.5, cs * (T.crossWidth ?? 1 / 7));
         ctx.lineCap = T.crossCap ?? 'round';
@@ -695,7 +720,8 @@ export class BoardView {
     if (this.showCursor && !this.spin) {
       // black-and-white cursor box
       const x = ox + this.cursorX * cs, y = oy + this.cursorY * cs, lw = Math.max(2, cs / 9);
-      if (T.cursorBox) { ctx.lineWidth = lw * 1.4; ctx.strokeStyle = T.cursorBox; ctx.strokeRect(x + lw * 0.7, y + lw * 0.7, cs - lw * 1.4, cs - lw * 1.4); }
+      if (T.sprites?.cursor) this.sprite(T.sprites.cursor, x, y, cs);
+      else if (T.cursorBox) { ctx.lineWidth = lw * 1.4; ctx.strokeStyle = T.cursorBox; ctx.strokeRect(x + lw * 0.7, y + lw * 0.7, cs - lw * 1.4, cs - lw * 1.4); }
       else {
         ctx.lineWidth = lw * 2; ctx.strokeStyle = '#fff'; ctx.strokeRect(x + lw, y + lw, cs - lw * 2, cs - lw * 2);
         ctx.lineWidth = lw; ctx.strokeStyle = T.outline; ctx.strokeRect(x + lw / 2, y + lw / 2, cs - lw, cs - lw);
@@ -718,6 +744,17 @@ export class BoardView {
     const frameW = Math.max(2, cs / 10);
     const gap = frameW + Math.max(4, Math.min(cs * 0.22, 9));
     const text = (str: string, x: number, y: number, col: string) => { ctx.fillStyle = col; ctx.fillText(str, x, y); };
+    /** a clue number in the game's own digits (skin), else as text; state: normal, solved, on the cursor's line */
+    const digits = T.sprites?.digits;
+    const clueNum = (n: number, x: number, y: number, col: string, state: 'n' | 'd' | 'c') => {
+      const g = digits?.[state].get(n) ?? digits?.n.get(n);
+      if (!g) { text(String(n), x, y, col); return; }
+      // as tall as the font, at least; pixel digits stay sharp when enlarged
+      const sc = Math.max(fs * 0.95 / g.h, 0.5), w = g.w * sc, hh = g.h * sc;
+      ctx.imageSmoothingEnabled = sc < 1.5;
+      ctx.drawImage(g.img, x - w / 2, y - 1 - hh / 2, w, hh);
+      ctx.imageSmoothingEnabled = true;
+    };
     /** a colour clue number: a chip in the block's colour (faded when done, ringed on the cursor's line) */
     const chip = (str: string, x: number, y: number, ci: number, done: boolean, cur: boolean, blue: boolean, wide: number, tall: number) => {
       const c = b.color!.palette[ci] ?? '#000';
@@ -772,7 +809,7 @@ export class BoardView {
       }
       for (let k = 0; k < clues.length; k++) {
         const col = this.ink(done[k] ? T.clueDone : x === cueX ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x, cueX), done[k]);
-        text(String(clues[k] || 0), ox + x * cs + cs / 2, this.clueH - gap - (clues.length - k - 0.5) * stepV + 1, col);
+        clueNum(clues[k] || 0, ox + x * cs + cs / 2, this.clueH - gap - (clues.length - k - 0.5) * stepV + 1, col, done[k] ? 'd' : x === cueX || blue ? 'c' : 'n');
       }
     }
     ctx.restore();
@@ -806,7 +843,7 @@ export class BoardView {
       }
       for (let k = 0; k < clues.length; k++) {
         const col = this.ink(done[k] ? T.clueDone : y === cueY ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y, cueY), done[k]);
-        text(String(clues[k] || 0), this.clueW - gap - (clues.length - k - 0.5) * stepH, oy + y * cs + cs / 2 + 1, col);
+        clueNum(clues[k] || 0, this.clueW - gap - (clues.length - k - 0.5) * stepH, oy + y * cs + cs / 2 + 1, col, done[k] ? 'd' : y === cueY || blue ? 'c' : 'n');
       }
     }
     ctx.restore();

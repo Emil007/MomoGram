@@ -187,6 +187,7 @@ export interface Settings {
   showTimer: boolean;
   packMusic: boolean; // play the games' own music
   packColors: boolean; // colour the screens like the pack's original game
+  designPack?: string; // with packColors: always this pack's design (its id), not each game's own
   look?: 'auto' | 'light' | 'dark'; // dark mode for the menus (the boards keep their look); per device
   /** Mega mode: the games' own Mega puzzles get a glowing dot (mark), aren't marked (none), or are the only ones shown */
   megaMark?: 'none' | 'mark' | 'only';

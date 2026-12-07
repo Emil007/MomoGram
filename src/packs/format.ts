@@ -77,6 +77,11 @@ export interface PackTheme {
   music?: Partial<Record<'menu' | 'play' | 'play2' | 'clear' | 'title', string>>;
   /** the pack has coloured solved pictures (asset pictures.bin) */
   pictures?: boolean;
+  /**
+   * the game's own board graphics, in asset skin.bin (packPictures): "fill", "cross", "cursor" as drawn on a cell
+   * of `cell` pixels, and the clue digits "n<number>" (normal), "d<number>" (solved), "c<number>" (cursor's line)
+   */
+  skin?: { cell: number };
   /** every in-game track the game offers (random music picks from these); defaults to play / play2 */
   tracks?: string[];
   /** every song of the game, also those it plays nowhere MomoGram knows of (for the sound test) */

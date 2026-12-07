@@ -454,5 +454,10 @@
  "agoHours": "{n} h",
  "agoDays": "{n} d",
  "songN": "Song {n}",
- "storageFull": "This device's storage for MomoGram is full: new progress may not be saved. Export your save in the options or sync it with your server, then remove packs you no longer need."
+ "storageFull": "This device's storage for MomoGram is full: new progress may not be saved. Export your save in the options or sync it with your server, then remove packs you no longer need.",
+ "design": "Board design",
+ "designGame": "Per game",
+ "designMomo": "MomoGram",
+ "designFixed": "Fixed",
+ "designPick": "Design of"
 }

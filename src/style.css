@@ -785,3 +785,7 @@ body.dark .player-card { border-color: #4a5563; }
 /* the puzzle's short id ("PE1#245") in the corner of its start screen: can be selected and copied */
 .bar .pid { justify-self: end; font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .03em;
   font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; padding-right: .2rem; }
+
+/* Options: board design: the three choices, below them the game whose design is always used */
+.design-pick { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; max-width: 100%; }
+.design-pick select { max-width: 100%; }

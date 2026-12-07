@@ -59,7 +59,7 @@ export function accentFromColors(px: RGB[]): string | null {
 
 export interface ThemeColors {
   accent: string; accentDark: string; bg: string; panel: string; top: string; topLine: string;
-  board: { bg: string; grid: string; grid5: string; cell: string; cellDither: string; fill: string; fillDither: string; cross: string; clueBg: string; clueBgAlt: string; clue: string; clueDone: string; outline: string; cursor?: string; hl?: string; hint?: string } & Partial<BoardShape>;
+  board: { bg: string; grid: string; grid5: string; cell: string; cellDither: string; fill: string; fillDither: string; cross: string; clueBg: string; clueBgAlt: string; clue: string; clueDone: string; outline: string; cursor?: string; hl?: string; hint?: string; sprites?: import("../game/view").Sprites } & Partial<BoardShape>;
 }
 
 /** the shape settings of a skin (see Theme in game/view.ts) */

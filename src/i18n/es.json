@@ -454,5 +454,10 @@
  "agoHours": "{n} h",
  "agoDays": "{n} d",
  "songN": "Canción {n}",
- "storageFull": "El almacenamiento de MomoGram en este dispositivo está lleno: puede que el nuevo progreso no se guarde. Exporta tu partida en las opciones o sincronízala con tu servidor y elimina los packs que ya no necesites."
+ "storageFull": "El almacenamiento de MomoGram en este dispositivo está lleno: puede que el nuevo progreso no se guarde. Exporta tu partida en las opciones o sincronízala con tu servidor y elimina los packs que ya no necesites.",
+ "design": "Diseño del tablero",
+ "designGame": "Por juego",
+ "designMomo": "MomoGram",
+ "designFixed": "Fijo",
+ "designPick": "Diseño de"
 }

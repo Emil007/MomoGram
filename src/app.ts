@@ -6,7 +6,7 @@ import { bcstmLength } from './audio/bcstm';
 import { MegaPairs, generateMega, megaSolutionCount, MEGA_GEN } from './game/mega';
 import { colorOf, colorSolutionCount, inkOn } from './game/color';
 import { Board, formatTime, FILL, CROSS } from './game/board';
-import { BoardView } from './game/view';
+import { BoardView, Sprite, Sprites } from './game/view';
 import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/picture';
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
@@ -171,6 +171,11 @@ async function openedFiles(files: Array<{ name: string; data: Uint8Array }>) {
 
 /** extras a pack needs before its lists are shown (coloured pictures, solved-picture animations) */
 async function loadExtras(pack: Pack): Promise<void> {
+  // one design for every game (Options): its board graphics are needed wherever a game is played
+  if (settings.designPack && settings.packColors && pack.id !== settings.designPack) {
+    const d = allPacks().find(p => p.id === settings.designPack);
+    if (d) await loadExtras(d);
+  }
   if (ctx.pcks.has(pack.id)) return;
   // which stored pack these extras belong to (an update replaces the object: packsChanged loads them again)
   const stored = ctx.packs.find(p => p.id === pack.id);
@@ -181,6 +186,11 @@ async function loadExtras(pack: Pack): Promise<void> {
   if (pack.theme?.pictures) {
     const d = await storage.loadAsset(pack.id, 'pictures.bin').catch(() => undefined);
     if (d) addPictures(pack.id.replace(/@mega$/, ''), unpackPictures(d));
+  }
+  const skin = pack.theme?.skin;
+  if (skin && !skins.has(pack.id)) {
+    const d = await storage.loadAsset(pack.id, 'skin.bin').catch(() => undefined);
+    try { const sp = d ? makeSprites(skin.cell, unpackPictures(d)) : null; if (sp) skins.set(pack.id, sp); } catch (e) { console.warn('skin', e); }
   }
   const an = pack.anims;
   if (!an) { ctx.pcks.set(pack.id, null); return; }
@@ -778,6 +788,9 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 }
 
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
+/** the games with a design of their own, for "always one game's design" */
+function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+
 export function allPacks(): Pack[] {
   const ps = [STARTER, ...ctx.packs], m = curMode();
   if (m === 'mega') return ps.map(megaView).filter(p => p.levels.length);
@@ -982,9 +995,38 @@ function playMusicFor(pack: Pack) {
   Snd.playPack(tr.pack.id, tr.ref);
 }
 
-/** colours of the pack's original game (or null for MomoGram's own) */
+/** colours of the pack's original game (or null for MomoGram's own), with its board graphics when it has them */
 function packColors(pack: Pack | null): ThemeColors | null {
-  return pack?.theme?.palette && settings.packColors ? themeColors(pack.theme.palette) : null;
+  if (!settings.packColors) return null;
+  // one design for every game (Options): that pack's, while it is still there
+  if (settings.designPack && pack) pack = allPacks().find(p => p.id === settings.designPack) ?? pack;
+  if (!pack?.theme?.palette) return null;
+  const c = themeColors(pack.theme.palette);
+  const sp = skins.get(pack.id.replace(/@(mega|color)$/, ''));
+  if (sp) c.board = { ...c.board, sprites: sp };
+  return c;
+}
+
+/** the board graphics of packs with a skin (see PackTheme.skin), once loaded */
+const skins = new Map<string, Sprites>();
+function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgba: Uint8Array }>): Sprites | null {
+  const one = (key: string): Sprite | undefined => {
+    const p = pics.get(key);
+    if (!p || !p.w || !p.h || p.rgba.length !== p.w * p.h * 4 || p.w > 512 || p.h > 512) return undefined;
+    const c = document.createElement('canvas');
+    c.width = p.w; c.height = p.h;
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.w, p.h), 0, 0);
+    return { img: c, w: p.w, h: p.h };
+  };
+  const fill = one('fill');
+  if (!fill || !(cell > 0 && cell < 256)) return null;
+  const digits = { n: new Map<number, Sprite>(), d: new Map<number, Sprite>(), c: new Map<number, Sprite>() };
+  for (const k of pics.keys()) {
+    const m = /^([ndc])(\d{1,2})$/.exec(k);
+    const g = m ? one(k) : undefined;
+    if (m && g) digits[m[1] as 'n' | 'd' | 'c'].set(+m[2], g);
+  }
+  return { cell, fill, cross: one('cross'), cursor: one('cursor'), digits: digits.n.size ? digits : undefined };
 }
 
 /** a game's look and one of its tracks ('menu', 'clear' …) */
@@ -1983,7 +2025,19 @@ function optionsScreen() {
       row(t('unlockAll'), toggle('unlockAll'))),
     card(t('secLook'),
       row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),
-      row(t('packColors'), toggle('packColors')),
+      row(t('design'), h('div', { class: 'design-pick' },
+        h('div', { class: 'seg mini' }, ...([['game', t('designGame')], ['momogram', t('designMomo')], ...(designPacks().length ? [['fixed', t('designFixed')]] as const : [])] as const).map(([v, l]) => {
+          const now = !settings.packColors ? 'momogram' : settings.designPack ? 'fixed' : 'game';
+          return h('button', { class: 'segbtn' + (now === v ? ' on' : ''), onClick: () => {
+            settings.packColors = v !== 'momogram';
+            settings.designPack = v === 'fixed' ? settings.designPack || designPacks()[0]?.id || '' : '';
+            saveSettings(); redraw();
+          } }, l);
+        })),
+        settings.packColors && settings.designPack ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
+          settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
+          const p = allPacks().find(x => x.id === settings.designPack); if (p) await loadExtras(p);
+        } }, ...designPacks().map(p => h('option', { value: p.id, selected: p.id === settings.designPack ? true : undefined }, pickAny(p.title, packLang())))) : null)),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('toolsRight'), toggle('toolsRight')),
       row(t('language'), langSel)),
