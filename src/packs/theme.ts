@@ -114,6 +114,25 @@ function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColo
     if (bg) c.bg = bg; if (panel) c.panel = panel; if (top) c.top = top;
   }
   const b = c.board;
+  // filled and empty cells must be told apart at a glance: a game's colours that are too close (a cream fill on
+  // cream cells) get the clue colour, or dark / white, for the filled cells
+  const fc = parseHex(b.fill), cc = parseHex(b.cell);
+  if (fc && cc && contrastOf(fc, cc) < 2) {
+    const ok = (hex: string) => { const x = parseHex(hex); return x ? contrastOf(x, cc) : 0; };
+    const fill = [b.clue, '#3a3a3a', '#ffffff'].reduce((best, x) => ok(x) >= 3 ? best || x : best, '') ||
+      [b.clue, '#3a3a3a', '#ffffff'].reduce((best, x) => ok(x) > ok(best) ? x : best);
+    b.fill = fill; b.fillDither = fill;
+    if (b.fillStyle === 'bevel') b.fillBevel = [shade(fill, 0.25), shade(fill, -0.25)];
+  }
+  // a ✕ that nearly vanishes on the empty cells, clue numbers that nearly vanish on their bands: the same
+  const best = (on: RGB, cands: string[], need: number) => {
+    const ok = (hex: string) => { const x = parseHex(hex); return x ? contrastOf(x, on) : 0; };
+    return cands.find(x => ok(x) >= need) ?? cands.reduce((m, x) => ok(x) > ok(m) ? x : m);
+  };
+  const xc = parseHex(b.cross);
+  if (xc && cc && contrastOf(xc, cc) < 1.8) b.cross = best(cc, [c.accent, shade(b.clue, 0.3), b.clue, '#666666'], 2.5);
+  const lc = parseHex(b.clue), lb = parseHex(b.clueBg);
+  if (lc && lb && contrastOf(lc, lb) < 3) b.clue = best(lb, ['#222222', '#ffffff'], 4.5);
   b.mistake = standOut([b.fill, b.cell, b.cross, b.bg], b.mistake ?? '#e03030');
   return c;
 }
