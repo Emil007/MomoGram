@@ -456,7 +456,8 @@ export class BoardView {
       this.pinch = { d: 0, cell: this.cell, cx: q.x, cy: q.y, sx: this.scrollX, sy: this.scrollY };
     } else if (this.pointers.size < 2 && this.pinch && this.pinch.d) this.pinch = null;
     if (this.pinch && !this.pinch.d && this.pointers.size === 0) this.pinch = null;
-    if (this.stroke && this.stroke.pointer === e.pointerId) { this.stroke = null; this.ev.onStroke?.(); }
+    // the line marks go with the finger: redrawn without them at once (a tap left them on until the next change)
+    if (this.stroke && this.stroke.pointer === e.pointerId) { this.stroke = null; this.dirty = true; this.ev.onStroke?.(); }
   }
 
   private wheel(e: WheelEvent) {
