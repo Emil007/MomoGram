@@ -1046,10 +1046,10 @@ function playMusicFor(pack: Pack) {
 }
 
 /** colours of the pack's original game (or null for MomoGram's own), with its board graphics when it has them */
-function packColors(pack: Pack | null): ThemeColors | null {
-  if (!settings.packColors) return null;
+function packColors(pack: Pack | null, exact = false): ThemeColors | null {
+  if (!settings.packColors && !exact) return null;
   // one design for every game (Options): that pack's, while it is still there
-  if (settings.designPack && pack) pack = allPacks().find(p => p.id === settings.designPack) ?? pack;
+  if (settings.designPack && pack && !exact) pack = allPacks().find(p => p.id === settings.designPack) ?? pack;
   if (!pack?.theme?.palette) return null;
   const c = themeColors(pack.theme.palette);
   const sp = skins.get(pack.id.replace(/@(mega|color)$/, ''));
@@ -1075,6 +1075,7 @@ function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgb
     const m = /^([ndcw])(\d{1,2})$/.exec(k);
     const g = m ? one(k) : undefined;
     // w: white digits (tint), used for every state
+    if (g && m?.[1] === 'w') g.tint = true;
     if (m && g) for (const st of m[1] === 'w' ? ['n', 'd', 'c'] as const : [m[1] as 'n' | 'd' | 'c']) digits[st].set(+m[2], g);
   }
   return { cell, fill, cross, cursor, tint: !!tint, digits: digits.n.size ? digits : undefined };
@@ -2113,11 +2114,14 @@ function optionsScreen() {
  * Check every game at a glance (debug): per game a few puzzles, each as a half-solved board in the game's look and
  * as its solved picture. Tap a picture to look at it big (pinch, wheel or the buttons zoom; drag moves).
  */
-function galleryScreen() {
+function galleryScreen(mode: 'games' | 'designs' = 'games') {
   const body = h('div', { class: 'gallery' });
   screen(header(t('gallery'), optionsScreen), body);
-  body.append(h('p', { class: 'fine' }, t('galleryHelp')));
+  body.append(h('div', { class: 'seg mini gal-mode' }, ...(['games', 'designs'] as const).map(v =>
+    h('button', { class: 'segbtn' + (mode === v ? ' on' : ''), onClick: () => galleryScreen(v) }, t(v === 'games' ? 'galleryGames' : 'galleryDesigns')))));
+  body.append(h('p', { class: 'fine' }, t(mode === 'games' ? 'galleryHelp' : 'galleryDesignsHelp')));
   const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); (e.target as any).__load?.(); } }, { rootMargin: '400px' });
+  if (mode === 'designs') { void designGallery(body, io); return; }
   for (const pack of allPacks()) {
     const puzzles = pack.levels.flatMap(l => l.puzzles.map((z, i) => ({ l, z, i })));
     if (!puzzles.length) continue;
@@ -2138,8 +2142,39 @@ function galleryScreen() {
   }
 }
 
-/** a picture of a puzzle's board, half solved (filled and crossed cells, greyed clues), in its game's look */
-async function boardShot(pack: Pack, pz: PackPuzzle): Promise<HTMLImageElement> {
+/** every design once (MomoGram's, then the games'), each with a few half-solved boards: small, large, Mega */
+async function designGallery(body: HTMLElement, io: IntersectionObserver) {
+  await readDesigns();
+  const entries: Array<{ title: string; others: string; pack: Pack; design: Pack | null }> = [{ title: t('designMomo'), others: '', pack: STARTER, design: null }];
+  for (const g of designGroups()) {
+    // examples from a game with puzzles (a pack can be a design only)
+    const src = g.all.find(p => p.levels.some(l => l.puzzles.length)) ?? g.pack;
+    entries.push({ title: pickAny(g.pack.title, packLang()), others: g.all.slice(1).map(p => pickAny(p.title, packLang())).join(', '), pack: src, design: g.pack });
+  }
+  for (const e of entries) {
+    const row = h('div', { class: 'gal-row' });
+    const card = h('section', { class: 'opt-card gal-card' }, h('h2', {}, e.title), e.others ? h('p', { class: 'fine' }, t('designAlso', { list: e.others })) : null, row);
+    (card as any).__load = async () => {
+      if (e.design) await loadExtras(e.design);
+      const all = e.pack.levels.flatMap(l => l.puzzles).filter(z => !colorOfPz(z));
+      const bySize = [...all].sort((a, b) => a.width * a.height - b.width * b.height);
+      const small = bySize.find(z => z.width >= 10) ?? bySize[0], big = bySize[bySize.length - 1];
+      const mega = megaView(e.pack).levels.flatMap(l => l.puzzles).find(z => z.width >= 10 && z.width <= 15);
+      for (const [z, label] of [[small, ''], [big, ''], [mega, 'Mega']] as const) {
+        if (!z) continue;
+        const cell = h('div', { class: 'gal-item' });
+        row.append(cell);
+        cell.append(await boardShot(e.pack, z, e.design), h('small', {}, `${label ? label + ' · ' : ''}${z.width}×${z.height}`));
+        for (const el of cell.querySelectorAll('img')) el.addEventListener('click', () => zoomView(el as HTMLElement));
+      }
+    };
+    io.observe(card);
+    body.append(card);
+  }
+}
+
+/** a picture of a puzzle's board, half solved (filled and crossed cells, greyed clues), in its game's look (or in `design`'s; null: MomoGram's) */
+async function boardShot(pack: Pack, pz: PackPuzzle, design?: Pack | null): Promise<HTMLImageElement> {
   const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz));
   for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) {
     if (y >= board.h / 2 && (x + y) % 3) continue;
@@ -2150,7 +2185,7 @@ async function boardShot(pack: Pack, pz: PackPuzzle): Promise<HTMLImageElement> 
   const host = h('div', { style: 'position:fixed;left:-2000px;top:0;width:360px;height:360px' }, cv);
   document.body.append(host);
   const view = new BoardView(cv, board, { onChange: () => {} });
-  view.setTheme(packColors(pack)?.board ?? null);
+  view.setTheme((design === undefined ? packColors(pack) : design ? packColors(design, true) : null)?.board ?? null);
   view.resize(360, 360);
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const img = h('img', { class: 'gal-board', alt: '' }) as HTMLImageElement;

@@ -38,7 +38,7 @@ import { parseDpc } from './ctr-picross';
 import { serializedFiles, readSerialized, namedBlobs, audioClip } from '../../rom/unity';
 import { readFsb5, fsbVorbisToOgg } from '../../audio/fsb5';
 import { objectName } from '../../rom/unity-texture';
-import { textureImage } from '../../rom/unity-image';
+import { textureImage, rawTextureImage } from '../../rom/unity-image';
 import { crop, Img } from '../../rom/sprites';
 import { packPictures } from '../../rom/jtex';
 
@@ -250,7 +250,7 @@ registerSetImporter({
   },
   async read(files, root) {
     const has = (n: string) => files.names.includes(n);
-    let skinData: Uint8Array | null | undefined;
+    let skinData: { data: Uint8Array; cell: number } | null | undefined;
     const blobs: Array<{ name: string; bytes: Uint8Array }> = [];
     const audio = new Map<string, () => Promise<Uint8Array | undefined>>();
     const load = async (n: string) => {
@@ -366,11 +366,11 @@ registerSetImporter({
       const palette = switchPalette(colors ? colorTable(colors.bytes) : null, g);
       // the board graphics, only for the Switch packs (S+ also makes the Picross e packs, which have the 3DS ones)
       const skin = game.id.startsWith('nsw-') ? (skinData ??= await switchSkin(files, root)) : null;
-      const assets = [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])];
+      const assets = [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])];
       packs.push({
         format: 'momogram-pack', version: 1, id: game.id, title: game.title,
         source: { game: game.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: game.year },
-        levels, theme: { ...music.theme, palette, ...(skin ? { skin: { cell: 48, tint: true } } : {}) }, assets: assets.length ? assets : undefined,
+        levels, theme: { ...music.theme, palette, ...(skin ? { skin: { cell: skin.cell, tint: true } } : {}) }, assets: assets.length ? assets : undefined,
       });
     }
     return packs;
@@ -381,14 +381,20 @@ registerSetImporter({
  * The board graphics of the games since S3 (asset bundles commonm10, the 10×10 board's cells, and prsdpcs10, the
  * clue digits 0–20 of the 15×15 board): white pictures the game tints with its colour table, so MomoGram does too
  * (theme skin with tint). ✕ (Masu_B) and cursor (MasuCursor) on a 48-pixel cell; NumberH: digits 0–10 in the top
- * row, 11–20 in the second, 32 pixels apart. The filled cell is a plain square and stays drawn.
+ * row, 11–20 in the second, 32 pixels apart. The filled cell is a plain square and stays drawn. Raden keeps the
+ * same bundles as Addressables (BC7, in the Switch GPU's layout). PICROSS S2 and Kemono Friends keep them as
+ * textures of the player: Puzzle_Nuri_L_1P (filled cell), Puzzle_Batu_L (✕), Puzzle_Cursor_L (three cursors side
+ * by side) on a 96-pixel cell, Puzzle_HintNum_S laid out like NumberH; MomoGram tints these too.
  */
-export async function switchSkin(files: GameFiles, root: string): Promise<Uint8Array | null> {
+export async function switchSkin(files: GameFiles, root: string): Promise<{ data: Uint8Array; cell: number } | null> {
   const tex = async (bundle: string, names: string[]) => {
     const out = new Map<string, Img>();
-    if (!files.names.includes(root + AB + bundle)) return out;
+    // AssetBundles/<name>, or an Addressables bundle aa/Switch/<name>_assets_all_<hash>.bundle (Raden)
+    const aa = new RegExp(`^${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}StreamingAssets/aa/Switch/${bundle}_assets_all_[0-9a-f]+\\.bundle$`, 'i');
+    const file = files.names.includes(root + AB + bundle) ? root + AB + bundle : files.names.find(n => aa.test(n));
+    if (!file) return out;
     try {
-      const s = serializedFiles((await files.get(root + AB + bundle))!);
+      const s = serializedFiles((await files.get(file))!);
       for (const f of s.files) for (const o of readSerialized(f)) {
         const n = o.classId === 28 ? objectName(o) : null;
         if (n && names.includes(n) && !out.has(n)) { const im = textureImage(o, s.resources); if (im) out.set(n, im); }
@@ -399,10 +405,27 @@ export async function switchSkin(files: GameFiles, root: string): Promise<Uint8A
   const cells = await tex('commonm10', ['Masu_B', 'MasuCursor']);
   const nums = await tex('prsdpcs10', ['NumberH']);
   const list: Array<{ key: string } & Img> = [];
-  const b = cells.get('Masu_B'), c = cells.get('MasuCursor'), sheet = nums.get('NumberH');
+  let b = cells.get('Masu_B'), c = cells.get('MasuCursor'), sheet = nums.get('NumberH'), fill: Img | undefined;
+  // PICROSS S2 and Kemono Friends: the pictures are textures in the player's sharedassets files (no type trees)
+  if (!b && !c && !sheet) {
+    const old = await playerTextures(files, root, ['Puzzle_Batu_L', 'Puzzle_Nuri_L_1P', 'Puzzle_Cursor_L', 'Puzzle_HintNum_S']);
+    b = old.get('Puzzle_Batu_L'); fill = old.get('Puzzle_Nuri_L_1P'); sheet = old.get('Puzzle_HintNum_S');
+    // three cursors side by side: the plain one first (then 1P, 2P)
+    const cs = old.get('Puzzle_Cursor_L');
+    if (cs && cs.w >= cs.h) c = crop(cs, { x: 0, y: 0, w: cs.h, h: cs.h });
+  }
+  // PICROSS S: sprites packed into the sprite atlas Seq_Puzzle; white digits 0–10 (larger numbers are put together)
+  let plates = false;
+  if (!b && !c && !sheet) {
+    const sp = await atlasSprites(files, root, /^Puzzle_(Batu_96p_1P|Nuri_96p_1P|Cursor_96p_1P_0|HintNum_10_\d+)$/);
+    b = sp.get('Puzzle_Batu_96p_1P'); fill = sp.get('Puzzle_Nuri_96p_1P'); c = sp.get('Puzzle_Cursor_96p_1P_0');
+    for (let n = 0; n <= 20; n++) { const g = sp.get('Puzzle_HintNum_10_' + n); const w = g && trimmed(g); if (w) list.push({ key: 'w' + n, ...w }); }
+    plates = true;
+  }
+  if (fill) list.push({ key: 'fill', ...fill });
   if (b) list.push({ key: 'cross', ...b });
   if (c) list.push({ key: 'cursor', ...c });
-  if (sheet && sheet.w >= 11 * 32 && sheet.h >= 64) {
+  if (!plates && sheet && sheet.w >= 11 * 32 && sheet.h >= 64) {
     for (let n = 0; n <= 20; n++) {
       const row = n <= 10 ? 0 : 1, col = n <= 10 ? n : n - 11;
       const box = { x: col * 32, y: row * 32, w: 32, h: 32 };
@@ -412,7 +435,87 @@ export async function switchSkin(files: GameFiles, root: string): Promise<Uint8A
       if (lo >= 0) list.push({ key: 'w' + n, ...crop(sheet, { x: lo, y: box.y, w: hi - lo + 1, h: box.h }) });
     }
   }
-  return list.length ? packPictures(list) : null;
+  // the size of a cell these pictures are drawn for: 48 pixels (S3 and later), 96 (the large set of S2 / Kemono)
+  return list.length ? { data: packPictures(list), cell: fill ? fill.w : 48 } : null;
+}
+
+/** textures of a Unity player without type trees (Data/sharedassets*.assets, pixels in their .resS files), by name */
+async function playerTextures(files: GameFiles, root: string, names: string[]): Promise<Map<string, Img>> {
+  const out = new Map<string, Img>();
+  const shared = files.names.filter(n => n.startsWith(root) && /^sharedassets\d+\.assets$/i.test(n.slice(root.length)));
+  for (const f of shared) {
+    if (out.size === names.length) break;
+    let res: Uint8Array | undefined, resRead = false;
+    const resource = () => res;
+    try {
+      for (const o of readSerialized((await files.get(f))!)) {
+        if (o.classId !== 28) continue;
+        const n = objectName(o);
+        if (!n || !names.includes(n) || out.has(n)) continue;
+        if (!resRead) { resRead = true; res = files.names.includes(f + '.resS') ? await files.get(f + '.resS') : undefined; }
+        const im = rawTextureImage(o, resource);
+        if (im) out.set(n, im);
+      }
+    } catch { /* not a serialized file we can read */ }
+  }
+  return out;
+}
+
+/**
+ * Sprites of a Unity 2017 player (PICROSS S) packed into a sprite atlas, by name: each Sprite (no type tree) ends
+ * with its place in the atlas texture (textureRect: x, y, w, h from the bottom left), the offset of that place in
+ * the sprite's own rect, packing settings and pixels-per-unit. Rebuilt at the size of the sprite's rect.
+ */
+export async function atlasSprites(files: GameFiles, root: string, want: RegExp): Promise<Map<string, Img>> {
+  const out = new Map<string, Img>();
+  const shared = files.names.filter(n => n.startsWith(root) && /^sharedassets\d+\.assets$/i.test(n.slice(root.length)));
+  const atlases: Img[] = [];
+  const sprites: Array<{ name: string; rw: number; rh: number; x: number; y: number; w: number; h: number; ox: number; oy: number }> = [];
+  for (const f of shared) {
+    let res: Uint8Array | undefined, resRead = false;
+    try {
+      for (const o of readSerialized((await files.get(f))!)) {
+        const n = objectName(o);
+        if (!n) continue;
+        if (o.classId === 28 && /^SpriteAtlasTexture-Seq_Puzzle /.test(n)) {
+          if (!resRead) { resRead = true; res = files.names.includes(f + '.resS') ? await files.get(f + '.resS') : undefined; }
+          const im = rawTextureImage(o, () => res);
+          if (im) atlases.push(im);
+        } else if (o.classId === 213 && want.test(n)) {
+          const d = o.data, L = d.length, v = new DataView(d.buffer, d.byteOffset, L), base = (4 + n.length + 3) & ~3;
+          if (L < base + 16 + 44) continue;
+          const fl = (p: number) => v.getFloat32(p, true);
+          const set = v.getUint32(L - 20, true);
+          if (!(set & 1) || (set >> 2) & 15) continue; // packed, not rotated
+          sprites.push({ name: n, rw: Math.round(fl(base + 8)), rh: Math.round(fl(base + 12)), x: fl(L - 44), y: fl(L - 40), w: fl(L - 36), h: fl(L - 32), ox: fl(L - 28), oy: fl(L - 24) });
+        }
+      }
+    } catch { /* not a serialized file we can read */ }
+  }
+  // the big atlas first (a small second group holds a few other pictures)
+  atlases.sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const sp of sprites) {
+    const x = Math.floor(sp.x), w = Math.ceil(sp.x + sp.w) - x, y0 = Math.floor(sp.y), h = Math.ceil(sp.y + sp.h) - y0;
+    const at = atlases.find(a => x >= 0 && y0 >= 0 && x + w <= a.w && y0 + h <= a.h);
+    if (!at || !(sp.rw > 0 && sp.rh > 0 && sp.rw <= 512 && sp.rh <= 512)) continue;
+    const part = crop(at, { x, y: at.h - y0 - h, w, h });
+    const im = { w: sp.rw, h: sp.rh, rgba: new Uint8Array(sp.rw * sp.rh * 4) };
+    const px = Math.round(sp.ox), py = sp.rh - Math.round(sp.oy) - h;
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const tx = px + xx, ty = py + yy;
+      if (tx < 0 || ty < 0 || tx >= sp.rw || ty >= sp.rh) continue;
+      im.rgba.set(part.rgba.subarray((yy * w + xx) * 4, (yy * w + xx) * 4 + 4), (ty * sp.rw + tx) * 4);
+    }
+    out.set(sp.name, im);
+  }
+  return out;
+}
+
+/** a white digit, trimmed to its own columns (the row's height kept) */
+function trimmed(g: Img): Img | null {
+  let lo = g.w, hi = -1;
+  for (let x = 0; x < g.w; x++) for (let y = 0; y < g.h; y++) if (g.rgba[(y * g.w + x) * 4 + 3] > 16) { lo = Math.min(lo, x); hi = Math.max(hi, x); break; }
+  return hi < lo ? null : crop(g, { x: lo, y: 0, w: hi - lo + 1, h: g.h });
 }
 
 /** levels by size like the 3DS games (15 puzzles each), in the game's order; ids from the puzzle keys */

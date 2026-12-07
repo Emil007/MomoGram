@@ -59,6 +59,7 @@ Nonograms do that too.
 - **Made for one hand on a phone:** portrait layout, tools at the bottom (or right), stepless pinch zoom, drags that stay on their line. Keyboard, mouse and gamepad on the desktop and Steam Deck.
 - **A daily nonogram** (**20** a day: 5 each in 5×5, 10×10, 15×15 and Big, from all your games). Clearing one counts on the **original game** (points and PixELO once); the daily list links to that progress. **Random** uses the same four sizes.
 - **The games' own music**, every song of every game, with a sound test to choose where each plays.
+- **The games' own look:** every game's board colours, and for the 3DS and Switch Picross games their own ✕, cursor and clue digits (in Mega clues too). In the options: each game in its own design, MomoGram's, or one game's design for all; games that share a design are offered once.
 - **Practice:** little games with random puzzles from your own games, in the mode that is on (Normal, Mega or Color), which don't count as solved: *Find the mistakes* (a finished picture with a few wrong cells), *Finish it* (most of a puzzle already solved), *5×5 sprint* (as many small puzzles as you can in a minute), *The next step* (a puzzle halfway through: find a cell that is certain now), *One line* (find every cell one marked line decides) and *Memory* (see the picture for 3 seconds, then solve it). Your best result in each is kept.
 - **Interactive tutorials** for nonograms, Mega and Color (each offered once, all in the options), plus **technique lessons** for each (overlap from both ends, edges, joining, gaps, what-if, Mega shapes, color rules), one technique per step, an **editor** for your own puzzles, light and **dark mode**, and six languages (English, German, French, Spanish, Italian, Japanese) – the puzzle names come in every language the games have. [Adding a language](#translations) is one file.
 - **A short id for every puzzle** (`PS3#245`: the game, then the puzzle's number in it), in the corner of its start screen, to talk about a puzzle or report a bug with one.
@@ -73,7 +74,7 @@ Nonograms do that too.
 One importer reads each group of games below (click a system to open it). Every number is what the games themselves contain (all regions together where there are several):
 
 <details>
-<summary><b>Nintendo DS, DSi and DSiWare</b> · 6,171 nonograms, 3,356 color nonograms</summary>
+<summary><b>Nintendo DS, DSi and DSiWare</b> · 6,171 nonograms, 3,356 color nonograms, 222 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -90,7 +91,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Nintendo 3DS</b> · 2,062 nonograms, 1,956 Mega nonograms</summary>
+<summary><b>Nintendo 3DS</b> · 2,062 nonograms, 1,956 Mega nonograms, 88 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -99,7 +100,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Nintendo Switch</b> · 5,541 nonograms, 2,518 Mega nonograms, 733 color nonograms</summary>
+<summary><b>Nintendo Switch</b> · 5,541 nonograms, 2,518 Mega nonograms, 733 color nonograms, 398 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -113,7 +114,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Game Boy, Game Boy Color and Game Boy Advance</b> · 1,946 nonograms, 352 color nonograms</summary>
+<summary><b>Game Boy, Game Boy Color and Game Boy Advance</b> · 1,946 nonograms, 352 color nonograms, 83 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -124,7 +125,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Super Famicom</b> · 2,317 nonograms</summary>
+<summary><b>Super Famicom</b> · 2,317 nonograms, 209 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -160,7 +161,7 @@ One importer reads each group of games below (click a system to open it). Every 
 </details>
 
 <details>
-<summary><b>Misc: Steam and Arduboy</b> · 1,054 nonograms, 288 color nonograms</summary>
+<summary><b>Misc: Steam and Arduboy</b> · 1,054 nonograms, 288 color nonograms, 19 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|

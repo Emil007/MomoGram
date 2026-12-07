@@ -117,7 +117,7 @@ Mega and Colour versions of a puzzle is kept under the id with `@mega` / `@color
     "menu": "sound.spcsnap#spc:68", "play": "…", "play2": "…", "clear": "…", "title": "…"
   },
   "roles": { "menu": ["…", "…"] },  // optional: several songs for a role, one is picked at random
-  "skin": { "cell": 16 },           // optional: the game's own board graphics in assets/skin.bin (see below)
+  "skin": { "cell": 16, "tint": false }, // optional: the game's own board graphics in assets/skin.bin (see below)
   "tracks": ["…"],                    // every in-game track (random music picks from these)
   "songs": ["…"],                     // every song of the game, also unused ones (sound test)
   "off": ["…"],                       // songs the player switched off (never played)
@@ -135,7 +135,7 @@ Mega and Colour versions of a puzzle is kept under the id with `@mega` / `@color
 | `sound.sdat` | DS sound archive (SDAT): sequenced music |
 | `*.bcstm` | 3DS stream music, one file per track |
 | `*.ogg`, `*.wav`, `*.mp3` | stream music of the Switch, PC and Android games, as the browser plays it |
-| `skin.bin` | the game's board graphics (`theme.skin`): pictures "fill", "cross", "cursor" drawn on a cell of `skin.cell` pixels, clue digits "n<number>", "d<number>" (solved), "c<number>" (cursor's line); same layout as `pictures.bin` |
+| `skin.bin` | the game's board graphics (`theme.skin`): pictures "fill", "cross", "cursor" drawn on a cell of `skin.cell` pixels, clue digits "n<number>", "d<number>" (solved), "c<number>" (cursor's line), or white digits "w<number>" for every state, drawn in the clue colours; numbers without a picture are put together from their digits. With `skin.tint`, every picture is white and drawn in the board's colours; same layout as `pictures.bin` |
 | `anim.pck` | solved-picture animations (see `anims`) |
 | `pictures.bin` | coloured solved pictures, see below |
 

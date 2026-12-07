@@ -266,7 +266,7 @@ registerSetImporter({
       packs.push({
         format: 'momogram-pack', version: 1, id: game.id, title: game.title,
         source: { game: game.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: game.year },
-        levels, theme: { ...music.theme, palette: switchPalette(), ...(skin ? { skin: { cell: 48, tint: true } } : {}) }, assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])] : undefined,
+        levels, theme: { ...music.theme, palette: switchPalette(), ...(skin ? { skin: { cell: skin.cell, tint: true } } : {}) }, assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])] : undefined,
       });
     }
     return packs;

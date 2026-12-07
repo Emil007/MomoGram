@@ -117,7 +117,8 @@ function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColo
   // filled and empty cells must be told apart at a glance: a game's colours that are too close (a cream fill on
   // cream cells) get the clue colour, or dark / white, for the filled cells
   const fc = parseHex(b.fill), cc = parseHex(b.cell);
-  if (fc && cc && contrastOf(fc, cc) < 2) {
+  // (1.8: PICROSS S / S2 fill cyan on light grey, about 2, and that reads fine)
+  if (fc && cc && contrastOf(fc, cc) < 1.8) {
     const ok = (hex: string) => { const x = parseHex(hex); return x ? contrastOf(x, cc) : 0; };
     // the game's accent colour first (more like the game than a dark clue colour), when it stands out enough
     const cands = [c.accent, b.clue, '#3a3a3a', '#ffffff'];

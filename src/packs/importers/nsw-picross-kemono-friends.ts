@@ -222,8 +222,8 @@ registerSetImporter({
     return [{
       format: 'momogram-pack', version: 1, id: GAME.id, title: GAME.title,
       source: { game: GAME.title.en!, platform: 'Nintendo Switch', developer: 'Jupiter', year: GAME.year },
-      levels, theme: { ...music.theme, palette: { style: 'switch', accent: '#1d9e3a', fill: '#333333', cross: '#ff7f00', mark: '#808080', grid: '#666666', grid5: '#00e626', mistake: '#ff0000' }, ...(skin ? { skin: { cell: 48, tint: true } } : {}) },
-      assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin }] : [])] : undefined,
+      levels, theme: { ...music.theme, palette: { style: 'switch', accent: '#1d9e3a', fill: '#333333', cross: '#ff7f00', mark: '#808080', grid: '#666666', grid5: '#00e626', mistake: '#ff0000' }, ...(skin ? { skin: { cell: skin.cell, tint: true } } : {}) },
+      assets: [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])].length ? [...music.assets, ...(skin ? [{ name: 'skin.bin', data: skin.data }] : [])] : undefined,
     }];
   },
 });

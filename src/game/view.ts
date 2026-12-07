@@ -42,7 +42,8 @@ export interface Theme {
 }
 
 /** one picture of a skin, ready to draw */
-export interface Sprite { img: CanvasImageSource; w: number; h: number }
+/** tint: a white picture drawn in a colour of the board (white digits always are; others when the skin says so) */
+export interface Sprite { img: CanvasImageSource; w: number; h: number; tint?: boolean }
 /**
  * A game's board graphics: filled cell, ✕, mark and cursor as drawn on a cell of `cell` pixels, and its digits
  * (number → picture) for normal clues (n), solved ones (d) and those on the cursor's line (c).
@@ -137,7 +138,7 @@ export class BoardView {
   /** a white skin picture in a colour (made once per colour) */
   private tints = new WeakMap<Sprite, Map<string, CanvasImageSource>>();
   tinted(sp: Sprite, color: string): CanvasImageSource {
-    if (!this.theme.sprites?.tint) return sp.img;
+    if (!(sp.tint ?? this.theme.sprites?.tint)) return sp.img;
     let m = this.tints.get(sp);
     if (!m) this.tints.set(sp, m = new Map());
     let c = m.get(color);
@@ -764,8 +765,19 @@ export class BoardView {
     /** a clue number in the game's own digits (skin), else as text; state: normal, solved, on the cursor's line */
     const digits = T.sprites?.digits;
     const clueNum = (n: number, x: number, y: number, col: string, state: 'n' | 'd' | 'c') => {
-      const g = digits?.[state].get(n) ?? digits?.n.get(n);
-      if (!g) { text(String(n), x, y, col); return; }
+      const pick = (v: number) => digits?.[state].get(v) ?? digits?.n.get(v);
+      const g = pick(n);
+      if (!g) {
+        // a number the game has no picture for (Mega clues go past 20): its digits side by side
+        const parts = digits && n > 9 ? [...String(n)].map(c => pick(+c)) : [];
+        if (!parts.length || parts.some(p => !p)) { text(String(n), x, y, col); return; }
+        const sc = fs * 0.95 / parts[0]!.h, gapX = fs * 0.04, total = parts.reduce((a, p) => a + p!.w * sc, 0) + gapX * (parts.length - 1);
+        let px = x - total / 2;
+        ctx.imageSmoothingEnabled = sc < 1.5;
+        for (const p of parts) { ctx.drawImage(this.tinted(p!, col), px, y - 1 - p!.h * sc / 2, p!.w * sc, p!.h * sc); px += p!.w * sc + gapX; }
+        ctx.imageSmoothingEnabled = true;
+        return;
+      }
       // as tall as the font, at least; pixel digits stay sharp when enlarged
       const sc = fs * 0.95 / g.h, w = g.w * sc, hh = g.h * sc;
       ctx.imageSmoothingEnabled = sc < 1.5;
@@ -790,14 +802,14 @@ export class BoardView {
     if (cueX >= 0 && (this.spin || !T.clueFocusBg)) { ctx.fillStyle = this.spin ? T.roulette : T.hl; ctx.fillRect(ox + cueX * cs, 0, cs, this.clueH); }
     const stepV = Math.min(cc * 0.66, 28, fs * 1.15);
     // a mega number: drawn over both lines of its pair, in a rounded box
-    const megaBox = (cx: number, cy: number, bw: number, bh: number, n: number, col: string) => {
+    const megaBox = (cx: number, cy: number, bw: number, bh: number, n: number, col: string, st: 'n' | 'd' | 'c') => {
       ctx.save();
       ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14);
       ctx.fillStyle = T.clueArea ?? T.bg; ctx.globalAlpha = 0.9;
       const r = Math.min(bw, bh) * 0.28;
       ctx.beginPath(); ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, r); ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
       ctx.restore();
-      text(String(n), cx, cy + 1, col);
+      clueNum(n, cx, cy + 1, col, st);
     };
     // include one cell past the scroll edge so mega pairs that straddle the viewport still draw full boxes
     const cx0 = Math.max(0, vx0 - 1), cy0 = Math.max(0, vy0 - 1);
@@ -807,14 +819,14 @@ export class BoardView {
         if (b.colPair[x] !== x && x !== cx0) continue; // drawn with the pair's first column
         const x0 = b.colPair[x], done = b.colDone(x0)[0] ?? true, blue = this.logicHints && b.colCanProgress(x0);
         const col = this.ink(done ? T.clueDone : x0 === cueX || x0 + 1 === cueX ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done);
-        const slots = bandSlots(band);
+        const slots = bandSlots(band), st = done ? 'd' : x0 === cueX || x0 + 1 === cueX || blue ? 'c' : 'n';
         slots.forEach((sl, k) => {
           const y = this.clueH - gap - (slots.length - k - 0.5) * stepV + 1;
-          if (sl.m !== undefined) megaBox(ox + (x0 + 1) * cs, y, cs * 1.7, stepV * 0.95, sl.m, col);
-          if (sl.a !== undefined) text(String(sl.a), ox + x0 * cs + cs / 2, y, col);
-          if (sl.b !== undefined) text(String(sl.b), ox + (x0 + 1) * cs + cs / 2, y, col);
+          if (sl.m !== undefined) megaBox(ox + (x0 + 1) * cs, y, cs * 1.7, stepV * 0.95, sl.m, col, st);
+          if (sl.a !== undefined) clueNum(sl.a, ox + x0 * cs + cs / 2, y, col, st);
+          if (sl.b !== undefined) clueNum(sl.b, ox + (x0 + 1) * cs + cs / 2, y, col, st);
         });
-        if (!slots.length) text('0', ox + (x0 + 1) * cs, this.clueH - gap - stepV / 2 + 1, col);
+        if (!slots.length) clueNum(0, ox + (x0 + 1) * cs, this.clueH - gap - stepV / 2 + 1, col, st);
         continue;
       }
       const clues = b.colClues[x], done = b.colDone(x), blue = this.logicHints && b.colCanProgress(x);
@@ -840,15 +852,15 @@ export class BoardView {
         if (b.rowPair[y] !== y && y !== cy0) continue;
         const y0 = b.rowPair[y], done = b.rowDone(y0)[0] ?? true, blue = this.logicHints && b.rowCanProgress(y0);
         const col = this.ink(done ? T.clueDone : y0 === cueY || y0 + 1 === cueY ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done);
-        const slots = bandSlots(band), u = slotUnits(slots, true);
+        const slots = bandSlots(band), u = slotUnits(slots, true), st = done ? 'd' : y0 === cueY || y0 + 1 === cueY || blue ? 'c' : 'n';
         slots.forEach((sl, k) => {
           // two-digit mega numbers get a wider place (they stand side by side in a row clue)
           const x = this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH;
-          if (sl.m !== undefined) megaBox(x, oy + (y0 + 1) * cs, stepH * (u.size[k] - 0.05), cs * 1.7, sl.m, col);
-          if (sl.a !== undefined) text(String(sl.a), x, oy + y0 * cs + cs / 2 + 1, col);
-          if (sl.b !== undefined) text(String(sl.b), x, oy + (y0 + 1) * cs + cs / 2 + 1, col);
+          if (sl.m !== undefined) megaBox(x, oy + (y0 + 1) * cs, stepH * (u.size[k] - 0.05), cs * 1.7, sl.m, col, st);
+          if (sl.a !== undefined) clueNum(sl.a, x, oy + y0 * cs + cs / 2 + 1, col, st);
+          if (sl.b !== undefined) clueNum(sl.b, x, oy + (y0 + 1) * cs + cs / 2 + 1, col, st);
         });
-        if (!slots.length) text('0', this.clueW - gap - stepH / 2, oy + (y0 + 1) * cs + 1, col);
+        if (!slots.length) clueNum(0, this.clueW - gap - stepH / 2, oy + (y0 + 1) * cs + 1, col, st);
         continue;
       }
       const clues = b.rowClues[y], done = b.rowDone(y), blue = this.logicHints && b.rowCanProgress(y);
