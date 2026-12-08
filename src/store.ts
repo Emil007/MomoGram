@@ -213,6 +213,8 @@ export interface Settings {
   blind: boolean;
   /** the newest update whose "what's new" this player has seen (news.ts; synced, so once per player) */
   newsSeen?: string;
+  /** opt-in: send every move of a solve to the server (game/recorder.ts, server/telemetry.php) to tune the par times */
+  telemetry?: boolean;
 }
 
 const DEFAULTS: Settings = {

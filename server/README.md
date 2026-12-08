@@ -43,6 +43,7 @@ warning to the PHP error log when its data folder can be reached from the web.
 ## Good to know
 
 - **Updating:** upload the new `api.php` (keep your `config.php`). Tables a newer version needs are created on the first request.
+- **Play recordings (optional):** `telemetry.php` takes the recordings of players who turned on *Help with the difficulty* in the app (off by default): every move of a solved puzzle, with the puzzle. They go to `telemetry/YYYY-MM.ndjson.gz` in the data folder, not into the database. Admins can download them all with `telemetry.php?a=export`; `node tools/recordings.mjs <file>` gives a first look. Leave the file out (or delete it) to switch this off for everyone.
 - **Pack versions:** every pack carries a hidden version (when it was made). The server keeps only the newest version of each pack. The app shows which packs have a newer version on the server and can update them all at once.
 - **Big packs:** they're uploaded in parts that fit the host's `post_max_size`, so big ones with music work too.
 - **Playing offline:** progress is joined puzzle by puzzle. The best time and best medal from either device count, so playing offline on two devices loses nothing.

@@ -7,11 +7,12 @@ import { MegaPairs, generateMega, megaSolutionCount, MEGA_GEN } from './game/meg
 import { colorOf, colorSolutionCount, inkOn, setColorAssist } from './game/color';
 import { Board, formatTime, FILL, CROSS } from './game/board';
 import { BoardView, Sprite, Sprites } from './game/view';
+import { PlayRecorder } from './game/recorder';
 import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/picture';
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf, nowIso } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -553,6 +554,11 @@ function showNews() {
       h('ul', {}, ...newsText(news[0], l).map(x => h('li', {}, x))));
     if (news.length > 1) box.append(h('details', {}, h('summary', {}, t('newsEarlier')),
       ...news.slice(1).map(n => h('div', {}, h('b', {}, n.v), h('ul', {}, ...newsText(n, l).map(x => h('li', {}, x)))))));
+    // the message can carry one button (news.ts action): turning on the play recordings, for players logged in
+    if (news.some(n => n.action === 'record') && Sync.account() && !settings.telemetry) {
+      const b = h('button', { class: 'btn', onClick: () => { settings.telemetry = true; saveSettings(); b.replaceWith(h('p', { class: 'fine news-thanks' }, '💙 ' + t('recordThanks'))); } }, '🎯 ' + t('recordYes'));
+      box.append(b);
+    }
     box.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
     return () => { mark(); newsOpen = false; };
   });
@@ -1211,6 +1217,19 @@ function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgb
     const c = document.createElement('canvas');
     c.width = p.w; c.height = p.h;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.w, p.h), 0, 0);
+    // a filled cell or ✕ is drawn centred on its cell. Some games keep the visible part off-centre in its picture
+    // (My Nintendo Picross: Zelda's ink blot sits in the top left): that part is moved to the middle.
+    if (key === 'fill' || key === 'cross') {
+      let x0 = p.w, y0 = p.h, x1 = -1, y1 = -1;
+      for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (p.rgba[(y * p.w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const dx = Math.round((p.w - (x1 - x0 + 1)) / 2 - x0), dy = Math.round((p.h - (y1 - y0 + 1)) / 2 - y0);
+      if (x1 >= 0 && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)) {
+        const m = document.createElement('canvas');
+        m.width = p.w; m.height = p.h;
+        m.getContext('2d')!.drawImage(c, dx, dy);
+        return { img: m, w: p.w, h: p.h };
+      }
+    }
     return { img: c, w: p.w, h: p.h };
   };
   const fill = one('fill'), cross = one('cross'), cursor = one('cursor');
@@ -1493,6 +1512,9 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   const lazyFromSave = !!(restore as any)?.usedLazy;
   board.lazy = !!settings.lazy && (rules !== 'free' || lazyFromSave);
   if (board.lazy) board.crossSolvedLines();
+  // opt-in play recording (Options): every move from here on, sent when the puzzle is solved
+  const recorder = settings.telemetry && Sync.account() && !(pack.id.startsWith('my-')) ? new PlayRecorder() : null;
+  if (recorder) { recorder.start = Array.from(board.cells).join(''); board.rec = recorder.log; }
   playMusicFor(pack);
 
   // slim status bar instead of a second screen: picture, level, LCD timer; the board gets the rest
@@ -1520,6 +1542,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       raf = requestAnimationFrame(tick);
     };
     lensBtn.addEventListener('pointerdown', e => {
+      board.rec?.('Z');
       start = { x: e.clientX, y: e.clientY, id: e.pointerId }; stick = { x: 0, y: 0 }; steering = false;
       lensBtn.setPointerCapture(e.pointerId);
     });
@@ -1557,7 +1580,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   async function setLogic(on: boolean) {
     // on Hard, the first switch-on of a puzzle costs the platinum medal: asked first
     if (on && rules === 'free' && !usedHints && !(await confirmBox(t('logicHardAsk'), t('logicHardYes')))) return false;
-    logicOn = on; view.logicHints = on; if (on) usedHints = true;
+    logicOn = on; view.logicHints = on; if (on) usedHints = true; board.rec?.('g', on ? 1 : 0);
     settings.logicHints = on; saveSettings();
     view.invalidate();
     return true;
@@ -1566,7 +1589,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   async function setLazy(on: boolean) {
     // on Hard, the first switch-on costs gold and platinum: asked first. Mistakes already made it bronze.
     if (on && rules === 'free' && !usedLazy && !usedWrong && !(await confirmBox(t('lazyAsk'), t('lazyYes')))) return false;
-    lazyOn = on; board.lazy = on; if (on) usedLazy = true;
+    lazyOn = on; board.lazy = on; if (on) usedLazy = true; board.rec?.('l', on ? 1 : 0);
     settings.lazy = on; saveSettings();
     if (on) {
       board.pushUndo();
@@ -1594,7 +1617,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     if (swatches.length !== board.color.palette.length) {
       swatches = board.color.palette.map((c, k) => {
         const num = h('span', {});
-        const pick = () => { view.color = k; setTool('fill'); drawPalette(); };
+        const pick = () => { if (view.color !== k) board.rec?.('c', k); view.color = k; setTool('fill'); drawPalette(); };
         const btn = h('button', {
           class: 'swatch', style: `--sw:${c}; --ink:${inkOn(c)}`, role: 'radio', title: `${k + 1}`,
           // react on finger-down: a tap that drifts a little off the small swatch still counts
@@ -1632,7 +1655,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       if (solvedNow) solved();
     },
     // quick tool switch (Options): a tap beside the puzzle
-    onFree: () => { if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
+    onFree: () => { board.rec?.('q'); if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
   });
 
   view.setTheme(colors ? colors.board : null);
@@ -1664,6 +1687,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
 
   let lastTool: 'fill' | 'cross' = 'fill';
   function setTool(tool: 'fill' | 'cross' | 'mark') {
+    if (tool !== view.tool) board.rec?.('t', tool[0]);
     view.tool = tool;
     if (tool !== 'mark') lastTool = tool;
     markBtn.classList.toggle('on', tool === 'mark'); markBtn.setAttribute('aria-pressed', String(tool === 'mark'));
@@ -1779,6 +1803,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   }
   const onHide = () => {
     away = document.visibilityState === 'hidden';
+    board.rec?.(away ? 'h' : 'v');
     last = performance.now();
     if (away && board.elapsedMs > 0) keepBoard();
   };
@@ -1801,6 +1826,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   /** the game menu: stays open for music and hints; "End" asks whether to keep the board */
   async function pauseMenu() {
     running = false;
+    board.rec?.('p');
     // "End" closes the menu and then asks what to do with the board: the clock stays stopped until that's answered
     let asking = false;
     await new Promise<void>(done => panel((box, close) => {
@@ -1818,7 +1844,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
         // one look at the mistakes per attempt; the next touch on the board clears the marks and play goes on
         if (rules !== 'easy' && !usedWrong) helps.push(btn(t('menuErrors'), async () => {
           if (!(await confirmBox(t(blind() ? 'wrongAskBlind' : 'wrongAsk'), t('wrongYes')))) return;
-          usedWrong = true; view.showWrong = true; view.invalidate();
+          usedWrong = true; view.showWrong = true; view.invalidate(); board.rec?.('w');
           end();
         }));
         helps.push(btn(t('menuLazy'), async () => {
@@ -1842,7 +1868,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
           await choose(t('endAsk'), [[t('endSave'), () => { choice = 'save'; }], [t('endDrop'), () => { choice = 'drop'; }], [t('back'), () => {}]]);
           if (choice === 'save') { keepBoard(); cleanup(); back(); }
           else if (choice === 'drop') { cleanup(); clearBoard(pack.id, lv.id, pz.id); back(); }
-          else { last = performance.now(); running = true; }
+          else { board.rec?.('r'); last = performance.now(); running = true; }
         }));
         box.append(nowPlaying());
       };
@@ -1850,6 +1876,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       return end; // back: continue playing
     }));
     if (asking) return;
+    board.rec?.('r');
     last = performance.now();
     running = true;
   }
@@ -1861,7 +1888,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       running = false;
       const row = Math.floor(Math.random() * board.h), col = Math.floor(Math.random() * board.w);
       await view.roulette(row, col, () => Snd.sfx('tap'));
-      roulette++;
+      roulette++; board.rec?.('R');
       board.pushUndo(); board.revealHint(Math.random, row, col);
       Snd.sfx('clear');
       view.invalidate(); updateInfo();
@@ -1893,6 +1920,16 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
     const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
+    if (recorder) {
+      board.rec = null;
+      void Sync.sendRecording({
+        v: 1, app: (window as any).MOMOGRAM_VERSION, rv: RATING.version, at: nowIso(), pack: target[0], puzzle: target[1], mode, w: board.w, h: board.h,
+        rows: pz.rows, color: pz.color ?? null, mega: megaPairsOf(pz), rules, counted: rr, medal, first: !wasRated, resumed: !!restore,
+        start: recorder.start, ms: board.totalMs, play: board.elapsedMs, penalty: board.penaltyMs, mistakes: board.mistakes,
+        hints: usedHints, lazy: usedLazy, wrong: usedWrong, spins: roulette, quickTool: !!settings.quickTool, lefty: !!settings.lefty,
+        touch: navigator.maxTouchPoints || 0, screen: `${innerWidth}x${innerHeight}`, ev: recorder.ev,
+      }).catch(() => { /* kept for the next one */ });
+    }
     // a daily puzzle solved on its day: a little extra
     const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{8})-(s5|s10|s15|big)$/) : null;
     if (dm && dm[1] === dayKey(new Date()).replace(/-/g, '')) setDailyBonus(target[0], target[1], DAILY_BONUS[dm[2]] ?? 0);
@@ -2293,6 +2330,17 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
   queueMicrotask(() => Snd.onChange(on));
 }
 
+/** Options → server: the opt-in play recordings, how many the server keeps, and deleting them */
+function recordingsRow(row: (label: string, ctl: Node, note?: string) => HTMLElement, toggle: (key: keyof typeof settings, after?: () => void) => HTMLElement): HTMLElement {
+  const info = h('small', { class: 'rec-info' });
+  const del = h('button', { class: 'btn small', onClick: async () => {
+    if (!(await confirmBox(t('recordDeleteAsk'), t('recordDelete')))) return;
+    try { const n = await Sync.deleteRecordings(); info.textContent = t('recordDeleted', { n }); } catch { info.textContent = t('scoresOffline'); }
+  } }, t('recordDelete'));
+  void Sync.recordingCount().then(n => { info.textContent = t('recordCount', { n }); }).catch(() => { info.textContent = ''; });
+  return h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info, del));
+}
+
 function optionsScreen() {
   setRoute('options');
   // a choice that redraws the options keeps the place on the page (it jumped back to the top)
@@ -2365,7 +2413,7 @@ function optionsScreen() {
       row(t('sfx'), toggle('sfx')),
       settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null),
     card(t('secSave'), saveSection()),
-    card(t('secServer'), serverSection(),
+    card(t('secServer'), serverSection(), Sync.account() ? recordingsRow(row, toggle) : null,
       h('details', { class: 'opt-more' }, h('summary', {}, t('more')), h('p', { class: 'fine left' }, t('serverHelp')))),
     card(t('secAbout'),
       row(t('version'), h('b', { class: 'version' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION)),

@@ -498,5 +498,13 @@
  "playThis": "Play against this time",
  "sortBy": "Sorted by",
  "newsTitle": "What's new in {v}",
- "newsEarlier": "Earlier updates"
+ "newsEarlier": "Earlier updates",
+ "recordOpt": "Help with the difficulty",
+ "recordHelp": "Each solved puzzle sends its moves (with times) and the puzzle to your server. Used to make par times and PixELO match how people really play. Only on your own server, only while logged in.",
+ "recordCount": "{n} recordings of yours on the server",
+ "recordDelete": "Delete my recordings",
+ "recordDeleteAsk": "Delete all your recordings on the server?",
+ "recordDeleted": "{n} recordings deleted",
+ "recordYes": "Count me in",
+ "recordThanks": "Thank you! You can turn it off in the options at any time."
 }

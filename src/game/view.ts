@@ -358,7 +358,8 @@ export class BoardView {
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       // second finger: cancel the stroke, start pinch / pan
-      if (this.stroke) { this.board.undo(); this.stroke = null; this.dirty = true; }
+      if (this.stroke) { this.board.rec?.('X'); this.board.undo(); this.stroke = null; this.dirty = true; }
+      this.board.rec?.('z');
       const [a, b] = [...this.pointers.values()];
       const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
       // the grid point between the fingers stays between them while they move apart, together or around
@@ -368,7 +369,7 @@ export class BoardView {
     }
     if (this.pointers.size > 2) return;
     // middle mouse: pan
-    if (e.button === 1) { this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
+    if (e.button === 1) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
     // beside the puzzle: a free tap (quick tool switch)
     if (!this.zoomed && this.ev.onFree && e.button === 0) {
       const bx = p.x - this.padX, by = p.y - this.padY;
@@ -376,13 +377,14 @@ export class BoardView {
     }
     const c = this.cellAt(p.x, p.y);
     // zoomed in: dragging on the clues or beside the grid moves the view (one finger / left mouse button)
-    if (!c) { if (this.zoomed) this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
+    if (!c) { if (this.zoomed) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; } return; }
     this.showCursor = false;
     // the other tool only with a mouse's right button (a pen's barrel button or a stray touch must not turn a ✕ into a fill)
     const tool: Tool = e.button === 2 && e.pointerType === 'mouse' ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
     const cur = this.board.at(c.x, c.y);
     const value = this.valueAt(tool, c.x, c.y);
     if (value === null) return;
+    this.board.rec?.('s', (e.pointerType || '?')[0], c.x, c.y, tool[0], e.button);
     this.board.pushUndo();
     this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId,
       px: p.x, py: p.y, touch: e.pointerType !== 'mouse' };
@@ -465,7 +467,7 @@ export class BoardView {
     } else if (this.pointers.size < 2 && this.pinch && this.pinch.d) this.pinch = null;
     if (this.pinch && !this.pinch.d && this.pointers.size === 0) this.pinch = null;
     // the line marks go with the finger: redrawn without them at once (a tap left them on until the next change)
-    if (this.stroke && this.stroke.pointer === e.pointerId) { this.stroke = null; this.dirty = true; this.ev.onStroke?.(); }
+    if (this.stroke && this.stroke.pointer === e.pointerId) { this.board.rec?.('S'); this.stroke = null; this.dirty = true; this.ev.onStroke?.(); }
   }
 
   private wheel(e: WheelEvent) {
@@ -528,6 +530,7 @@ export class BoardView {
     this.showCursor = true;
     const value = this.valueAt(tool, this.cursorX, this.cursorY);
     if (value === null) return null;
+    this.board.rec?.('s', 'k', this.cursorX, this.cursorY, tool[0], 0);
     this.board.pushUndo();
     this.keyStopped = false;
     this.keyErase = { cell: this.board.at(this.cursorX, this.cursorY), color: this.board.colorAt(this.cursorX, this.cursorY) };

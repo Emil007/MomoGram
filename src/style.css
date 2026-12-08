@@ -854,3 +854,7 @@ body.dark .player-card { border-color: #4a5563; }
 .medal-chip .medal { width: 1.3rem; height: 1.3rem; }
 .solve-row .medal { width: 1rem; height: 1rem; }
 .btn.sort-switch { flex-direction: row; white-space: nowrap; }
+.rec-line { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin: -.2rem 0 .4rem; }
+.rec-line .rec-info { color: var(--muted); }
+.news .news-thanks { margin: 0 0 .6rem; }
+.news > .btn:not(.primary) { margin-bottom: .5rem; }

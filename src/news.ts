@@ -3,9 +3,25 @@
 // there is no archive. English and German; other languages show the English text.
 import type { Lang } from './packs/format';
 
-export interface News { v: string; en: string[]; de: string[] }
+export interface News {
+  v: string; en: string[]; de: string[];
+  /** a button in the message: 'record' turns on the play recordings (shown only when logged in and still off) */
+  action?: 'record';
+}
 
 export const NEWS: News[] = [
+  {
+    v: '0.59.0',
+    action: 'record',
+    en: [
+      'Help make PixELO fairer: with "Help with the difficulty" on, each solved puzzle sends its moves to your server (only there, only for logged-in players). From a few hundred solves MomoGram learns how long people really need for which step, and par times and the order of puzzles get closer to how you play. It also shows where the controls trip people up. Off by default; you can delete your recordings at any time in the options.',
+      'Board graphics that sat off-centre in their cell (My Nintendo Picross: Zelda) are centred now.',
+    ],
+    de: [
+      'Hilf mit, PixELO fairer zu machen: Mit „Bei der Schwierigkeit helfen“ schickt jedes gelöste Rätsel deine Züge an deinen Server (nur dorthin, nur wenn du eingeloggt bist). Aus ein paar hundert Lösungen lernt MomoGram, wie lange Menschen für welchen Schritt wirklich brauchen, und Par-Zeiten und Rätsel-Reihenfolge kommen näher an echtes Spielen. Nebenbei zeigt es, wo die Bedienung stolpern lässt. Standardmäßig aus, deine Aufzeichnungen kannst du in den Optionen jederzeit löschen.',
+      'Feld-Grafiken, die nicht mittig im Feld saßen (My Nintendo Picross: Zelda), sind jetzt zentriert.',
+    ],
+  },
   {
     v: '0.58.0',
     en: [
@@ -29,20 +45,7 @@ export const NEWS: News[] = [
       '650 Starträtsel: die neue Stufe Mini (250 Rätsel 5×5) und je 100 in Leicht, Normal, Schwer und Color, jede Stufe von leicht nach schwer sortiert.',
       'Dazwischen sind ein paar Gags versteckt. Augen offen halten.',
     ],
-  },
-  {
-    v: '0.56.0',
-    en: [
-      'Tidier options; the tutorials moved to Practice.',
-      'A light buzz when the tool changes by touch (can be turned off).',
-      'Color puzzles: an option to tell similar colours apart, and the colour buttons take every tap.',
-    ],
-    de: [
-      'Aufgeräumte Optionen; die Tutorials sind jetzt unter Üben.',
-      'Ein leichtes Vibrieren beim Werkzeugwechsel per Touch (abschaltbar).',
-      'Color-Rätsel: eine Option, die ähnliche Farben unterscheidbar macht, und die Farbknöpfe nehmen jeden Tipp an.',
-    ],
-  },
+  }
 ];
 
 /** the updates a player hasn't seen yet (newest first), given the newest one they saw */

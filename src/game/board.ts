@@ -39,6 +39,8 @@ export class Board {
   hintRow = -1;
   hintCol = -1;
   solved = false;
+  /** opt-in play recording (game/recorder.ts): every change goes here when set */
+  rec: ((...a: Array<string | number>) => void) | null = null;
   private undoStack: Array<{ cells: Uint8Array; trial: Uint8Array | null; colors: Uint8Array; trialColors: Uint8Array | null }> = [];
 
   /** Colour puzzles: the palette, per cell the solution's colour (0 empty, k + 1), the clues with their colours,
@@ -116,6 +118,7 @@ export class Board {
 
   undo(): boolean {
     const s = this.undoStack.pop();
+    this.rec?.('u', s ? 1 : 0);
     if (!s) return false;
     this.touch();
     this.cells = s.cells;
@@ -134,6 +137,7 @@ export class Board {
    */
   set(x: number, y: number, value: Cell, color = 0): 'ok' | 'mistake' | 'nochange' {
     const r = this.set0(x, y, value, color);
+    this.rec?.(value === FILL ? 'f' : value === CROSS ? 'x' : value === MARK ? 'm' : 'e', x, y, r === 'ok' ? 0 : r === 'mistake' ? 1 : 2, color, this.trial ? 1 : 0);
     // only this cell's row and column can change their clue state
     if (r !== 'nochange') {
       this.version++;
@@ -186,15 +190,17 @@ export class Board {
     for (let i = 0; i < this.cells.length; i++) { const k = this.color.cells[i] - 1; if (k >= 0 && !(this.cells[i] === FILL && this.colors[i] === k)) left[k]++; }
     return left;
   }
-  clearMarks() { this.touch(); for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === MARK) this.cells[i] = EMPTY; this.version++; this.cache.clear(); }
+  clearMarks() { this.rec?.('C'); this.touch(); for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === MARK) this.cells[i] = EMPTY; this.version++; this.cache.clear(); }
   /** turn every mark into a fill (as if each was filled by hand: wrong ones count as mistakes under the rules) */
   fillMarks(): number {
+    this.rec?.('F');
     let mistakes = 0;
     for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === MARK) { this.cells[i] = EMPTY; if (this.set(i % this.w, Math.floor(i / this.w), FILL) === 'mistake') mistakes++; }
     this.touch();
     return mistakes;
   }
   startTrial() {
+    this.rec?.('T');
     this.touch();
     if (!this.trial) {
       this.clearUndo();
@@ -203,7 +209,7 @@ export class Board {
     }
   }
   /** keep the trial marks */
-  commitTrial() { this.touch();
+  commitTrial() { this.rec?.('K'); this.touch();
     if (!this.trial) return;
     for (let i = 0; i < this.trial.length; i++) if (this.trial[i]) { this.cells[i] = this.trial[i]; this.colors[i] = this.trialColors?.[i] ?? 0; }
     this.trial = null; this.trialColors = null;
@@ -211,6 +217,7 @@ export class Board {
     this.version++; this.cache.clear();
   }
   discardTrial() {
+    this.rec?.('D');
     this.touch();
     this.trial = null; this.trialColors = null;
     this.clearUndo();
@@ -342,7 +349,7 @@ export class Board {
       }
       if (!step) break;
     }
-    if (changed) this.touch();
+    if (changed) { this.touch(); this.rec?.('L'); }
     return changed;
   }
 

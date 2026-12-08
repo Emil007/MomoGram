@@ -304,3 +304,40 @@ export async function uploadPack(id: string, meta: ServerPack['meta'], zip: Uint
   }
   await call('upload_end', { method: 'POST', args: { upload: b.upload } });
 }
+
+// ---- opt-in play recordings (game/recorder.ts): telemetry.php beside api.php, its own files, not the database ----
+function telemetryUrl(a: string): string {
+  const base = serverUrl();
+  if (!base) throw new ServerError('noserver', 0);
+  const dir = /\.php$/i.test(base) ? base.replace(/\/[^/]*$/, '') : base;
+  return dir + '/telemetry.php?a=' + a;
+}
+async function telemetryCall(a: string, json?: unknown): Promise<any> {
+  const tok = account()?.token;
+  if (!tok) throw new ServerError('login', 401);
+  let r: Response;
+  try { r = await fetch(telemetryUrl(a), { method: json === undefined ? 'GET' : 'POST', headers: { 'X-Momo-Token': tok, ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: json === undefined ? undefined : JSON.stringify(json) }); }
+  catch { throw new ServerError('offline', 0); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ServerError(j?.error ?? 'server', r.status);
+  return j;
+}
+const TQ = () => 'momogram.telemetryQueue.' + activeProfile().id;
+/** send a solve's recording; kept on the device (up to 20) while the server can't be reached, sent with the next one */
+export async function sendRecording(rec: unknown): Promise<void> {
+  let queue: unknown[] = [];
+  try { queue = JSON.parse(localStorage.getItem(TQ()) || '[]'); } catch { /* broken: start over */ }
+  queue.push(rec);
+  while (queue.length) {
+    try { await telemetryCall('add', queue[0]); queue.shift(); }
+    catch (e) {
+      // an old server without telemetry.php, or a recording it refuses: dropped. Offline: kept for later.
+      if (!(e instanceof ServerError) || e.status !== 0) queue.shift(); else break;
+    }
+  }
+  try { if (queue.length) localStorage.setItem(TQ(), JSON.stringify(queue.slice(-20))); else localStorage.removeItem(TQ()); } catch { /* full */ }
+}
+/** how many recordings of yours the server keeps */
+export async function recordingCount(): Promise<number> { return (await telemetryCall('count')).n ?? 0; }
+/** delete all your recordings on the server (and the ones still waiting on this device) */
+export async function deleteRecordings(): Promise<number> { localStorage.removeItem(TQ()); return (await telemetryCall('delete', {})).deleted ?? 0; }

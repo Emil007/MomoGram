@@ -498,5 +498,13 @@
  "playThis": "Jouer contre ce temps",
  "sortBy": "Trié par",
  "newsTitle": "Nouveautés de la {v}",
- "newsEarlier": "Mises à jour précédentes"
+ "newsEarlier": "Mises à jour précédentes",
+ "recordOpt": "Aider à régler la difficulté",
+ "recordHelp": "Chaque puzzle résolu envoie tes coups (avec les temps) et le puzzle à ton serveur. Cela sert à adapter les temps de référence et le PixELO à la vraie façon de jouer. Seulement vers ton propre serveur, seulement si tu es connecté.",
+ "recordCount": "{n} enregistrements de toi sur le serveur",
+ "recordDelete": "Supprimer mes enregistrements",
+ "recordDeleteAsk": "Supprimer tous tes enregistrements sur le serveur ?",
+ "recordDeleted": "{n} enregistrements supprimés",
+ "recordYes": "Je participe",
+ "recordThanks": "Merci ! Tu peux le désactiver à tout moment dans les options."
 }

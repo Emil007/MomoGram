@@ -70,6 +70,7 @@ Nonograms do that too.
 - **Your own server (optional):** progress and settings on all your devices, packs shared within your family or friends, and high scores for up to 10 players.
 - **Player pages:** tap a name in the high scores (or the MomoGram logo for your own): PixELO over time, solved by size, medals, every solved puzzle with its time (▶ plays it, with that time to beat) and each game compared with you.
 - **What's new:** after an update, the home screen shows once what changed.
+- **Help with the difficulty (optional, off by default):** with your own server, each solved puzzle can send its moves there, so par times and PixELO can be fitted to how people really play (and slips of the controls show up). Your recordings can be deleted in the options at any time.
 
 ## Supported games
 
