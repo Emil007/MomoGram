@@ -833,6 +833,26 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
 /** the games with a design of their own, for "always one game's design" */
 function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+// ---- a light buzz when the tool changes by touch (mouse and controller have a button for each tool) ----
+let lastPointer = '';
+addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, { capture: true, passive: true });
+let iosSwitch: HTMLLabelElement | null = null;
+/** filling: one short pulse; crossing: two; only after a touch */
+function toolBuzz(tool: string) {
+  if (lastPointer !== 'touch') return;
+  try {
+    if (navigator.vibrate) { navigator.vibrate(tool === 'cross' ? [10, 60, 10] : 14); return; }
+    // iOS has no vibrate(): Safari gives the light tick of a switch control when one is toggled
+    if (!iosSwitch) {
+      const input = h('input', { type: 'checkbox', switch: '', id: 'momo-haptic' }) as HTMLInputElement;
+      iosSwitch = h('label', { for: 'momo-haptic', 'aria-hidden': 'true', style: 'position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden' }, input) as HTMLLabelElement;
+      document.body.append(iosSwitch);
+    }
+    iosSwitch.click();
+    if (tool === 'cross') setTimeout(() => iosSwitch?.click(), 70);
+  } catch { /* this device can't */ }
+}
+
 /** settings.designPack for "a random design for every puzzle" */
 const RANDOM_DESIGN = '@random';
 /** the design rolled for the puzzle being played (design "random") */
@@ -1430,7 +1450,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     h('div', { class: 'lcd' }, timeEl));
   const canvas = h('canvas', { class: 'board' });
   // bottom bar: one tool button that switches between filling and crossing out, zoom, then hints / undo / try it
-  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); } },
+  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
     toolSwitchArt());
   // zoom: a tap zooms in or out; held and moved, the button steers the zoomed view like a joystick (the further
   // from where it was pressed, the faster)
@@ -1536,7 +1556,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       if (solvedNow) solved();
     },
     // quick tool switch (Options): a tap beside the puzzle
-    onFree: () => { if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); } },
+    onFree: () => { if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
   });
 
   view.setTheme(colors ? colors.board : null);

@@ -132,6 +132,8 @@ jobs:
           # MomoGram icon instead of the Capacitor default
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp ../electron/icon.png android/app/src/main/res/mipmap-$d/ic_launcher.png; cp ../electron/icon.png android/app/src/main/res/mipmap-$d/ic_launcher_round.png; done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          # the light buzz when the tool changes (navigator.vibrate in the app's web view needs this)
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
           cd android
           sed -i "s/versionName \".*\"/versionName \"$V\"/" app/build.gradle
           # Android only installs updates with a higher versionCode: 1.2.3 -> 10203
