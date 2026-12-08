@@ -913,3 +913,6 @@ body.dark .player-card { border-color: #4a5563; }
 .logo-mega.logo-torus { background: linear-gradient(135deg, #17b39a, #5a4fcf); }
 .logo-mega.logo-torus::after { content: '↻'; margin-left: .25em; letter-spacing: 0; }
 .mode-switch.ms-torus { background: linear-gradient(135deg, #17b39a, #5a4fcf); letter-spacing: .03em; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.mode-switch.busy { cursor: progress; }
+.mode-switch.busy .ms-icon { animation: ms-spin .8s linear infinite; }
+@keyframes ms-spin { to { transform: rotate(360deg); } }

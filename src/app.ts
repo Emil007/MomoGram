@@ -441,8 +441,23 @@ export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLEle
     modeIcon(),
     h('span', { class: 'ms-dots', 'aria-hidden': 'true' }, ...MODES.map(v => h('i', { class: v === m ? 'on' : '' }))));
 }
+/** the first switch to a mode sorts every game into it (Colour and Torus check their pictures), which can take a
+ *  moment with many games: the button shows the next mode at once and spins, and further taps wait for it */
+let switching = false;
 function megaSwitch(): HTMLElement {
-  return modeSwitchButton(curMode(), next => { setMode(next); home(); if (next === 'torus') enterTorus(); else if (next !== 'normal') offerTutorial(next); });
+  const btn = modeSwitchButton(curMode(), next => {
+    if (switching) return;
+    switching = true;
+    const shown = modeSwitchButton(next, () => {});
+    shown.classList.add('busy');
+    btn.replaceWith(shown);
+    // two frames: the new button is on screen before the work starts
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try { setMode(next); home(); } finally { switching = false; }
+      if (next === 'torus') enterTorus(); else if (next !== 'normal') offerTutorial(next);
+    }));
+  });
+  return btn;
 }
 
 // ---------------------------------------------------------------- home: the game library
