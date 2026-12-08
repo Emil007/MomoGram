@@ -12,7 +12,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { torusState } from './game/torus-check';
+import { torusState, TORUS_GEN } from './game/torus-check';
 import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf, nowIso } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
@@ -103,6 +103,7 @@ export async function boot() {
   setLang((want in LANG_NAMES ? want : 'en') as Lang);
   storage.persist();
   ctx.packs = (await storage.allPacks().catch(() => [])) ?? [];
+  await loadModeCache();
   onPackProgressChange(invalidatePackCount);
   // packs stored by older versions: each importer brings its own up to date (may rename an id)
   {
@@ -1097,10 +1098,49 @@ const colorViews = new WeakMap<Pack, Pack>();
 export function colorView(p: Pack): Pack {
   let v = colorViews.get(p);
   if (!v) {
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.megaOnly && colorPlayable(z)).map(z => ({ ...z, mega: undefined, id: z.id + COLOR, origin: z.origin && z.origin + COLOR })) }))) };
+    const ok = modeSet(p, 'color', z => (z.megaOnly ? false : colorPlayable(z)));
+    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + COLOR, origin: z.origin && z.origin + COLOR })) }))) };
     colorViews.set(p, v); originals.set(v, p);
   }
   return v;
+}
+/**
+ * Which puzzles of a game Color and Torus mode play, kept on this device: working it out reads every puzzle of every
+ * game (colour pictures, picture hashes), which made the first switch to those modes after a start slow. Kept per
+ * game as one character per puzzle ('1' plays), for this version of MomoGram and this revision of the game: a new
+ * or updated game, or an update of MomoGram, is worked out again.
+ */
+type ModeBits = { k: string; color?: string; torus?: string };
+let modeCache: Record<string, ModeBits> = {};
+let modeCacheDirty = false;
+export async function loadModeCache() { try { modeCache = (await storage.getCache<Record<string, ModeBits>>('modes')) ?? {}; } catch { modeCache = {}; } }
+function modeSet(p: Pack, m: 'color' | 'torus', test: (z: PackPuzzle) => boolean | null): Set<PackPuzzle> {
+  const all = p.levels.flatMap(l => l.puzzles);
+  const k = `${(window as any).MOMOGRAM_VERSION}|${packRev(p)}|${all.length}|${TORUS_GEN}`;
+  let e = modeCache[p.id];
+  if (!e || e.k !== k) e = modeCache[p.id] = { k };
+  let bits = e[m];
+  if (bits === undefined || bits.length !== all.length) {
+    let final = true;
+    bits = all.map(z => { const r = test(z); if (r === null) final = false; return r ? '1' : '0'; }).join('');
+    // a picture the colour solver hasn't decided yet: not kept, so it is tried again next time
+    if (final) {
+      e[m] = bits;
+      if (!modeCacheDirty) {
+        modeCacheDirty = true;
+        setTimeout(() => {
+          modeCacheDirty = false;
+          // games no longer here are dropped
+          const ids = new Set([STARTER.id, ...ctx.packs.map(x => x.id)]);
+          for (const id of Object.keys(modeCache)) if (!ids.has(id)) delete modeCache[id];
+          void storage.setCache('modes', modeCache).catch(() => {});
+        }, 1000);
+      }
+    }
+  }
+  const out = new Set<PackPuzzle>();
+  all.forEach((z, i) => { if (bits![i] === '1') out.add(z); });
+  return out;
 }
 export const TORUS = '@torus';
 /** Torus mode: the puzzles whose picture the torus numbers lead to without guessing (game/torus-check.ts) */
@@ -1108,7 +1148,8 @@ const torusViews = new WeakMap<Pack, Pack>();
 export function torusView(p: Pack): Pack {
   let v = torusViews.get(p);
   if (!v) {
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => torusState(z) === true).map(z => ({ ...z, mega: undefined, id: z.id + TORUS, origin: z.origin && z.origin + TORUS })) }))) };
+    const ok = modeSet(p, 'torus', z => torusState(z) === true);
+    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + TORUS, origin: z.origin && z.origin + TORUS })) }))) };
     torusViews.set(p, v); originals.set(v, p);
   }
   return v;
@@ -1121,7 +1162,8 @@ export function torusView(p: Pack): Pack {
 const COLOR_KEY = 'momogram.colorOk';
 let colorOkCache: Record<string, 0 | 1> = (() => { try { return JSON.parse(localStorage.getItem(COLOR_KEY) || '{}'); } catch { return {}; } })();
 let colorOkDirty = false;
-function colorPlayable(z: PackPuzzle): boolean {
+/** null: not decided yet (the solver's budget ran out, tried again later) */
+function colorPlayable(z: PackPuzzle): boolean | null {
   const cp = colorOf(z);
   if (!cp) return false;
   if (z.colorGame) return true;
@@ -1130,7 +1172,7 @@ function colorPlayable(z: PackPuzzle): boolean {
   const k = `1:${z.width}x${z.height}:${(hsh >>> 0).toString(36)}`;
   if (!(k in colorOkCache)) {
     const n = colorSolutionCount(cp, 30000);
-    if (n === null) return false; // budget exhausted: try again later, do not cache as unplayable
+    if (n === null) return null; // budget exhausted: try again later, do not cache as unplayable
     colorOkCache[k] = n === 1 ? 1 : 0;
     if (!colorOkDirty) { colorOkDirty = true; setTimeout(() => { colorOkDirty = false; try { localStorage.setItem(COLOR_KEY, JSON.stringify(colorOkCache)); } catch { /* full */ } }, 500); }
   }

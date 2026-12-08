@@ -10,10 +10,10 @@ let dbp: Promise<IDBDatabase> | null = null;
 
 function db(): Promise<IDBDatabase> {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2);
+    const r = indexedDB.open(DB, 3);
     r.onupgradeneeded = () => {
       const d = r.result;
-      for (const s of ['roms', 'packs', 'assets']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
+      for (const s of ['roms', 'packs', 'assets', 'cache']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s);
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -72,6 +72,9 @@ export const storage = {
   savePack: (p: Pack) => tx('packs', 'readwrite', s => s.put(p, p.id)),
   deletePack: (id: string) => tx('packs', 'readwrite', s => s.delete(id)),
   allPacks: () => tx<Pack[]>('packs', 'readonly', s => s.getAll()),
+  /** worked-out data kept on this device so it needn't be worked out again (any value, by name) */
+  getCache: <T>(key: string) => tx<T | undefined>('cache', 'readonly', s => s.get(key)),
+  setCache: (key: string, v: unknown) => tx('cache', 'readwrite', s => s.put(v, key)),
   // music and other binary files of a pack, keyed "packId/name". The same file in several packs (every game of a
   // series has the same title music; the Switch and 3DS versions of a game share pictures) is kept once: the
   // file itself is stored under "@<sha1>" and "packId/name" holds the string "@<sha1>". Files are compressed where
