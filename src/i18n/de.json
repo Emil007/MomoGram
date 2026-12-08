@@ -237,6 +237,8 @@
  "secPlay": "Spielen",
  "secControls": "Steuerung",
  "haptics": "Vibration",
+ "colorAssist": "Ähnliche Farben unterscheidbar",
+ "colorAssistHelp": "Color-Rätsel: schwer unterscheidbare Farben werden heller oder dunkler",
  "hapticsHelp": "Leichtes Vibrieren beim Werkzeugwechsel per Touch (einmal: Malen, zweimal: ✕)",
  "secLook": "Aussehen & Sprache",
  "secSave": "Profil & Spielstand",

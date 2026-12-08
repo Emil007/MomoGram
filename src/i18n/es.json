@@ -237,6 +237,8 @@
  "secPlay": "Juego",
  "secControls": "Controles",
  "haptics": "Vibración",
+ "colorAssist": "Distinguir colores parecidos",
+ "colorAssistHelp": "Puzles Color: los colores difíciles de distinguir se aclaran u oscurecen",
  "hapticsHelp": "Una vibración leve al cambiar de herramienta con el dedo (una: rellenar, dos: ✕)",
  "secLook": "Aspecto e idioma",
  "secSave": "Perfil y partida",

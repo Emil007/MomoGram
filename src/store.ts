@@ -205,6 +205,7 @@ export interface Settings {
   quickTool?: boolean; // a tap beside the puzzle switches between filling and crossing
   uiSounds?: boolean; // soft sounds for menu buttons (off: only the board's own)
   haptics?: boolean; // a light buzz when the tool changes by touch (default on)
+  colorAssist?: boolean; // Color puzzles: colours hard to tell apart are moved apart (default on)
   musicMode: 'random-pack' | 'random-all' | 'fixed'; // in-game music
   mega: boolean; // the whole game in Mega mode
   /** just for fun: PixELO, points, par times and rankings are hidden (still saved and synced as usual) */
@@ -214,7 +215,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   lang: '', music: true, musicVolume: 0.7, sfx: true, hints: 'ask', unlockAll: false,
   normalStyle: 'stage_jazz_SEQ', freeStyle: 'stage_musicbox_SEQ', lefty: false, showTimer: true,
-  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, musicMode: 'random-pack', mega: false, blind: false,
+  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: true, musicMode: 'random-pack', mega: false, blind: false,
 };
 
 function readJson<T>(k: string, def: T): T {
@@ -223,7 +224,7 @@ function readJson<T>(k: string, def: T): T {
 
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
-const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
+const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'colorAssist', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
 export function saveSettings() {
   const old = localStorage.getItem('momogram.settings');
   localStorage.setItem('momogram.settings', JSON.stringify(settings));

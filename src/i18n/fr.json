@@ -237,6 +237,8 @@
  "secPlay": "Jeu",
  "secControls": "Commandes",
  "haptics": "Vibration",
+ "colorAssist": "Distinguer les couleurs proches",
+ "colorAssistHelp": "Puzzles Color : les couleurs difficiles à distinguer deviennent plus claires ou plus foncées",
  "hapticsHelp": "Une légère vibration quand l'outil change au toucher (une : remplir, deux : ✕)",
  "secLook": "Apparence et langue",
  "secSave": "Profil et sauvegarde",

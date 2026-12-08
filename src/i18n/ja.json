@@ -237,6 +237,8 @@
  "secPlay": "プレイ",
  "secControls": "操作",
  "haptics": "振動",
+ "colorAssist": "似た色を見分けやすく",
+ "colorAssistHelp": "カラーパズル：見分けにくい色を明るく、または暗くします",
  "hapticsHelp": "タッチで道具を切り替えると軽く振動します（1回：塗り、2回：×）",
  "secLook": "表示と言語",
  "secSave": "プロフィールとセーブ",

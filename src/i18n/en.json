@@ -237,6 +237,8 @@
  "secPlay": "Playing",
  "secControls": "Controls",
  "haptics": "Vibration",
+ "colorAssist": "Tell similar colours apart",
+ "colorAssistHelp": "Color puzzles: colours that are hard to tell apart get lighter or darker",
  "hapticsHelp": "A light buzz when the tool changes by touch (one: filling, two: ✕)",
  "secLook": "Look & language",
  "secSave": "Profile & save",

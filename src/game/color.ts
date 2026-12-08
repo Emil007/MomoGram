@@ -45,7 +45,7 @@ export function colorOf(z: PackPuzzle, max = z.colorGame ? 32 : MAX_COLORS): Col
   if (pal.length < 2 && !z.colorGame) return null;
   // MomoGram's own colour versions: only when every colour can be told apart at a glance
   if (!z.colorGame && minDistance(pal) < 70) return null;
-  return { w, h, palette: pal, cells };
+  return { w, h, palette: colorAssist ? distinctPalette(pal) : pal, cells };
 }
 
 /** the clue of a line of colour cells (0 = empty, k + 1 = colour k) */
@@ -204,6 +204,49 @@ export function inkOn(hex: string): string {
   const lin = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
   return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#111111' : '#ffffff';
+}
+
+/** option "tell similar colours apart" (on by default) */
+let colorAssist = true;
+export function setColorAssist(on: boolean) { colorAssist = on; }
+
+/** CIE Lab difference (ΔE 1976) below which two colours count as hard to tell apart */
+const DISTINCT = 30;
+function lab(c: string): number[] {
+  const lin = (v: number) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = toRgb(c).map(lin);
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), y = f(r * 0.2126 + g * 0.7152 + b * 0.0722), z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const deltaE = (a: string, b: string) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+const minDeltaE = (c: string, others: string[]) => others.reduce((m, o) => Math.min(m, deltaE(c, o)), Infinity);
+const toRgb = (c: string) => { const n = parseInt(c.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const toHex = (v: number[]) => '#' + v.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+/**
+ * A game's palette with colours that are hard to tell apart moved apart: a colour too close to an earlier one is
+ * made lighter or darker (whichever gets it further from all the others first), as little as needed. The games
+ * have such an option themselves ("colour support"); colours far enough apart stay as they are.
+ */
+export function distinctPalette(pal: string[]): string[] {
+  if (pal.length < 2) return pal;
+  const out = [...pal];
+  for (let i = 1; i < out.length; i++) {
+    const earlier = out.slice(0, i), later = pal.slice(i + 1);
+    if (minDeltaE(out[i], earlier) >= DISTINCT) continue;
+    const base = toRgb(out[i]);
+    let best = out[i], bestD = minDeltaE(out[i], earlier);
+    for (let step = 1; step <= 8 && bestD < DISTINCT; step++) {
+      for (const to of [255, 0]) {
+        const c = toHex(base.map(x => x + (to - x) * step * 0.08));
+        // far from the earlier colours, and not onto a later one
+        const d = Math.min(minDeltaE(c, earlier), minDeltaE(c, later));
+        if (d > bestD) { best = c; bestD = d; }
+      }
+    }
+    out[i] = best;
+  }
+  return out;
 }
 
 /** the smallest difference between two colours of a palette (in a perceptual RGB distance) */
