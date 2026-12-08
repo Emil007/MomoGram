@@ -96,6 +96,8 @@ foreach ([
 ] as $sql) $db->exec($sql);
 // packs stored as pack.json + files by hash ("split") instead of one zip: their file list (name, hash, size, music)
 try { $db->exec("ALTER TABLE momo_packs ADD COLUMN assets $big"); } catch (Throwable $e) { /* there already */ }
+// an admin can lock an account: it can't log in or sync until unlocked (its progress stays)
+try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAULT 0'); } catch (Throwable $e) { /* there already */ }
 
 /** remove stored files no pack refers to any more */
 function sweepBlobs(): void {
@@ -175,8 +177,9 @@ function user(): array {
   global $now;
   $t = $_SERVER['HTTP_X_MOMO_TOKEN'] ?? '';
   if ($t === '') fail('login', 401);
-  $u = q('SELECT u.id, u.name, u.admin, t.used FROM momo_tokens t JOIN momo_users u ON u.id = t.user_id WHERE t.hash = ?', [hash('sha256', $t)])->fetch();
+  $u = q('SELECT u.id, u.name, u.admin, u.locked, t.used FROM momo_tokens t JOIN momo_users u ON u.id = t.user_id WHERE t.hash = ?', [hash('sha256', $t)])->fetch();
   if (!$u) fail('login', 401);
+  if (!empty($u['locked'])) fail('locked', 401);
   if (substr($u['used'], 0, 10) !== substr($now, 0, 10)) q('UPDATE momo_tokens SET used = ? WHERE hash = ?', [$now, hash('sha256', $t)]);
   return $u;
 }
@@ -215,6 +218,7 @@ switch ($a) {
     $u = q('SELECT * FROM momo_users WHERE LOWER(name) = LOWER(?)', [trim((string)($b['name'] ?? ''))])->fetch();
     $pass = (string)($b['password'] ?? '');
     if (strlen($pass) > 1024 || !$u || !password_verify($pass, $u['pass'])) { noteFail(); fail('wrong', 403); }
+    if (!empty($u['locked'])) fail('locked', 403);
     if (password_needs_rehash($u['pass'], PASSWORD_DEFAULT)) q('UPDATE momo_users SET pass = ? WHERE id = ?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $u['id']]);
     out(['token' => newToken((int)$u['id']), 'user' => userOut($u)]);
   }
@@ -242,7 +246,49 @@ switch ($a) {
   case 'users': {
     $u = user();
     if (!$u['admin']) fail('owner', 403);
-    out(['users' => array_map(fn($r) => ['name' => $r['name'], 'admin' => (bool)$r['admin'], 'created' => $r['created']], q('SELECT name, admin, created FROM momo_users ORDER BY id')->fetchAll())]);
+    $rows = q('SELECT u.id, u.name, u.admin, u.locked, u.created, (SELECT MAX(t.used) FROM momo_tokens t WHERE t.user_id = u.id) AS seen, (SELECT s.updated FROM momo_saves s WHERE s.user_id = u.id) AS saved FROM momo_users u ORDER BY u.id')->fetchAll();
+    out(['users' => array_map(fn($r) => ['name' => $r['name'], 'admin' => (bool)$r['admin'], 'locked' => (bool)$r['locked'], 'created' => $r['created'], 'seen' => max((string)$r['seen'], (string)$r['saved']) ?: null, 'me' => (int)$r['id'] === (int)$u['id']], $rows), 'max' => MAX_USERS]);
+  }
+  // an admin makes an account: the only way in when config.php has no invite code
+  case 'user_add': {
+    $u = user(); $b = body();
+    if (!$u['admin']) fail('owner', 403);
+    $name = trim((string)($b['name'] ?? ''));
+    $pass = (string)($b['password'] ?? '');
+    if ($name === '' || mb_strlen($name) > 64) fail('name');
+    if (strlen($pass) < 6 || strlen($pass) > 1024) fail('password');
+    $hash = password_hash($pass, PASSWORD_DEFAULT);
+    withLock('momogram_reg', function () use ($name, $hash) {
+      global $now;
+      if (q('SELECT id FROM momo_users WHERE LOWER(name) = LOWER(?)', [$name])->fetch()) fail('taken', 409);
+      if ((int)q('SELECT COUNT(*) AS n FROM momo_users')->fetch()['n'] >= MAX_USERS) fail('full', 403, ['max' => MAX_USERS]);
+      q('INSERT INTO momo_users (name, pass, admin, created) VALUES (?, ?, 0, ?)', [$name, $hash, $now]);
+    });
+    out(['ok' => true]);
+  }
+  // lock or unlock an account (not your own): a locked one is logged out everywhere and can't log in
+  case 'user_lock': {
+    $u = user(); $b = body();
+    if (!$u['admin']) fail('owner', 403);
+    $who = q('SELECT id FROM momo_users WHERE name = ?', [(string)($b['name'] ?? '')])->fetch();
+    if (!$who) fail('missing', 404);
+    if ((int)$who['id'] === (int)$u['id']) fail('self', 403);
+    $on = !empty($b['locked']);
+    q('UPDATE momo_users SET locked = ? WHERE id = ?', [$on ? 1 : 0, $who['id']]);
+    if ($on) q('DELETE FROM momo_tokens WHERE user_id = ?', [$who['id']]);
+    out(['ok' => true, 'locked' => $on]);
+  }
+  // delete an account (not your own) with its save; packs it uploaded stay for everyone
+  case 'user_delete': {
+    $u = user(); $b = body();
+    if (!$u['admin']) fail('owner', 403);
+    $who = q('SELECT id FROM momo_users WHERE name = ?', [(string)($b['name'] ?? '')])->fetch();
+    if (!$who) fail('missing', 404);
+    if ((int)$who['id'] === (int)$u['id']) fail('self', 403);
+    q('DELETE FROM momo_tokens WHERE user_id = ?', [$who['id']]);
+    q('DELETE FROM momo_saves WHERE user_id = ?', [$who['id']]);
+    q('DELETE FROM momo_users WHERE id = ?', [$who['id']]);
+    out(['ok' => true]);
   }
   case 'set_password': {
     $u = user(); $b = body();

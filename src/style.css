@@ -858,3 +858,11 @@ body.dark .player-card { border-color: #4a5563; }
 .rec-line .rec-info { color: var(--muted); }
 .news .news-thanks { margin: 0 0 .6rem; }
 .news > .btn:not(.primary) { margin-bottom: .5rem; }
+.acct-list { display: flex; flex-direction: column; gap: .4rem; margin-bottom: .7rem; max-height: 60vh; overflow: auto; }
+.acct { display: flex; align-items: center; gap: .6rem; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; padding: .4rem .6rem; }
+.acct.locked { opacity: .7; }
+.acct-who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.acct-who small { color: var(--muted); }
+.acct-actions { display: flex; gap: .3rem; }
+.acct-actions .btn.small { padding: .25rem .5rem; }
+.panel > .btn, .acct-list + .btn { margin-bottom: .4rem; }

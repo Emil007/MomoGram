@@ -506,5 +506,19 @@
  "recordDeleteAsk": "サーバー上のすべての記録を削除しますか？",
  "recordDeleted": "{n}件の記録を削除しました",
  "recordYes": "協力する",
- "recordThanks": "ありがとうございます！オプションでいつでもオフにできます。"
+ "recordThanks": "ありがとうございます！オプションでいつでもオフにできます。",
+ "recordServerOpt": "サーバーで記録を受け付ける（管理者）",
+ "recordServerHelp": "オフ：何もアップロード・保存されません。プレイヤーの設定はそのままで、再びオンにすると次のクリアからまた記録されます。",
+ "recordPausedNote": "現在サーバーは受け付けていません",
+ "accountLocked": "ロック中",
+ "accountSeen": "最終 {d}",
+ "accountLock": "ロック",
+ "accountUnlock": "ロック解除",
+ "accountDelete": "アカウントを削除",
+ "accountDeleteAsk": "{name} とその進行状況をサーバーから削除しますか？アップロードしたパックは残ります。",
+ "accountNew": "新しいアカウント",
+ "accountNewName": "新しいアカウントの名前",
+ "accountCreated": "アカウント {name} を作成しました。ログインできます。",
+ "err.locked": "このアカウントはロックされています。サーバー管理者に問い合わせてください。",
+ "err.self": "自分のアカウントにはできません。"
 }

@@ -506,5 +506,19 @@
  "recordDeleteAsk": "¿Borrar todas tus grabaciones del servidor?",
  "recordDeleted": "{n} grabaciones borradas",
  "recordYes": "Me apunto",
- "recordThanks": "¡Gracias! Puedes desactivarlo en las opciones cuando quieras."
+ "recordThanks": "¡Gracias! Puedes desactivarlo en las opciones cuando quieras.",
+ "recordServerOpt": "El servidor acepta grabaciones (admin)",
+ "recordServerHelp": "Desactivado: no se sube ni se guarda nada. Los jugadores conservan su opción; al reactivarlo, sus siguientes partidas vuelven a grabarse.",
+ "recordPausedNote": "el servidor no acepta ninguna ahora",
+ "accountLocked": "bloqueada",
+ "accountSeen": "última vez {d}",
+ "accountLock": "Bloquear",
+ "accountUnlock": "Desbloquear",
+ "accountDelete": "Borrar cuenta",
+ "accountDeleteAsk": "¿Borrar a {name} y su progreso del servidor? Los paquetes que subió se quedan.",
+ "accountNew": "Nueva cuenta",
+ "accountNewName": "Nombre de la nueva cuenta",
+ "accountCreated": "Cuenta {name} creada. Ya puede iniciar sesión.",
+ "err.locked": "Esta cuenta está bloqueada. Pregunta al administrador del servidor.",
+ "err.self": "No puedes hacerlo con tu propia cuenta."
 }

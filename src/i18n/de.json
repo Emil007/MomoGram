@@ -506,5 +506,19 @@
  "recordDeleteAsk": "Alle deine Aufzeichnungen am Server löschen?",
  "recordDeleted": "{n} Aufzeichnungen gelöscht",
  "recordYes": "Ich helfe mit",
- "recordThanks": "Danke! Abschalten kannst du es jederzeit in den Optionen."
+ "recordThanks": "Danke! Abschalten kannst du es jederzeit in den Optionen.",
+ "recordServerOpt": "Server nimmt Aufzeichnungen an (Admin)",
+ "recordServerHelp": "Aus: Es wird nichts hochgeladen oder behalten. Die Spieler behalten ihre Einstellung; schaltest du wieder ein, werden ihre nächsten Lösungen wieder aufgezeichnet.",
+ "recordPausedNote": "der Server nimmt gerade keine an",
+ "accountLocked": "gesperrt",
+ "accountSeen": "zuletzt {d}",
+ "accountLock": "Sperren",
+ "accountUnlock": "Entsperren",
+ "accountDelete": "Konto löschen",
+ "accountDeleteAsk": "{name} samt Spielstand am Server löschen? Hochgeladene Packs bleiben.",
+ "accountNew": "Neues Konto",
+ "accountNewName": "Name des neuen Kontos",
+ "accountCreated": "Konto {name} angelegt. Es kann sich jetzt einloggen.",
+ "err.locked": "Dieses Konto ist gesperrt. Frag den Admin des Servers.",
+ "err.self": "Das geht nicht mit deinem eigenen Konto."
 }

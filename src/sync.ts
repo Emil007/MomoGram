@@ -219,7 +219,11 @@ export async function refreshScores(): Promise<Scores | null> {
 }
 
 // ---- admin ----
-export async function serverUsers(): Promise<Array<{ name: string; admin: boolean }>> { return (await call('users')).users; }
+export interface ServerUser { name: string; admin: boolean; locked?: boolean; created?: string; seen?: string | null; me?: boolean }
+export async function serverUsers(): Promise<ServerUser[]> { return (await call('users')).users; }
+export async function addUser(name: string, password: string) { await call('user_add', { json: { name, password } }); }
+export async function lockUser(name: string, locked: boolean) { await call('user_lock', { json: { name, locked } }); }
+export async function deleteUser(name: string) { await call('user_delete', { json: { name } }); }
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
 // ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
@@ -337,7 +341,9 @@ export async function sendRecording(rec: unknown): Promise<void> {
   }
   try { if (queue.length) localStorage.setItem(TQ(), JSON.stringify(queue.slice(-20))); else localStorage.removeItem(TQ()); } catch { /* full */ }
 }
-/** how many recordings of yours the server keeps */
-export async function recordingCount(): Promise<number> { return (await telemetryCall('count')).n ?? 0; }
+/** how many recordings of yours the server keeps, and whether it takes new ones (an admin can stop that) */
+export async function recordingCount(): Promise<{ n: number; paused: boolean }> { const r = await telemetryCall('count'); return { n: r.n ?? 0, paused: !!r.paused }; }
+/** admins: stop or start taking recordings on this server (players keep their option) */
+export async function pauseRecordings(on: boolean): Promise<boolean> { return !!(await telemetryCall('pause', { on })).paused; }
 /** delete all your recordings on the server (and the ones still waiting on this device) */
 export async function deleteRecordings(): Promise<number> { localStorage.removeItem(TQ()); return (await telemetryCall('delete', {})).deleted ?? 0; }

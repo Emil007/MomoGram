@@ -25,7 +25,13 @@ It's a single PHP file. You need PHP 7.4 or newer with PDO and mbstring, and eit
 4. **Turn on HTTPS.** Use **SSL/TLS Certificates → Let's Encrypt**. The web version of MomoGram can only connect over HTTPS.
 5. **Connect the app.** In MomoGram, go to **Options → Server**, enter the address without `https://` (it is always HTTPS; e.g. `example.com/momogram`) and tap **Connect**. Then create an account with the invite code. On your other devices, log in with the same name and password.
 
-The first account created is the admin. The admin can delete any pack on the server (everyone else only their own) and, under Options → Server → Accounts, set a new password for someone who forgot theirs. That logs the account out on all devices except the admin's own current one.
+The first account created is the admin. The admin can delete any pack on the server (everyone else only their own) and, under Options → Server → Accounts:
+- **create accounts** (no invite code needed: with the invite code removed from `config.php` after your own account exists, this is the only way in),
+- set a **new password** for someone who forgot theirs (logs that account out on all devices except the admin's own current one),
+- **lock** an account (logged out everywhere, can't log in or sync; its progress stays) and unlock it again,
+- **delete** an account with its progress (packs it uploaded stay).
+
+The admin's own account can't be locked or deleted. Under Options → Server the admin can also stop the server taking play recordings; the players keep their option, and their recordings start again when it's switched back on.
 
 ## Where the data goes
 

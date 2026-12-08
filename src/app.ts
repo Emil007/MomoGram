@@ -2145,15 +2145,42 @@ function serverSection(): HTMLElement {
   return box;
 }
 
-/** admin: the server's accounts; set a new password for someone who forgot theirs */
+/** admin: the server's accounts. A new password for someone who forgot theirs, lock / unlock, delete, and new
+ * accounts (with no invite code in config.php the only way in). Your own account can't be locked or deleted. */
 async function accountsDialog() {
-  let users: Array<{ name: string; admin: boolean }> = [];
-  try { users = await Sync.serverUsers(); } catch (e) { await message(serverError(e)); return; }
-  choose(t('accounts'), [...users.map(u => [(u.admin ? '★ ' : '') + u.name + ' · ' + t('newPassword'), async () => {
-    const pw = await askText(t('newPasswordFor', { name: u.name }), '');
-    if (!pw) return;
-    try { await Sync.setPassword(u.name, pw); await message(t('passwordSet', { name: u.name })); } catch (e) { await message(serverError(e)); }
-  }] as [string, () => void]), [t('back'), () => {}]]);
+  let users: Sync.ServerUser[] = [];
+  const load = async () => { try { users = await Sync.serverUsers(); return true; } catch (e) { await message(serverError(e)); return false; } };
+  if (!(await load())) return;
+  panel((box, close) => {
+    const act = async (fn: () => Promise<unknown>, done?: string) => {
+      try { await fn(); if (done) await message(done); } catch (e) { await message(serverError(e)); }
+      if (await load()) draw();
+    };
+    const draw = () => {
+      const when = (d?: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
+      box.replaceChildren(h('h3', {}, '👥 ' + t('accounts')),
+        h('div', { class: 'acct-list' }, ...users.map(u => h('div', { class: 'acct' + (u.locked ? ' locked' : '') },
+          h('div', { class: 'acct-who' }, h('b', {}, (u.admin ? '★ ' : '') + u.name + (u.me ? ' (' + t('you') + ')' : '')),
+            h('small', {}, (u.locked ? '🔒 ' + t('accountLocked') + ' · ' : '') + t('accountSeen', { d: when(u.seen) }))),
+          h('div', { class: 'acct-actions' },
+            h('button', { class: 'btn small', title: t('newPassword'), onClick: async () => {
+              const pw = await askText(t('newPasswordFor', { name: u.name }), '');
+              if (pw) await act(() => Sync.setPassword(u.name, pw), t('passwordSet', { name: u.name }));
+            } }, '🔑'),
+            u.me ? null : h('button', { class: 'btn small', title: u.locked ? t('accountUnlock') : t('accountLock'), onClick: () => act(() => Sync.lockUser(u.name, !u.locked)) }, u.locked ? '🔓' : '🔒'),
+            u.me ? null : h('button', { class: 'btn small danger', title: t('accountDelete'), onClick: async () => {
+              if (await confirmBox(t('accountDeleteAsk', { name: u.name }), t('accountDelete'), true)) await act(() => Sync.deleteUser(u.name));
+            } }, '🗑'))))),
+        h('button', { class: 'btn', onClick: async () => {
+          const name = (await askText(t('accountNewName'), ''))?.trim();
+          if (!name) return;
+          const pw = await askText(t('newPasswordFor', { name }), '');
+          if (pw) await act(() => Sync.addUser(name, pw), t('accountCreated', { name }));
+        } }, '＋ ' + t('accountNew')),
+        h('button', { class: 'btn primary', onClick: close }, t('ok')));
+    };
+    draw();
+  });
 }
 
 /** switch, create, rename or delete profiles */
@@ -2330,15 +2357,27 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
   queueMicrotask(() => Snd.onChange(on));
 }
 
-/** Options → server: the opt-in play recordings, how many the server keeps, and deleting them */
+/** Options → server: the opt-in play recordings, how many the server keeps, and deleting them. Admins can stop the
+ * server taking new ones (the players' option stays; while stopped, solves are simply not kept). */
 function recordingsRow(row: (label: string, ctl: Node, note?: string) => HTMLElement, toggle: (key: keyof typeof settings, after?: () => void) => HTMLElement): HTMLElement {
   const info = h('small', { class: 'rec-info' });
   const del = h('button', { class: 'btn small', onClick: async () => {
     if (!(await confirmBox(t('recordDeleteAsk'), t('recordDelete')))) return;
     try { const n = await Sync.deleteRecordings(); info.textContent = t('recordDeleted', { n }); } catch { info.textContent = t('scoresOffline'); }
   } }, t('recordDelete'));
-  void Sync.recordingCount().then(n => { info.textContent = t('recordCount', { n }); }).catch(() => { info.textContent = ''; });
-  return h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info, del));
+  const box = h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info, del));
+  void Sync.recordingCount().then(({ n, paused }) => {
+    info.textContent = t('recordCount', { n }) + (paused ? ' · ' + t('recordPausedNote') : '');
+    if (!Sync.account()?.admin) return;
+    // admins: the server takes recordings (on) or not (off)
+    const sw = h('button', { class: 'switch' + (paused ? '' : ' on'), role: 'switch', 'aria-checked': String(!paused), onClick: async () => {
+      const want = sw.classList.contains('on'); // on → pause
+      try { const now = await Sync.pauseRecordings(want); sw.classList.toggle('on', !now); sw.setAttribute('aria-checked', String(!now)); info.textContent = t('recordCount', { n }) + (now ? ' · ' + t('recordPausedNote') : ''); }
+      catch { info.textContent = t('scoresOffline'); }
+    } }, h('i'));
+    box.append(row(t('recordServerOpt'), sw, t('recordServerHelp')));
+  }).catch(() => { info.textContent = ''; });
+  return box;
 }
 
 function optionsScreen() {

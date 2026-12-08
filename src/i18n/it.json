@@ -506,5 +506,19 @@
  "recordDeleteAsk": "Eliminare tutte le tue registrazioni sul server?",
  "recordDeleted": "{n} registrazioni eliminate",
  "recordYes": "Ci sto",
- "recordThanks": "Grazie! Puoi disattivarlo in qualsiasi momento nelle opzioni."
+ "recordThanks": "Grazie! Puoi disattivarlo in qualsiasi momento nelle opzioni.",
+ "recordServerOpt": "Il server accetta registrazioni (admin)",
+ "recordServerHelp": "Disattivato: non viene caricato né conservato nulla. I giocatori mantengono la loro opzione; riattivandolo, le loro prossime soluzioni vengono di nuovo registrate.",
+ "recordPausedNote": "al momento il server non ne accetta",
+ "accountLocked": "bloccato",
+ "accountSeen": "ultimo accesso {d}",
+ "accountLock": "Blocca",
+ "accountUnlock": "Sblocca",
+ "accountDelete": "Elimina account",
+ "accountDeleteAsk": "Eliminare {name} e i suoi progressi dal server? I pacchetti caricati restano.",
+ "accountNew": "Nuovo account",
+ "accountNewName": "Nome del nuovo account",
+ "accountCreated": "Account {name} creato. Ora può accedere.",
+ "err.locked": "Questo account è bloccato. Chiedi all'amministratore del server.",
+ "err.self": "Non puoi farlo con il tuo account."
 }

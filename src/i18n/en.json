@@ -506,5 +506,19 @@
  "recordDeleteAsk": "Delete all your recordings on the server?",
  "recordDeleted": "{n} recordings deleted",
  "recordYes": "Count me in",
- "recordThanks": "Thank you! You can turn it off in the options at any time."
+ "recordThanks": "Thank you! You can turn it off in the options at any time.",
+ "recordServerOpt": "Server takes recordings (admin)",
+ "recordServerHelp": "Off: nothing is uploaded or kept. The players keep their option; when you turn this on again, their next solves are recorded again.",
+ "recordPausedNote": "the server takes none at the moment",
+ "accountLocked": "locked",
+ "accountSeen": "last seen {d}",
+ "accountLock": "Lock",
+ "accountUnlock": "Unlock",
+ "accountDelete": "Delete account",
+ "accountDeleteAsk": "Delete {name} and their progress on the server? Packs they uploaded stay.",
+ "accountNew": "New account",
+ "accountNewName": "Name of the new account",
+ "accountCreated": "Account {name} created. They can log in now.",
+ "err.locked": "This account is locked. Ask the server admin.",
+ "err.self": "You can't do that to your own account."
 }

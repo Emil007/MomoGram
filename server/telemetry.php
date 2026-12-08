@@ -6,6 +6,7 @@
 // people really play. Delete this file to switch the feature off for everyone.
 //   POST ?a=add     one recording (JSON)           GET ?a=count   how many of yours are kept
 //   POST ?a=delete  delete all of yours            GET ?a=export  all recordings, gzip (admins only)
+//   POST ?a=pause   {on: true|false}: stop / start taking recordings (admins only; the players' option stays as it is)
 declare(strict_types=1);
 
 const REC_MAX = 2 * 1024 * 1024; // one recording: a 50×50 with every move is far below this
@@ -38,22 +39,26 @@ if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') $db->exec('PRAGMA busy
 
 $tok = (string)($_SERVER['HTTP_X_MOMO_TOKEN'] ?? '');
 if ($tok === '') fail('login', 401);
-$st = $db->prepare('SELECT u.id, u.name, u.admin FROM momo_tokens t JOIN momo_users u ON u.id = t.user_id WHERE t.hash = ?');
+$st = $db->prepare('SELECT u.* FROM momo_tokens t JOIN momo_users u ON u.id = t.user_id WHERE t.hash = ?');
 $st->execute([hash('sha256', $tok)]);
 $user = $st->fetch();
 if (!$user) fail('login', 401);
+if (!empty($user['locked'])) fail('locked', 401); // locked by an admin (api.php)
 
 $dir = "$dataDir/telemetry";
 if (!is_dir($dir) && !@mkdir($dir, 0770, true)) fail('setup', 500);
 /** every recording file, oldest first */
 $files = function () use ($dir): array { $f = glob("$dir/*.ndjson.gz") ?: []; sort($f); return $f; };
 /** the lines of one file (gzip members one after another read as one stream) */
-$lines = function (string $f): array { $s = @gzdecode((string)file_get_contents($f)); return $s === false || $s === '' ? [] : explode("\n", rtrim($s, "\n")); };
+$lines = function (string $f): array { $l = @gzfile($f); return $l ? array_values(array_filter(array_map(fn($x) => rtrim($x, "\n"), $l), fn($x) => $x !== '')) : []; };
 $lock = fopen("$dir/.lock", 'c');
+// an admin can stop taking recordings: they are answered and dropped (nothing kept, nothing queued on the devices)
+$paused = is_file("$dir/.paused");
 
 switch ((string)($_GET['a'] ?? '')) {
   case 'add': {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);
+    if ($paused) out(['ok' => true, 'paused' => true]);
     $raw = (string)file_get_contents('php://input');
     if (strlen($raw) > REC_MAX) fail('size', 413);
     $rec = json_decode($raw, true);
@@ -71,7 +76,7 @@ switch ((string)($_GET['a'] ?? '')) {
     $n = 0;
     $needle = '"user":' . json_encode((string)$user['name'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ',';
     foreach ($files() as $f) foreach ($lines($f) as $l) if (strncmp($l, '{' . $needle, strlen($needle) + 1) === 0) $n++;
-    out(['n' => $n]);
+    out(['n' => $n, 'paused' => $paused]);
   }
   case 'delete': {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);
@@ -85,6 +90,13 @@ switch ((string)($_GET['a'] ?? '')) {
     }
     flock($lock, LOCK_UN);
     out(['deleted' => $gone]);
+  }
+  case 'pause': {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);
+    if (empty($user['admin'])) fail('admin', 403);
+    $b = json_decode((string)file_get_contents('php://input'), true);
+    if (!empty($b['on'])) { if (!@touch("$dir/.paused")) fail('write', 500); } else @unlink("$dir/.paused");
+    out(['paused' => is_file("$dir/.paused")]);
   }
   case 'export': {
     if (empty($user['admin'])) fail('admin', 403);

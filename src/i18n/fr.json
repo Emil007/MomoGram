@@ -506,5 +506,19 @@
  "recordDeleteAsk": "Supprimer tous tes enregistrements sur le serveur ?",
  "recordDeleted": "{n} enregistrements supprimés",
  "recordYes": "Je participe",
- "recordThanks": "Merci ! Tu peux le désactiver à tout moment dans les options."
+ "recordThanks": "Merci ! Tu peux le désactiver à tout moment dans les options.",
+ "recordServerOpt": "Le serveur accepte les enregistrements (admin)",
+ "recordServerHelp": "Désactivé : rien n'est envoyé ni conservé. Les joueurs gardent leur option ; quand tu le réactives, leurs prochaines parties sont de nouveau enregistrées.",
+ "recordPausedNote": "le serveur n'en accepte aucun pour l'instant",
+ "accountLocked": "bloqué",
+ "accountSeen": "vu le {d}",
+ "accountLock": "Bloquer",
+ "accountUnlock": "Débloquer",
+ "accountDelete": "Supprimer le compte",
+ "accountDeleteAsk": "Supprimer {name} et sa progression du serveur ? Les packs envoyés restent.",
+ "accountNew": "Nouveau compte",
+ "accountNewName": "Nom du nouveau compte",
+ "accountCreated": "Compte {name} créé. Il peut se connecter.",
+ "err.locked": "Ce compte est bloqué. Demande à l'admin du serveur.",
+ "err.self": "Impossible avec ton propre compte."
 }
