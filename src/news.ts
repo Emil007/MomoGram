@@ -17,12 +17,12 @@ export const NEWS: News[] = [
     en: [
       'Torus mode, the fourth way to play: the board has no edges. A row goes on at the other side, so a block can run over the edge. Every Torus puzzle is checked: the numbers lead to the picture without guessing.',
       'Drag the numbers to roll the board around, so a block over the edge stands in one piece (Ctrl + arrows, I J K L, or the right stick). A tutorial and a techniques lesson show how it works.',
-      'Your games are checked for Torus mode the first time you open it. Games that someone already checked come with the update from your server.',
+      'New imports are checked for Torus mode right away. Games imported before get their Torus puzzles with an update from your server.',
     ],
     de: [
       'Torus-Modus, die vierte Spielart: Das Feld hat keine Ränder. Eine Zeile geht auf der anderen Seite weiter, ein Block darf über den Rand laufen. Jedes Torus-Rätsel ist geprüft: Die Zahlen führen ohne Raten zum Bild.',
       'Zieh an den Zahlen, um das Feld zu rollen, dann steht ein Block über den Rand am Stück (Strg + Pfeile, I J K L oder der rechte Stick). Ein Tutorial und eine Technik-Lektion zeigen, wie es geht.',
-      'Deine Spiele werden beim ersten Öffnen des Modus geprüft. Spiele, die schon jemand geprüft hat, kommen als Update von deinem Server.',
+      'Neue Importe werden gleich für Torus geprüft. Früher importierte Spiele bekommen ihre Torus-Rätsel mit einem Update von deinem Server.',
     ],
   },
   {

@@ -12,7 +12,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { runTorusChecks, torusState, uncheckedTorus, TORUS_GEN, TorusPlan } from './game/torus-check';
+import { torusState } from './game/torus-check';
 import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf, nowIso } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
@@ -492,97 +492,9 @@ function refreshKnownPuzzles() {
 /** pack list changed (import, delete, editor): drop counts and rebuild the known-puzzle index */
 /** the pack objects the cached extras (animations, pictures) were loaded for */
 const extrasFor = new Map<string, Pack>();
-/**
- * Torus mode: which puzzles a game has in it is worked out once per game (game/torus-check.ts), and only on devices
- * where Torus mode has been opened (settings.torusUsed): until then nothing is checked and nothing is asked. The
- * answers go to the server with the pack, so only one player has to check a game: a game whose newer version on
- * the server has them is offered for download instead (enterTorus asks once for all of them). A game that is on the
- * server without them is checked and given a new revision only on the device of the player who uploaded it or an
- * admin (who then uploads it); everyone else uses the answers without a new revision, so the server copy stays the
- * one every device has.
- */
-let torusServerList: Promise<Sync.ServerPack[] | null> | null = null;
-const serverTorus = () => (torusServerList ??= Sync.account() ? Sync.serverPacks().catch(() => null) : Promise.resolve(null));
-/** the server's copy of a game, when it is newer and has the Torus answers */
-async function torusOnServer(p: Pack): Promise<Sync.ServerPack | null> {
-  const s = (await serverTorus())?.find(x => x.id === p.id);
-  return s && s.meta?.torus === TORUS_GEN && (s.meta?.rev ?? 1) > packRev(p) ? s : null;
-}
-async function torusPlan(p: Pack): Promise<TorusPlan> {
-  const a = Sync.account();
-  if (!a) return 'bump';
-  if (await torusOnServer(p)) return 'skip';
-  const list = await serverTorus();
-  if (!list) return a.admin || !Sync.knownServerRevs().has(p.id) ? 'bump' : 'keep';
-  const s = list.find(x => x.id === p.id);
-  return !s || a.admin || s.by === a.name ? 'bump' : 'keep';
-}
-/** the background check's progress, shown on the home screen in Torus mode */
-let torusProgress: { done: number; total: number } | null = null;
-let torusStatusEl: HTMLElement | null = null;
-function torusStatus(): HTMLElement | null {
-  if (!torusProgress) return null;
-  torusStatusEl = h('p', { class: 'torus-status', role: 'status' });
-  paintTorusStatus();
-  return torusStatusEl;
-}
-function paintTorusStatus() {
-  if (!torusStatusEl || !torusProgress) return;
-  torusStatusEl.textContent = '↻ ' + t('torusChecking', { a: torusProgress.done, b: torusProgress.total });
-}
-function startTorusChecks() {
-  if (!settings.torusUsed || torusProgress) return;
-  torusServerList = null;
-  const total = ctx.packs.filter(p => uncheckedTorus(p).length).length;
-  if (!total) return;
-  // set at once, so the home screen drawn next shows it (and is drawn again when the check is through)
-  torusProgress = { done: 0, total };
-  setTimeout(async () => {
-    await runTorusChecks(() => ctx.packs, torusPlan,
-      async (p, bump) => { if (bump) p.rev = newRev(); await storage.savePack(p); },
-      p => { torusViews.delete(p); invalidatePackCount(p.id); if (torusProgress) torusProgress.done++; paintTorusStatus(); });
-    torusProgress = null;
-    // the home screen in Torus mode shows the new puzzles
-    if (torusStatusEl?.isConnected) home();
-    torusStatusEl = null;
-  }, 300);
-}
-/**
- * Switching to Torus mode: the first time (on this device) and whenever games are unchecked, one question for all
- * of them: download the games whose server copy has the answers, and check the rest here.
- */
-async function enterTorus() {
-  const first = !settings.torusUsed;
-  if (first) { settings.torusUsed = true; saveSettings(); }
-  torusServerList = null;
-  const todo = ctx.packs.filter(p => uncheckedTorus(p).length);
-  if (todo.length) {
-    const fromServer: Sync.ServerPack[] = [];
-    for (const p of todo) { const s = await torusOnServer(p); if (s) fromServer.push(s); }
-    const here = todo.length - fromServer.length;
-    const pictures = todo.filter(p => !fromServer.some(s => s.id === p.id)).reduce((n, p) => n + uncheckedTorus(p).length, 0);
-    // about 10 ms a picture on a phone
-    const minutes = Math.max(1, Math.round(pictures * 0.01 / 60));
-    const text = [fromServer.length ? t('torusFromServer', { n: fromServer.length }) : '', here ? t('torusCheckHere', { n: here, m: minutes }) : ''].filter(Boolean).join(' ');
-    let go = false;
-    await choose(t('torusPrepare'), [
-      [fromServer.length ? t('torusDownloadAndCheck') : t('ok'), () => { go = true; }],
-      [t('later'), () => {}],
-    ], text);
-    if (!go) { if (first) offerTutorial('torus'); return; }
-    if (fromServer.length) {
-      const note = h('p', { class: 'torus-status', role: 'status' });
-      document.querySelector('.home-top')?.after(note);
-      try {
-        await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, fromServer, text => { note.textContent = '⬇ ' + text; });
-      } catch (e) { console.warn('torus download', e); }
-      note.remove();
-    }
-    startTorusChecks();
-    home();
-  }
-  if (first) offerTutorial('torus');
-}
+/** Torus mode: which puzzles a game has in it is worked out when the game is imported (game/torus-check.ts);
+ *  games imported before come with it when they are updated from the server */
+function enterTorus() { offerTutorial('torus'); }
 
 /** Torus mode's games: a game with fewer than ten Torus puzzles goes into one "Torus mix", where each such game is a level */
 const MIX_MIN = 10;
@@ -608,7 +520,6 @@ export function packsChanged() {
   refreshKnownPuzzles();
   // a game that came (back) brings the puzzles whose numbers are still of an older rating formula
   scheduleRebuild();
-  startTorusChecks();
 }
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 /** rated solves and points of an older formula (from a game just imported, or another device's save): soon redone */
@@ -640,8 +551,7 @@ export function home() {
     logo(),
     h('div', { class: 'home-progress' },
       h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (solved / total) * 100 : 0}%` })),
-      h('small', {}, t('solvedCount', { a: solved, b: total }))),
-    curMode() === 'torus' ? torusStatus() : null);
+      h('small', {}, t('solvedCount', { a: solved, b: total }))));
 
   const quick = h('div', { class: 'menu quick' },
     qPack ? h('button', { class: 'btn primary big', onClick: () => resumeQuick() }, h('b', {}, '▶ ' + t('continue')), h('small', {}, pickAny(qPack.title, packLang()))) : null,
@@ -688,7 +598,7 @@ function showNews() {
       const b = h('button', { class: 'btn', onClick: () => { settings.telemetry = true; saveSettings(); b.replaceWith(h('p', { class: 'fine news-thanks' }, '💙 ' + t('recordThanks'))); } }, '🎯 ' + t('recordYes'));
       box.append(b);
     }
-    if (news[0].action === 'torus' && curMode() !== 'torus') box.append(h('button', { class: 'btn', onClick: () => { mark(); newsOpen = false; close(); setMode('torus'); home(); void enterTorus(); } }, '↻ ' + t('torusTry')));
+    if (news[0].action === 'torus' && curMode() !== 'torus') box.append(h('button', { class: 'btn', onClick: () => { mark(); newsOpen = false; close(); setMode('torus'); home(); enterTorus(); } }, '↻ ' + t('torusTry')));
     box.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
     return () => { mark(); newsOpen = false; };
   });

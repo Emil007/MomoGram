@@ -1,9 +1,8 @@
 // Which puzzles are played in Torus mode. Every picture is checked once (game/torus.ts: the torus numbers lead to
 // it without guessing) and the answer is written into the pack: `PackPuzzle.torus` holds the check's version and a
 // hash of the picture, so a changed picture or a newer check is seen as unchecked. A game is checked when it is
-// imported; games imported before Torus mode existed are checked in the background, one at a time, on a worker
-// thread. A checked game gets a new revision, so it can be uploaded and other players' devices get the answers
-// with it instead of checking again.
+// imported (on a worker thread); the answers go to the server with the pack, so a game imported before Torus mode
+// gets them with an update from the server.
 import type { Pack, PackPuzzle } from '../packs/format';
 import { torusCheck } from './torus';
 
@@ -86,34 +85,4 @@ export function keepTorusMarks(fresh: Pack, old: Pack) {
     const m = had.get(z.id);
     if (m && !z.torus) { z.torus = m; if (torusState(z) === undefined) delete z.torus; }
   }
-}
-
-/**
- * The background check of stored games: one game after the other, the first one still unchecked. `packs()` gives
- * the current list (it changes with imports). `decide` says per game what to do: check it and give it a new
- * revision ("bump": a game only this device has, or the player who brings the answers to the server), check it
- * and keep its revision ("keep": the answers are used here, but the server copy stays the one everybody has), or
- * leave it ("skip": the server has a newer version with the answers, to be downloaded instead). `save` stores a
- * checked game; `checked` tells the app to show its Torus puzzles. Started again after an import.
- */
-export type TorusPlan = 'bump' | 'keep' | 'skip';
-let running = false;
-export async function runTorusChecks(packs: () => Pack[], decide: (p: Pack) => Promise<TorusPlan>, save: (p: Pack, bump: boolean) => Promise<void>, checked: (p: Pack) => void) {
-  if (running) return;
-  running = true;
-  const skipped = new Set<Pack>();
-  try {
-    for (;;) {
-      const p = packs().find(x => !skipped.has(x) && uncheckedTorus(x).length);
-      if (!p) break;
-      const plan = await decide(p);
-      if (plan === 'skip') { skipped.add(p); continue; }
-      const done = await checkPackTorus(p, () => packs().includes(p));
-      // the game was replaced meanwhile (imported again, updated): its new version is checked next round
-      if (!done || !packs().includes(p)) continue;
-      await save(p, plan === 'bump');
-      checked(p);
-      await new Promise(r => setTimeout(r, 50));
-    }
-  } finally { running = false; }
 }

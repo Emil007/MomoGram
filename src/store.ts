@@ -215,8 +215,6 @@ export interface Settings {
   newsSeen?: string;
   /** opt-in: send every move of a solve to the server (game/recorder.ts, server/telemetry.php) to tune the par times */
   telemetry?: boolean;
-  /** Torus mode was opened on this device: only from then on are games checked for it (game/torus-check.ts) */
-  torusUsed?: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -231,7 +229,7 @@ function readJson<T>(k: string, def: T): T {
 
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
-const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega', 'torusUsed'];
+const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
 export function saveSettings() {
   const old = localStorage.getItem('momogram.settings');
   localStorage.setItem('momogram.settings', JSON.stringify(settings));
