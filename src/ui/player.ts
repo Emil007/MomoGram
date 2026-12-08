@@ -74,7 +74,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
       big('PixELO', st.rated ? String(st.elo) + (st.rated < 15 ? '?' : '') : '–', st.rated ? t('statPeak', { n: st.peak }) + ' · ' + t('statRated', { n: st.rated }) : ''),
       big(t('pointsTab'), String(st.points ?? 0)),
       big(t('solvedTab'), String(st.solved), st.week ? t('thisWeek', { n: st.week }) : ''),
-      big(t('statTime'), formatTime(st.time ?? 0), st.records ? t('recordsN', { n: st.records }) : '')));
+      big(t('statTime'), playTime(st.time ?? 0), st.records ? t('recordsN', { n: st.records }) : '')));
 
     // ---- PixELO over time
     body.append(h('h2', { class: 'section-title' }, t('eloHistory')));
@@ -135,7 +135,9 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     const rows = h('div', { class: 'solve-rows' });
     for (const s of list.slice(0, shown)) {
       const l = label(s), my = myTime(s), gap = gapOf(s);
-      rows.append(h('div', { class: 'solve-row' + (self ? ' self' : '') },
+      // a tap on the row plays the puzzle (the player's time to beat is shown while playing); a game not here: not
+      const open = l.f ? () => { void playPuzzle(s.pack, s.pz, () => playerScreen(name, m, self, back)); } : undefined;
+      rows.append(h(l.f ? 'button' : 'div', { class: 'solve-row' + (self ? ' self' : '') + (l.f ? ' playable' : ''), ...(open ? { title: t('playThis'), onClick: open } : {}) },
         h('div', { class: 'sr-what' }, h('b', {}, l.id + (l.nm ? ' · ' + l.nm : '')), h('small', {}, [l.game, l.size].filter(Boolean).join(' · '))),
         // the player's time and medal, the points under them
         h('div', { class: 'sr-res' },
@@ -143,8 +145,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
           h('small', { class: 'sr-pts' + (listSort === 'points' ? ' key' : '') }, `${s.pts ?? 0} ${t('pointsShort')}`)),
         !self ? h('div', { class: 'sr-mine' + (gap !== undefined ? (gap > 0 ? ' worse' : ' better') : '') + (listSort === 'gap' ? ' key' : '') },
           h('small', {}, t('you') + (my?.ms !== undefined ? ' ' + formatTime(my.ms) : '')),
-          h('span', {}, gap === undefined ? (my ? '–' : t('notSolvedShort')) : (gap > 0 ? '+' : '−') + formatTime(Math.abs(gap)))) : null,
-        l.f ? h('button', { class: 'btn small play-it', title: t('playThis'), 'aria-label': t('playThis'), onClick: () => { void playPuzzle(s.pack, s.pz, () => playerScreen(name, m, self, back)); } }, '▶') : null));
+          h('span', {}, gap === undefined ? (my ? '–' : t('notSolvedShort')) : (gap > 0 ? '+' : '−') + formatTime(Math.abs(gap)))) : null));
     }
     body.append(rows);
     if (list.length > shown) body.append(h('button', { class: 'btn ghost more', onClick: () => { shown += 300; draw(); } }, t('showMore') + ` (${list.length - shown})`));
@@ -177,6 +178,9 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
   // fresh numbers from the server, then once more
   if (Sync.account()) Sync.refreshScores().then(() => { if (body.isConnected) draw(); }).catch(() => { /* offline: what is kept */ });
 }
+
+/** time played: hours and minutes once it's over an hour (308:59 reads badly) */
+const playTime = (ms: number) => { const m = Math.round(ms / 60000); return m < 60 ? formatTime(ms) : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 
 /** PixELO over time: a line through the end of each day played, with start, highest and now */
 function eloChart(hist: Array<[string, number]>): HTMLElement {

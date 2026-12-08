@@ -826,7 +826,7 @@ body.dark .player-card { border-color: #4a5563; }
 .list-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
 .list-tools .seg.mini { flex-wrap: wrap; }
 .solve-rows { display: flex; flex-direction: column; gap: .3rem; }
-.solve-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: .6rem; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; padding: .35rem .6rem; }
+.solve-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .6rem; font: inherit; color: inherit; text-align: left; width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; padding: .35rem .6rem; }
 .solve-row .sr-what { display: flex; flex-direction: column; min-width: 0; }
 .solve-row .sr-what b, .solve-row .sr-what small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .solve-row .sr-what small { color: var(--muted); }
@@ -835,7 +835,6 @@ body.dark .player-card { border-color: #4a5563; }
 .solve-row .sr-mine small { font-size: .7rem; }
 .solve-row .sr-mine.better span { color: var(--easy, #2f9e44); font-weight: 800; }
 .solve-row .sr-mine.worse span { color: #d6453d; font-weight: 800; }
-.solve-row .play-it { padding: .25rem .6rem; }
 .player-page .more { align-self: center; }
 
 
@@ -871,10 +870,13 @@ body.dark .player-card { border-color: #4a5563; }
 .ranking li.clickable { cursor: pointer; }
 .ranking li.clickable:hover { border-color: var(--accent); }
 
-.solve-row.self { grid-template-columns: 1fr auto auto; }
+.solve-row.self { grid-template-columns: 1fr auto; }
+.solve-row.playable { cursor: pointer; box-shadow: 0 2px 0 var(--line); }
+.solve-row.playable:hover { border-color: var(--accent); }
+.solve-row.playable:active { transform: translateY(1px); box-shadow: none; }
 .solve-row .sr-res { display: flex; flex-direction: column; align-items: flex-end; }
 .solve-row .sr-pts { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .75rem; }
-@media (max-width: 400px) { .solve-row { gap: .4rem; padding: .3rem .45rem; } .solve-row .play-it { padding: .2rem .45rem; } }
+@media (max-width: 400px) { .solve-row { gap: .4rem; padding: .3rem .45rem; } }
 .solve-row .key, .solve-row .key span { color: var(--accent); }
 .solve-row .sr-mine span { font-weight: 800; }
 .list-tools { align-items: center; }
