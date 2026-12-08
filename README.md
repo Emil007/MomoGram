@@ -29,7 +29,7 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Mega puzzle: framed Mega numbers span two rows or columns, the tool column beside the board" width="80%"><br>
 <em>Desktop / Steam Deck in dark mode, playing Mega: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles, played by three players on one server.</em></p>
 
-> **No game data is included.** Start with MomoGram's own starter puzzles, then add the games you own:
+> **No game data is included.** Start with MomoGram's own 650 starter puzzles (Mini 5×5, Easy, Normal, Hard and Color, each sorted from easy to hard, with a few hidden jokes), then add the games you own:
 > MomoGram reads the puzzles, names, pictures and music from your files. Everything stays on your device
 > (or on your own server, if you set one up).
 
