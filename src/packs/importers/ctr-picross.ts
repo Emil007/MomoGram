@@ -468,7 +468,7 @@ function boardSkin(files: CtrFile[]): { cell: number; list: Array<{ key: string 
   const list: Array<{ key: string } & Img> = [];
   const add = (key: string, im: Img | null) => { if (im) list.push({ key, ...im }); };
   const cell = size === '0505' ? 24 : 16;
-  add('fill', biggestSquare(tex(`GameL_${size}_Paint`), cell));
+  add('fill', biggestSquare(tex(`GameL_${size}_Paint`), cell, 0.6)); // compact: not a sparkle frame
   add('cross', biggestSquare(tex(`GameL_${size}_Check`), cell));
   add('cursor', biggestSquare(tex(`GameL_${size}_Cursor`), cell));
   if (!list.some(p => p.key === 'fill')) return null;
@@ -548,7 +548,7 @@ registerImporter({
     'ctr-sanrio-characters-picross': 'SAN'
   },
   name: 'Nintendo 3DS',
-  version: 5, // raise when the importer reads more or reads differently (5: the board graphics)
+  version: 6, // raise when the importer reads more or reads differently (5: the board graphics, 6: no sparkle frame as the filled cell)
   // packs read before a title was made complete keep their id, only the title changes
   upgrade: p => p.id.startsWith('ctr-') && fullTitle(p.title as Record<string, string>),
   detect: d => ctrEncrypted(d) === false,

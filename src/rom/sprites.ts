@@ -51,11 +51,15 @@ export function keyed(im: Img): Img {
 /**
  * The biggest nearly square picture on a sheet that still fits a cell of `cell` pixels (with a little shadow):
  * an animation's last, full frame. Other parts on the same sheet (pressed states, effects) are left alone.
+ * `minFill`: how much of its box a part must cover. A filled cell is compact (0.6): Pictlogica Final Fantasy's
+ * sheet also holds sparkle frames, a small tile with stars around it, bigger than the tile but mostly empty.
  */
-export function biggestSquare(im: Img | null, cell = Infinity): Img | null {
+export function biggestSquare(im: Img | null, cell = Infinity, minFill = 0): Img | null {
   if (!im) return null;
   im = keyed(im);
-  const b = components(im).find(c => Math.min(c.w, c.h) / Math.max(c.w, c.h) > 0.8 && c.w >= 4 && c.w < im!.w * 0.9 && Math.max(c.w, c.h) <= cell * 1.4);
+  const k = im;
+  const fill = (b: Box) => { let n = 0; for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (k.rgba[(y * k.w + x) * 4 + 3] >= 16) n++; return n / (b.w * b.h); };
+  const b = components(im).find(c => Math.min(c.w, c.h) / Math.max(c.w, c.h) > 0.8 && c.w >= 4 && c.w < k.w * 0.9 && Math.max(c.w, c.h) <= cell * 1.4 && (!minFill || fill(c) >= minFill));
   return b ? crop(im, b) : null;
 }
 
