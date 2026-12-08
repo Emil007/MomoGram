@@ -378,7 +378,8 @@ export class BoardView {
     // zoomed in: dragging on the clues or beside the grid moves the view (one finger / left mouse button)
     if (!c) { if (this.zoomed) this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
     this.showCursor = false;
-    const tool: Tool = e.button === 2 ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
+    // the other tool only with a mouse's right button (a pen's barrel button or a stray touch must not turn a ✕ into a fill)
+    const tool: Tool = e.button === 2 && e.pointerType === 'mouse' ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
     const cur = this.board.at(c.x, c.y);
     const value = this.valueAt(tool, c.x, c.y);
     if (value === null) return;

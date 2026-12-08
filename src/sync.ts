@@ -222,6 +222,12 @@ export async function refreshScores(): Promise<Scores | null> {
 export async function serverUsers(): Promise<Array<{ name: string; admin: boolean }>> { return (await call('users')).users; }
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
+// ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
+export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null }
+export async function daily(date: string): Promise<{ date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> }> {
+  return call('daily', { args: { date } });
+}
+
 // ---- packs on the server ----
 export async function serverPacks(): Promise<ServerPack[]> {
   const list: ServerPack[] = (await call('packs')).packs;

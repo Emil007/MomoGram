@@ -318,6 +318,9 @@ switch ($a) {
             $pts = is_numeric($v['pts'] ?? null) ? (int)$v['pts'] : 0;
             if ($pts < 0 || $pts > 20000) $pts = 0;
             $x['points'] += $pts;
+            // the bonus for a daily puzzle solved on its day
+            $bonus = is_numeric($v['bonus'] ?? null) ? (int)$v['bonus'] : 0;
+            if ($bonus > 0 && $bonus <= 200) $x['points'] += $bonus;
             // the best time under the strictest rules it was played with
             $pick = null;
             $timeOk = function ($ms) { return is_numeric($ms) && ($n = (int)$ms) >= 1 && $n <= 7 * 86400 * 1000 ? $n : 0; };
@@ -368,6 +371,69 @@ switch ($a) {
   }
 
   // ---- packs: everyone with an account here sees every pack ----
+  // the daily puzzles: 5 per size (5×5, 10×10, 15×15, bigger), the same for everyone on a date, drawn from the
+  // packs on this server (not the ones made in the editor); worked out once per date and kept
+  case 'daily': {
+    user();
+    $date = (string)($_GET['date'] ?? '');
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) fail('date');
+    // no later than tomorrow (time zones), no earlier than the first daily of the server
+    if ($date > gmdate('Y-m-d', time() + 86400) || $date < '2024-01-01') fail('date');
+    if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
+    $cache = "$dataDir/daily/$date.json";
+    if (is_file($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
+    $out = withLock('daily', function () use ($dataDir, $date, $cache) {
+      if (is_file($cache)) return json_decode((string)file_get_contents($cache), true);
+      // every pack is read once (large libraries: give it room and time)
+      @ini_set('memory_limit', '512M'); @set_time_limit(120);
+      $pool = [5 => [], 10 => [], 15 => [], 0 => []];
+      $titles = [];
+      foreach (q('SELECT pack_id, file FROM momo_packs ORDER BY pack_id')->fetchAll() as $r) {
+        if (strncmp((string)$r['pack_id'], 'my-', 3) === 0) continue;
+        $f = "$dataDir/packs/{$r['file']}";
+        $json = null;
+        if (substr($f, -5) === '.json') $json = @file_get_contents($f);
+        elseif (class_exists('ZipArchive')) { $z = new ZipArchive(); if ($z->open($f) === true) { $json = $z->getFromName('pack.json'); $z->close(); } }
+        $pk = $json ? json_decode($json, true) : null;
+        if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
+        $titles[$r['pack_id']] = $pk['title'] ?? null;
+        foreach ($pk['levels'] as $lv) {
+          if (!is_array($lv['puzzles'] ?? null)) continue;
+          foreach ($lv['puzzles'] as $pz) {
+            $rows = $pz['rows'] ?? null;
+            if (!is_array($rows) || !$rows || !empty($pz['megaOnly']) || !empty($pz['colorOnly'])) continue;
+            $w = 0; $any = false;
+            foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); if (strpos($row, '#') !== false) $any = true; }
+            if (!$any) continue;
+            $m = max($w, count($rows));
+            $b = $m <= 5 ? 5 : ($m <= 10 ? 10 : ($m <= 15 ? 15 : 0));
+            $pool[$b][] = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
+          }
+        }
+        unset($pk, $json);
+      }
+      // the same draw for a date on every call (and every server with the same packs)
+      mt_srand(crc32("momogram-daily-$date"));
+      $days = ['date' => $date, 'sizes' => []];
+      foreach ([5, 10, 15, 0] as $b) {
+        $list = $pool[$b]; $seen = []; $pick = [];
+        for ($tries = 0; $tries < 4000 && count($pick) < 5 && $list; $tries++) {
+          $k = mt_rand(0, count($list) - 1);
+          $e = $list[$k]; array_splice($list, $k, 1);
+          if (isset($seen[$e['key']])) continue;
+          $seen[$e['key']] = true; unset($e['key']);
+          $e['title'] = $titles[$e['pack']] ?? null;
+          $pick[] = $e;
+        }
+        $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
+      }
+      // a date in the past or today is fixed; tomorrow's may still change with new packs
+      if ($date <= gmdate('Y-m-d')) file_put_contents($cache, json_encode($days, JSON_UNESCAPED_UNICODE));
+      return $days;
+    });
+    out($out);
+  }
+
   case 'packs': {
     user();
     $list = [];

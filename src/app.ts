@@ -11,13 +11,13 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
 import { t, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
-import { openPackManager, storePacks, filesToEntries } from './ui/packs';
+import { openPackManager, storePacks, filesToEntries, fetchServerPacks } from './ui/packs';
 import * as Sync from './sync';
 import { Audio as Snd } from './audio';
 import { packSave, unpackSave, download } from './util/files';
@@ -601,7 +601,7 @@ function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => vo
     }, h('b', {}, pickAny(lv.title, packLang()), megaOrbLevels([lv])), h('small', {}, open ? `${sz} · ${done}/${lv.puzzles.length}` : '🔒 ' + hint)));
   }
   const title = g ? `${pickAny(pack.title, packLang())} · ${groupTitle(pack, g)}` : pickAny(pack.title, packLang());
-  screen(header(title, back), list, back === packBack ? packFooter(pack, self) : null);
+  screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), list, back === packBack ? packFooter(pack, self) : null);
 }
 
 function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
@@ -699,6 +699,17 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
 
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
+  if (pack.id === 'daily' && dailyNeeds.has(lv.puzzles[i].id) && !ctx.packs.some(p => p.id === dailyNeeds.get(lv.puzzles[i].id)!.pack)) {
+    const want = lv.puzzles[i].id;
+    // downloaded: the daily list again (now with the game), straight on to the puzzle
+    void needPack(lv.puzzles[i]).then(async ok => {
+      if (!ok) return;
+      await daily(dailyDate || undefined);
+      const p = dailyPack, l = p?.levels.find(x => x.puzzles.some(z => z.id === want));
+      if (p && l) puzzleStart(p, l, l.puzzles.findIndex(z => z.id === want), () => packLevels(p, home));
+    });
+    return;
+  }
   setRoute(['puzzle', pack.id, lv.id, lv.puzzles[i].id].map(encodeURIComponent).join('/'));
   usePack(pack, 'menu');
   const pz = lv.puzzles[i];
@@ -1293,22 +1304,82 @@ function dailyToGames() {
  * Daily always uses Normal/Silver rules and plain (non-Mega, non-Color) pictures — document that for players.
  * Clears score once on the original puzzle via `origin` (see progressOf / solved).
  */
-async function daily() {
-  const d = new Date();
-  const seed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-  const rand = rng(seed), seen = new Set<string>();
-  const buckets = [5, 10, 15, 0] as const;
-  const levels: PackLevel[] = buckets.map(bucket => ({
-    id: `daily-${seed}-${bucket ? 's' + bucket : 'big'}`, title: { [packLang()]: bucket ? `${bucket}×${bucket}` : t('sizeBig') }, rules: 'normal' as const,
-    // a daily puzzle is known by its pattern: the same puzzle has the same id on every device and for everyone
-    // (each device draws from its own games, so the lists can differ)
-    puzzles: drawBySize(rand, bucket, 5, seen, true).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}`, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })),
-  })).filter(l => l.puzzles.length);
+/** a date as YYYY-MM-DD (local) */
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** daily puzzles whose game isn't on this device: puzzle id → the server pack it is in */
+const dailyNeeds = new Map<string, { pack: string; title: string }>();
+/** extra points for a daily puzzle solved on its day, by size */
+const DAILY_BONUS: Record<string, number> = { s5: 5, s10: 10, s15: 20, big: 40 };
+
+/**
+ * 20 puzzles a day, 5 per size (5×5 / 10×10 / 15×15 / Big). With a server: the server's draw from its packs, the
+ * same for every player, any earlier day too (calendar); otherwise drawn on this device from its games.
+ * Daily always uses Normal/Silver rules and plain (non-Mega, non-Color) pictures — document that for players.
+ * Clears score once on the original puzzle via `origin` (see progressOf / solved); on its day with a bonus.
+ */
+async function daily(date = dayKey(new Date())) {
+  const seed = Number(date.replace(/-/g, ''));
+  const sizeName = (b: number) => b ? 's' + b : 'big';
+  const level = (b: number, puzzles: PackPuzzle[]): PackLevel => ({ id: `daily-${seed}-${sizeName(b)}`, title: { [packLang()]: b ? `${b}×${b}` : t('sizeBig') }, rules: 'normal', puzzles });
+  let levels: PackLevel[] = [];
+  if (Sync.account()) {
+    try {
+      const d = await Sync.daily(date);
+      const plain = new Map([STARTER, ...ctx.packs].map(plainView).map(p => [p.id, p] as const));
+      levels = d.sizes.map(sz => level(sz.size, sz.puzzles.map(e => {
+        const id = `daily-${seed}-${patternId(e.rows)}`;
+        const mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
+        const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
+        if (!mine) dailyNeeds.set(id, { pack: e.pack, title }); else dailyNeeds.delete(id);
+        const w = Math.max(...e.rows.map(r => r.length));
+        return { ...(z ?? {}), id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
+          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${e.pack}/${e.puzzle}` } as PackPuzzle;
+      }))).filter(l => l.puzzles.length);
+    } catch (e) { console.warn('daily from the server', e); }
+  }
+  if (!levels.length) {
+    // without a server (or offline): drawn from this device's games
+    const rand = rng(seed), seen = new Set<string>();
+    levels = ([5, 10, 15, 0] as const).map(b => level(b,
+      // a daily puzzle is known by its pattern: the same puzzle has the same id on every device
+      drawBySize(rand, b, 5, seen, true).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}`, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })))).filter(l => l.puzzles.length);
+  }
   if (!levels.length) return;
   // coloured pictures of the games the puzzles come from
   for (const p of libraryPacks()) if (p.theme?.pictures) await loadExtras(p);
-  const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { en: t('daily') }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
+  const today = date === dayKey(new Date());
+  const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? t('daily') : `${t('daily')} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
+  dailyDate = date; dailyPack = pack;
   packLevels(pack, home);
+}
+let dailyDate = '', dailyPack: Pack | null = null;
+
+/** the calendar: an earlier day's daily puzzles */
+function dailyCalendar() {
+  const input = h('input', { type: 'date', max: dayKey(new Date()), min: '2024-01-01', value: dailyDate || dayKey(new Date()) }) as HTMLInputElement;
+  const box = h('div', { class: 'modal' }, h('div', { class: 'card daily-cal' }, h('h2', {}, '📅 ' + t('dailyCalendar')), input,
+    h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => box.remove() }, t('back')),
+      h('button', { class: 'btn primary', onClick: () => { const v = input.value; box.remove(); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void daily(v); } }, t('dailyOpen')))));
+  document.body.append(box);
+  input.focus();
+}
+
+/** a daily puzzle from a game this device doesn't have: download it first (asked) */
+async function needPack(pz: PackPuzzle): Promise<boolean> {
+  const need = dailyNeeds.get(pz.id);
+  if (!need || ctx.packs.some(p => p.id === need.pack)) return true;
+  if (!(await confirmBox(t('dailyNeedPack', { name: need.title }), t('download')))) return false;
+  const note = h('p', { class: 'update-note' }, '⬇ ' + need.title + ' …');
+  const box = h('div', { class: 'modal' }, h('div', { class: 'card' }, note));
+  document.body.append(box);
+  try {
+    const sp = (await Sync.serverPacks()).find(x => x.id === need.pack);
+    if (!sp) throw new Error(t('downloadBroken'));
+    await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, [sp], text => { note.textContent = '⬇ ' + need.title + ' · ' + text; });
+    dailyNeeds.delete(pz.id);
+    return true;
+  } catch (e) { void message(serverError(e)); return false; }
+  finally { box.remove(); }
 }
 
 /** "Surprise me": pick a size (the daily puzzles' four), then a random puzzle of it from the whole library */
@@ -1726,6 +1797,9 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];
     const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
+    // a daily puzzle solved on its day: a little extra
+    const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{8})-(s5|s10|s15|big)$/) : null;
+    if (dm && dm[1] === dayKey(new Date()).replace(/-/g, '')) setDailyBonus(target[0], target[1], DAILY_BONUS[dm[2]] ?? 0);
     const after = localStats(mode);
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();

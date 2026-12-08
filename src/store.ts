@@ -140,6 +140,8 @@ export interface PuzzleProgress {
   pts?: number;
   /** the rating formula (RATING.version) pts was worked out with */
   rv?: number;
+  /** extra points: solved as a daily puzzle on its day */
+  bonus?: number;
 }
 
 /** Mega puzzles are a game of their own: progress, points and PixELO are counted apart */
@@ -802,6 +804,7 @@ function bestOf(a: PuzzleProgress | undefined, b: PuzzleProgress): PuzzleProgres
   const ra = a.rv ?? 0, rb = b.rv ?? 0;
   if (a.pts !== undefined || b.pts !== undefined) out.pts = ra === rb ? Math.max(a.pts ?? 0, b.pts ?? 0) : ra > rb ? a.pts : b.pts;
   if (ra || rb) out.rv = Math.max(ra, rb); else delete out.rv;
+  if (a.bonus || b.bonus) out.bonus = Math.max(a.bonus ?? 0, b.bonus ?? 0);
   if (a.rated || b.rated) {
     out.rated = { ...a.rated };
     for (const [r, v] of Object.entries(b.rated ?? {})) {
@@ -848,7 +851,7 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
     if (v.at && v.at >= week) out.week++;
     if (v.medal) out.medals[v.medal]++;
     if (v.best !== undefined) out.time += v.best;
-    out.points += v.pts ?? 0;
+    out.points += (v.pts ?? 0) + (v.bonus ?? 0);
   }
   const e = replay(solves);
   return { ...out, elo: e.elo, peak: e.peak, rated: e.n };
@@ -897,3 +900,11 @@ export function importSave(s: SaveFile): { profile: string; created: boolean; pa
 }
 
 export function isSaveFile(x: any): x is SaveFile { return x && x.format === 'momogram-save' && x.version === 2 && x.profile && typeof x.packs === 'object'; }
+
+/** a daily puzzle solved on its day: extra points on its game's puzzle (once; the higher one stays) */
+export function setDailyBonus(packId: string, puzzleId: string, n: number) {
+  const p = progress[packId + '/' + puzzleId];
+  if (!p?.cleared || (p.bonus ?? 0) >= n) return;
+  p.bonus = n;
+  persist([packId]);
+}
