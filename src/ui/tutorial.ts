@@ -1,4 +1,4 @@
-// The tutorials: short guided puzzles for nonograms, Mega and Color.
+// The tutorials: short guided puzzles for nonograms, Mega, Color and Torus.
 import { Audio as Snd } from '../audio';
 import { Board, CROSS, FILL } from '../game/board';
 import { inkOn } from '../game/color';
@@ -17,18 +17,28 @@ const TUT_PUZZLE = ['#####', '#.#.#', '#####', '.###.', '..#..'];
 const TUT_MEGA = ['#..##', '#..##', '#.#..', '###..', '.###.'];
 const TUT_COLOR = ['.R.R.', 'RRRRR', '.RRR.', '..G..', '.GGG.'];
 const TUT_PAL = ['#e0413a', '#3aa64c'];
-type Lesson = 'basic' | 'mega' | 'color';
+/** Torus: blocks over both edges, an empty row as the anchor, a full row (solvable line by line on the torus) */
+const TUT_TORUS = ['#...#', '##.##', '.....', '#...#', '#####'];
+export type Lesson = 'basic' | 'mega' | 'color' | 'torus';
 export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
   themeRoot(null);
-  const mega = lesson === 'mega', colorL = lesson === 'color';
-  const rowsOf = mega ? TUT_MEGA : colorL ? TUT_COLOR.map(r => r.replace(/[A-Z]/g, '#')) : TUT_PUZZLE;
+  const mega = lesson === 'mega', colorL = lesson === 'color', torus = lesson === 'torus';
+  const rowsOf = mega ? TUT_MEGA : colorL ? TUT_COLOR.map(r => r.replace(/[A-Z]/g, '#')) : torus ? TUT_TORUS : TUT_PUZZLE;
   const cp = colorL ? { w: 5, h: 5, palette: TUT_PAL, cells: Uint8Array.from(TUT_COLOR.join(''), c => (c === 'R' ? 1 : c === 'G' ? 2 : 0)) } : null;
-  const board = new Board(rowsOf, 'easy', mega ? { rows: [1], cols: [] } : null, cp);
+  const board = new Board(rowsOf, 'easy', mega ? { rows: [1], cols: [] } : null, cp, torus);
   const colorRow = (b: Board, y: number, want: string) => [...want].every((c, x) => c === '.' || (b.at(x, y) === FILL && b.colorAt(x, y) === (c === 'R' ? 0 : 1)));
   const row = (b: Board, y: number) => [...Array(b.w)].map((_, x) => b.at(x, y));
   const col = (b: Board, x: number) => [...Array(b.h)].map((_, y) => b.at(x, y));
   const filled = (cells: number[], want: number[]) => want.every(i => cells[i] === FILL);
-  const steps: TutStep[] = colorL ? [
+  const steps: TutStep[] = torus ? [
+    { text: t('tutT1') },
+    { text: t('tutT2'), rows: [2], done: b => row(b, 2).every(v => v === CROSS) },
+    { text: t('tutT3'), rows: [4], done: b => filled(row(b, 4), [0, 1, 2, 3, 4]) },
+    { text: t('tutT4'), cols: [0], done: b => filled(col(b, 0), [0, 1, 3, 4]) },
+    { text: t('tutT5'), done: () => !!(view.rollX || view.rollY) },
+    { text: t('tutT6'), done: b => b.checkSolved() },
+    { text: t('tutTEnd') },
+  ] : colorL ? [
     { text: t('tutC1') },
     { text: t('tutC2'), rows: [1], done: b => colorRow(b, 1, 'RRRRR') },
     { text: t('tutC3'), cols: [2], done: b => [1, 2, 3, 4].every(y => b.at(2, y) === FILL && b.colorAt(2, y) === (y < 3 ? 0 : 1)) },
@@ -60,6 +70,7 @@ export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
   const leave = () => { ro.disconnect(); view.destroy(); back(); };
   const view: BoardView = new BoardView(canvas, board, {
     onChange: r => { Snd.sfx(r === 'mistake' ? 'mistake' : 'tap'); check(); },
+    onRoll: () => check(),
   });
   // colour lesson: the palette
   const palette = cp ? h('div', { class: 'palette' }) : null;
@@ -91,11 +102,12 @@ export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
     extra.replaceChildren();
     if (last && lesson === 'basic') extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); tutorialScreen(back, 'mega'); } }, t('tutMegaToo')));
     // after each basic lesson: its techniques
-    if (last) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, lesson === 'mega' ? 'megaAdvanced' : lesson === 'color' ? 'colorAdvanced' : 'advanced'); } }, '🧠 ' + techniqueTitle(lesson === 'mega' ? 'megaAdvanced' : lesson === 'color' ? 'colorAdvanced' : 'advanced')));
+    const tech: Technique = lesson === 'mega' ? 'megaAdvanced' : lesson === 'color' ? 'colorAdvanced' : lesson === 'torus' ? 'torusAdvanced' : 'advanced';
+    if (last) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, tech); } }, '🧠 ' + techniqueTitle(tech)));
     check();
   }
   const extra = h('div', { class: 'tut-extra' });
-  screen(header(mega ? t('tutorialMega') : colorL ? t('tutorialColor') : t('tutorial'), leave),
+  screen(header(mega ? t('tutorialMega') : colorL ? t('tutorialColor') : torus ? t('tutorialTorus') : t('tutorial'), leave),
     h('div', { class: 'tut' }, h('div', { class: 'tut-card card' }, dots, textEl, h('div', { class: 'row wrap tut-btns' }, nextBtn, extra)),
       wrap, palette, h('nav', { class: 'tools tut-tools' }, toolBtn, h('span', { class: 'gap' }), undoBtn)));
   const ro = new ResizeObserver(() => {
@@ -114,7 +126,7 @@ export async function offerTutorial(lesson: Lesson = 'basic') {
   if (asked.includes(lesson) || localStorage.getItem(key)) return;
   settings.tutAsked = [...asked, lesson]; saveSettings();
   let yes = false;
-  await choose(t(lesson === 'mega' ? 'tutAskMega' : lesson === 'color' ? 'tutAskColor' : 'tutAsk'), [[t('tutYes'), () => { yes = true; }], [t('tutNo'), () => {}]]);
+  await choose(t(lesson === 'mega' ? 'tutAskMega' : lesson === 'color' ? 'tutAskColor' : lesson === 'torus' ? 'tutAskTorus' : 'tutAsk'), [[t('tutYes'), () => { yes = true; }], [t('tutNo'), () => {}]]);
   if (yes) tutorialScreen(home, lesson);
 }
 
@@ -122,9 +134,9 @@ export async function offerTutorial(lesson: Lesson = 'basic') {
 // The advanced lessons: one technique per step, each on a line of its own (the column numbers are hidden, so only
 // the row's own numbers can be used; the colour lesson's last step looks across on purpose). A step is done when
 // every cell the technique makes certain is set; a cell that isn't certain (yet) is taken back.
-export type Technique = 'advanced' | 'megaAdvanced' | 'colorAdvanced';
+export type Technique = 'advanced' | 'megaAdvanced' | 'colorAdvanced' | 'torusAdvanced';
 /** sol: the picture ('#', or R / G for colours); pre: what is set already ('#' / R / G filled, 'x' crossed) */
-type TechStep = { text: string; sol: string[]; pre: string[]; mega?: boolean; full?: boolean; focus?: number };
+type TechStep = { text: string; sol: string[]; pre: string[]; mega?: boolean; full?: boolean; focus?: number; torus?: boolean };
 const TECH_PAL = ['#e0413a', '#3aa64c'];
 const TECH: Record<Technique, Array<Omit<TechStep, 'text'> & { key: string }>> = {
   advanced: [
@@ -149,8 +161,16 @@ const TECH: Record<Technique, Array<Omit<TechStep, 'text'> & { key: string }>> =
     { key: 'tCA2', sol: ['RRR..GG'], pre: ['.......'] },
     { key: 'tCA3', sol: ['.GGG.', '..R..', '.GGG.'], pre: ['xGGGx', '.....', 'xGGGx'], full: true, focus: 1 },
   ],
+  torusAdvanced: [
+    // a ✕ gives the line a start: from there it is a line with edges
+    { key: 'tTA1', sol: ['.####.'], pre: ['x.....'], torus: true },
+    // a tight line: once one gap is known, everything is
+    { key: 'tTA2', sol: ['.###.###'], pre: ['x.......'], torus: true },
+    // the only stretch long enough runs over the edge
+    { key: 'tTA3', sol: ['###....#'], pre: ['...x..x.'], torus: true },
+  ],
 };
-const TECH_TITLE: Record<Technique, string> = { advanced: 'techniques', megaAdvanced: 'techniquesMega', colorAdvanced: 'techniquesColor' };
+const TECH_TITLE: Record<Technique, string> = { advanced: 'techniques', megaAdvanced: 'techniquesMega', colorAdvanced: 'techniquesColor', torusAdvanced: 'techniquesTorus' };
 export const techniqueTitle = (k: Technique) => t(TECH_TITLE[k]);
 const colorIdx = (c: string) => (c === 'R' ? 0 : c === 'G' ? 1 : -1);
 
@@ -206,7 +226,7 @@ export function techniqueScreen(back: () => void, kind: Technique = 'advanced') 
     const rows = st.sol.map(r => r.replace(/[A-Z#]/g, '#'));
     const w = rows[0].length, hh = rows.length;
     const cp = isColor ? { w, h: hh, palette: TECH_PAL, cells: Uint8Array.from(st.sol.join(''), c => colorIdx(c) + 1) } : null;
-    board = new Board(rows, 'free', st.mega ? { rows: [0], cols: [] } : null, cp);
+    board = new Board(rows, 'free', st.mega ? { rows: [0], cols: [] } : null, cp, !!st.torus);
     [...st.pre.join('')].forEach((c, k) => { if (c === 'x') board.cells[k] = CROSS; else if (c !== '.') { board.cells[k] = FILL; board.colors[k] = Math.max(0, colorIdx(c)); } });
     board.touch();
     // what this step asks for: every cell the line(s) make certain now

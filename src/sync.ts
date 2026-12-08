@@ -7,7 +7,7 @@ import './packs/importers/all';
 
 export interface Account { name: string; token: string; admin: boolean; rev: number; synced?: string }
 export interface ServerPack {
-  id: string; size: number; updated: string; by: string | null; meta: { title?: any; puzzles?: number; platform?: string; icon?: any; rev?: number };
+  id: string; size: number; updated: string; by: string | null; meta: { title?: any; puzzles?: number; platform?: string; icon?: any; rev?: number; torus?: number };
   /** stored as pack.json + files (servers from API 2 on): `music` bytes of `size` can be left out */
   split?: boolean; music?: number;
 }
@@ -203,7 +203,7 @@ function flush() {
 
 // ---- high scores of everyone on the server (kept for offline use) ----
 export interface ScoreStats { solved: number; week?: number; records?: number; medals: Record<string, number>; packs: Record<string, number>; time: number; points?: number; elo?: number; peak?: number; rated?: number; /** PixELO at the end of each day played (newer servers) */ hist?: Array<[string, number]> }
-export interface Scores { users: Array<ScoreStats & { name: string; modes?: Partial<Record<'normal' | 'mega' | 'color', ScoreStats>>; practice?: Record<string, number> }>; best: Record<string, Array<[string, number, string?, string?, number?]>> }
+export interface Scores { users: Array<ScoreStats & { name: string; modes?: Partial<Record<'normal' | 'mega' | 'color' | 'torus', ScoreStats>>; practice?: Record<string, number> }>; best: Record<string, Array<[string, number, string?, string?, number?]>> }
 let scoresCache: Scores | null = null, scoresOf = '';
 export function scores(): Scores | null {
   if (!account()) return null;

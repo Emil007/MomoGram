@@ -5,10 +5,10 @@ import { formatTime } from '../game/board';
 import { t } from '../i18n';
 import { pickAny, pickText, Pack } from '../packs/format';
 import { shortId } from '../packs/short-id';
-import { Medal, MEDALS, Mode, activeProfile, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles } from '../store';
+import { Medal, MEDALS, Mode, activeProfile, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
 import { PRACTICE_GAMES, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { RULES_OF, colorView, findPuzzle, h, header, home, medalEl, megaView, modeSwitchButton, packLang, plainView, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks } from '../app';
+import { RULES_OF, findPuzzle, h, header, home, medalEl, modeSwitchButton, packLang, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks, viewOf } from '../app';
 import { strictestTime } from './scores';
 import { RATING } from '../game/rating';
 const RATING_START = RATING.start;
@@ -21,7 +21,6 @@ const sizeLabel = (w: number, hh: number) => {
   return n <= 5 ? '5×5' : n <= 10 ? '10×10' : n <= 15 ? '15×15' : n <= 20 ? '20×20' : n <= 25 ? '25×25' : n <= 30 ? '30×30' : '> 30×30';
 };
 const SIZE_ORDER = ['5×5', '10×10', '15×15', '20×20', '25×25', '30×30', '> 30×30'];
-const viewOf = (p: Pack, m: Mode) => (m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : plainView(p));
 
 /** what the list of solved puzzles shows: all, those where the player beat you (both solved), those you haven't solved */
 let listShow: 'all' | 'faster' | 'notmine' = 'all';
@@ -60,7 +59,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
       const e = list.find(x => x[0] === name);
       if (!e) continue;
       const i = key.indexOf('/'), pz = key.slice(i + 1);
-      if ((pz.endsWith('@mega') ? 'mega' : pz.endsWith('@color') ? 'color' : 'normal') !== m) continue;
+      if (modeOf(pz) !== m) continue;
       solves.push({ pack: key.slice(0, i), pz, ms: e[1], rules: e[2] || (e[3] ? RULES_OF[e[3]] : ''), medal: (e[3] || undefined) as Medal | undefined, pts: e[4] });
     }
 

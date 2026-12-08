@@ -1,6 +1,7 @@
 // Puzzle state and the play rules (Normal: mistakes are caught and cost time; Free: no checks, "Try it out").
 import { MegaPairs, BandItem, bandItems, analyzeBand, pairOf } from './mega';
 import { ColorPuzzle, ColorClue, colorClues, colorLine } from './color';
+import { torusClue, torusLine } from './torus';
 
 export const EMPTY = 0, FILL = 1, CROSS = 2;
 /** a note of the player's own: counts as empty for everything, stays while the rest of the board is played */
@@ -56,8 +57,10 @@ export class Board {
   readonly colPair: Int32Array;
   readonly bands = new Map<string, BandItem[]>();
   readonly mega: MegaPairs | null;
+  /** Torus puzzles: rows and columns wrap around, their numbers are the blocks around the line (game/torus.ts) */
+  readonly torus: boolean;
 
-  constructor(rows: string[], rules: 'easy' | 'normal' | 'free', mega: MegaPairs | null = null, color: ColorPuzzle | null = null) {
+  constructor(rows: string[], rules: 'easy' | 'normal' | 'free', mega: MegaPairs | null = null, color: ColorPuzzle | null = null, torus = false) {
     this.h = rows.length;
     this.w = rows[0].length;
     this.rules = rules;
@@ -68,6 +71,11 @@ export class Board {
     this.cells = new Uint8Array(this.w * this.h);
     this.rowClues = [...Array(this.h)].map((_, y) => lineClues(this.solution.subarray(y * this.w, y * this.w + this.w)));
     this.colClues = [...Array(this.w)].map((_, x) => lineClues([...Array(this.h)].map((_, y) => this.solution[y * this.w + x])));
+    this.torus = torus && !color && !mega;
+    if (this.torus) {
+      this.rowClues = [...Array(this.h)].map((_, y) => torusClue(this.solution.subarray(y * this.w, y * this.w + this.w)));
+      this.colClues = [...Array(this.w)].map((_, x) => torusClue([...Array(this.h)].map((_, y) => this.solution[y * this.w + x])));
+    }
     if (color) {
       // colour clues: blocks of different colours may touch, so a line can have more numbers than in black and white
       this.rowColorClues = [...Array(this.h)].map((_, y) => colorClues(color.cells.subarray(y * this.w, y * this.w + this.w)));
@@ -264,7 +272,7 @@ export class Board {
     }
     if (!li) {
       const cells = kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, k)) : [...Array(this.h)].map((_, y) => this.at(k, y));
-      li = analyzeLine(kind === 'r' ? this.rowClues[k] : this.colClues[k], cells);
+      li = (this.torus ? analyzeTorusLine : analyzeLine)(kind === 'r' ? this.rowClues[k] : this.colClues[k], cells);
       this.cache.set(key, li);
     }
     return li;
@@ -380,14 +388,15 @@ export class Board {
       const got = key[0] === 'r' ? bandItems(this.rowOf(f, k), this.rowOf(f, k + 1)) : bandItems(this.colOf(f, k), this.colOf(f, k + 1));
       if (got.map(i => i.kind + i.n).join() !== items.map(i => i.kind + i.n).join()) return false;
     }
+    const clueOf = this.torus ? torusClue : lineClues;
     for (let y = 0; y < this.h; y++) {
       if (this.rowPair[y] >= 0) continue;
-      const c = lineClues([...Array(this.w)].map((_, x) => this.cells[y * this.w + x] === FILL));
+      const c = clueOf([...Array(this.w)].map((_, x) => this.cells[y * this.w + x] === FILL));
       if (c.join() !== this.rowClues[y].join()) return false;
     }
     for (let x = 0; x < this.w; x++) {
       if (this.colPair[x] >= 0) continue;
-      const c = lineClues([...Array(this.h)].map((_, y) => this.cells[y * this.w + x] === FILL));
+      const c = clueOf([...Array(this.h)].map((_, y) => this.cells[y * this.w + x] === FILL));
       if (c.join() !== this.colClues[x].join()) return false;
     }
     this.solved = true;
@@ -513,6 +522,43 @@ export function analyzeLine(clues: number[], cells: ArrayLike<number>): LineInfo
   let progress = false;
   for (let i = 0; i < n && !progress; i++) if (blank(cells[i]) && (!canFill[i] || !canEmpty[i])) progress = true;
   return { feasible, done, progress, canFill, canEmpty };
+}
+
+/**
+ * A torus line as the player sees it (cells: EMPTY / FILL / CROSS / MARK): whether the marks fit its numbers, which
+ * numbers are done and whether a cell can be deduced. A number is done when a block of its size stands complete
+ * between two ✕ (around the line, the edge is no end); all are done when the filled cells are exactly the numbers.
+ */
+export function analyzeTorusLine(clues: number[], cells: ArrayLike<number>): LineInfo {
+  const n = cells.length;
+  const cl = clues.length === 1 && clues[0] === 0 ? [] : clues;
+  const plain = Array.from(cells, v => (v === FILL ? FILL : v === CROSS ? CROSS : 0));
+  const r = torusLine(plain, cl);
+  const done = clues.map(() => false);
+  if (!r) return { feasible: false, done, progress: false };
+  if (!cl.length) return { feasible: true, done: [true], progress: plain.some(v => v === 0) };
+  const filled = plain.map(v => v === FILL ? 1 : 0);
+  if (torusClue(filled).join() === cl.join()) done.fill(true);
+  else {
+    // complete blocks: filled runs with a ✕ on both sides (a line with no ✕ has none)
+    const c0 = plain.indexOf(CROSS);
+    if (c0 >= 0) {
+      let run = 0, open = false;
+      for (let t = 1; t <= n; t++) {
+        const v = plain[(c0 + t) % n];
+        if (v === FILL) run++;
+        else {
+          if (run && v === CROSS && !open) { const k = cl.findIndex((m, j) => m === run && !done[j]); if (k >= 0) done[k] = true; }
+          // a run that ends at an open cell is not complete; the next run starts fresh after a ✕ only
+          open = v !== CROSS; run = 0;
+          if (v === CROSS) open = false;
+        }
+      }
+    }
+  }
+  let progress = false;
+  for (let i = 0; i < n && !progress; i++) if (plain[i] === 0 && r[i] !== 0) progress = true;
+  return { feasible: true, done, progress };
 }
 
 /**

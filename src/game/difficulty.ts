@@ -1,6 +1,7 @@
 // Measured puzzle difficulty: how much work MomoGram's line solver needs, combined with the size.
 // 1 = easy, 2 = medium, 3 = hard. Puzzles that line logic alone can't finish are always hard.
 import { analyzeLine, lineClues, EMPTY, FILL, CROSS } from './board';
+import { torusCheck } from './torus';
 
 export type Diff = 1 | 2 | 3;
 const cache = new Map<string, Diff>();
@@ -39,9 +40,17 @@ export function puzzleScore(rows: string[]): {
   }
 }
 
-export function puzzleLevel(p: { rows: string[] }): Diff {
-  const key = p.rows.join('/');
+export function puzzleLevel(p: { rows: string[]; id?: string }): Diff {
+  // a Torus puzzle (id ends in "@torus"): measured with the torus solver
+  const torus = !!p.id?.endsWith('@torus');
+  const key = (torus ? 't:' : '') + p.rows.join('/');
   let d = cache.get(key);
+  if (!d && torus) {
+    const r = torusCheck(p.rows), area = p.rows.length * (p.rows[0]?.length ?? 0);
+    const work = Math.max(25, 0.65 * area * Math.sqrt(r.passes) + 8 * r.passes) * 1.3;
+    d = !r.ok || work > 1100 ? 3 : work > 300 ? 2 : 1;
+    cache.set(key, d);
+  }
   if (!d) {
     const s = puzzleScore(p.rows);
     const density = s.area ? s.filled / s.area : 0;

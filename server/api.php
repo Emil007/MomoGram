@@ -24,8 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
 
 $cfg = require __DIR__ . '/config.php';
 
-/** which game a puzzle id belongs to: Mega ("@mega"), Colour ("@color") or the plain one */
-function modeOf(string $id): string { return substr($id, -5) === '@mega' ? 'mega' : (substr($id, -6) === '@color' ? 'color' : 'normal'); }
+/** which game a puzzle id belongs to: Mega ("@mega"), Colour ("@color"), Torus ("@torus") or the plain one */
+function modeOf(string $id): string { return substr($id, -5) === '@mega' ? 'mega' : (substr($id, -6) === '@color' ? 'color' : (substr($id, -6) === '@torus' ? 'torus' : 'normal')); }
 
 function out($data, int $code = 200): void {
   http_response_code($code);
@@ -345,8 +345,8 @@ switch ($a) {
       try {
         $s = json_decode($r['data'], true);
         $mine = [];
-        // normal, Mega and Colour puzzles (ids ending in "@mega" / "@color") are counted apart: three games
-        $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty()];
+        // normal, Mega, Colour and Torus puzzles (ids ending in "@mega" / "@color" / "@torus") are counted apart: four games
+        $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty(), 'torus' => $empty()];
         foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
           // packs made in the editor don't count; old daily entries were counted on their original game (store.ts puzzleCounts)
           if (strncmp((string)$pid, 'my-', 3) === 0 || (string)$pid === 'daily' || !is_array($pk['progress'] ?? null)) continue;
@@ -360,7 +360,7 @@ switch ($a) {
             // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
             // not deleted here; they just do not add to solved, points or records.
             if ($gone !== null && isset($gone[(string)$pz])) continue;
-            if ($have !== null && !isset($have[preg_replace('/@(mega|color)$/', '', (string)$pz)])) continue;
+            if ($have !== null && !isset($have[preg_replace('/@(mega|color|torus)$/', '', (string)$pz)])) continue;
             $mode = modeOf((string)$pz);
             $x = &$m[$mode];
             // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated).

@@ -899,3 +899,17 @@ body.dark .player-card { border-color: #4a5563; }
 .chart-tip .up { color: #2f9e44; font-weight: 800; }
 .chart-tip .down { color: #d6453d; font-weight: 800; }
 .chart-tip .peak-note { color: var(--accent2, #c98a00); }
+
+/* Torus mode: the logo's hourglass rolls around in its frame (what goes out on the right comes in on the left),
+   a teal stamp over the name, and a teal-violet mode button */
+.logo-grid.torus-roll { display: block; flex: none; }
+.logo-grid.torus-roll .tr-win { width: calc(7 * 9px + 6 * 2px); overflow: hidden; }
+.logo-grid.torus-roll .tr-track { display: grid; grid-template-columns: repeat(14, 9px); gap: 2px; width: calc(14 * 11px);
+  animation: torus-roll 7s steps(7) infinite; }
+@keyframes torus-roll { from { transform: translateX(0); } to { transform: translateX(-77px); } }
+@media (prefers-reduced-motion: reduce) { .logo-grid.torus-roll .tr-track { animation: none; } }
+.logo.torus .logo-grid i.on { background: #17a891; }
+.logo.torus .logo-grid i.on.tr-b { background: #5a4fcf; }
+.logo-mega.logo-torus { background: linear-gradient(135deg, #17b39a, #5a4fcf); }
+.logo-mega.logo-torus::after { content: '↻'; margin-left: .25em; letter-spacing: 0; }
+.mode-switch.ms-torus { background: linear-gradient(135deg, #17b39a, #5a4fcf); letter-spacing: .03em; text-shadow: 0 1px 0 rgba(0,0,0,.35); }

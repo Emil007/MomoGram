@@ -5,11 +5,26 @@ import type { Lang } from './packs/format';
 
 export interface News {
   v: string; en: string[]; de: string[];
-  /** a button in the message: 'record' turns on the play recordings (shown only when logged in and still off) */
-  action?: 'record';
+  /** a button in the message: 'record' turns on the play recordings (shown only when logged in and still off);
+   *  'torus' switches to Torus mode */
+  action?: 'record' | 'torus';
 }
 
 export const NEWS: News[] = [
+  {
+    v: '0.60.0',
+    action: 'torus',
+    en: [
+      'Torus mode, the fourth way to play: the board has no edges. A row goes on at the other side, so a block can run over the edge. Every Torus puzzle is checked: the numbers lead to the picture without guessing.',
+      'Drag the numbers to roll the board around, so a block over the edge stands in one piece (Ctrl + arrows, I J K L, or the right stick). A tutorial and a techniques lesson show how it works.',
+      'Your games are checked for Torus mode the first time you open it. Games that someone already checked come with the update from your server.',
+    ],
+    de: [
+      'Torus-Modus, die vierte Spielart: Das Feld hat keine Ränder. Eine Zeile geht auf der anderen Seite weiter, ein Block darf über den Rand laufen. Jedes Torus-Rätsel ist geprüft: Die Zahlen führen ohne Raten zum Bild.',
+      'Zieh an den Zahlen, um das Feld zu rollen, dann steht ein Block über den Rand am Stück (Strg + Pfeile, I J K L oder der rechte Stick). Ein Tutorial und eine Technik-Lektion zeigen, wie es geht.',
+      'Deine Spiele werden beim ersten Öffnen des Modus geprüft. Spiele, die schon jemand geprüft hat, kommen als Update von deinem Server.',
+    ],
+  },
   {
     v: '0.59.0',
     action: 'record',
@@ -35,17 +50,6 @@ export const NEWS: News[] = [
       'Spielerseiten: Tipp in der Bestenliste auf einen Namen, oder auf das MomoGram-Logo für deine eigene. PixELO-Verlauf, Gelöstes nach Größe, Medaillen, alle gelösten Rätsel mit Zeit (▶ spielt gegen diese Zeit) und jedes Spiel im Vergleich mit dir.',
       'Die Bestenliste sortiert per Schalter nach PixELO oder Punkten, auf derselben Seite.',
       'Diese Meldung: was neu ist, einmal nach jedem Update.',
-    ],
-  },
-  {
-    v: '0.57.0',
-    en: [
-      '650 starter puzzles: the new Mini level (250 puzzles 5×5) and 100 each in Easy, Normal, Hard and Color, every level sorted from easy to hard.',
-      'A few hidden jokes among them. Keep your eyes open.',
-    ],
-    de: [
-      '650 Starträtsel: die neue Stufe Mini (250 Rätsel 5×5) und je 100 in Leicht, Normal, Schwer und Color, jede Stufe von leicht nach schwer sortiert.',
-      'Dazwischen sind ein paar Gags versteckt. Augen offen halten.',
     ],
   }
 ];

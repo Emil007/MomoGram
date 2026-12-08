@@ -20,7 +20,7 @@ let oldLangTs = ''; try { oldLangTs = readFileSync('src/i18n/all.ts', 'utf8'); }
 if (oldLangTs !== langTs) writeFileSync('src/i18n/all.ts', langTs);
 const opts = {
   // worklet.js: the sound chip emulation running on the audio thread (pack music from GB / SNES games)
-  entryPoints: { app: 'src/main.ts', worklet: 'src/audio/worklet.ts' },
+  entryPoints: { app: 'src/main.ts', worklet: 'src/audio/worklet.ts', torus: 'src/game/torus-worker.ts' },
   bundle: true, minify: true, sourcemap: true, target: ['es2020', 'safari15'],
   outdir: out, define: { '__VERSION__': JSON.stringify(pkg.version) }, logLevel: 'info',
   // the Oodle decoder's Node startup uses top-level await, which a classic script bundle cannot carry.
@@ -43,9 +43,9 @@ else await esbuild.build(opts);
 // same host: they carry the login) are left to the network, never cached.
 // what the running app compares itself with to offer an update (home screen)
 writeFileSync(`${out}/version.json`, JSON.stringify({ version: pkg.version }));
-const files = ['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'manifest.webmanifest'];
+const files = ['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'torus.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'manifest.webmanifest'];
 const hash = createHash('sha1');
-for (const f of ['app.js', 'app.css', 'worklet.js', 'index.html']) { try { hash.update(readFileSync(`${out}/${f}`)); } catch { /* not built */ } }
+for (const f of ['app.js', 'app.css', 'worklet.js', 'torus.js', 'index.html']) { try { hash.update(readFileSync(`${out}/${f}`)); } catch { /* not built */ } }
 writeFileSync(`${out}/sw.js`, `const C='momogram-${pkg.version}-${hash.digest('hex').slice(0, 10)}';const F=${JSON.stringify(files)};
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));

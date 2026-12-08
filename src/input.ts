@@ -8,6 +8,8 @@ interface PlayHandlers {
   start(): void;
   l(): void;
   r(): void;
+  /** right stick: roll a torus board */
+  roll?(dx: number, dy: number): void;
 }
 
 let play: PlayHandlers | null = null;
@@ -58,6 +60,8 @@ function poll() {
     btn[13] = btn[13] || (ax[1] ?? 0) > 0.6;
     btn[14] = btn[14] || (ax[0] ?? 0) < -0.6;
     btn[15] = btn[15] || (ax[0] ?? 0) > 0.6;
+    // the right stick as four more buttons (rolling a torus board)
+    btn[20] = (ax[3] ?? 0) < -0.6; btn[21] = (ax[3] ?? 0) > 0.6; btn[22] = (ax[2] ?? 0) < -0.6; btn[23] = (ax[2] ?? 0) > 0.6;
     const old = prev.get(p.index) ?? [];
     const pressed = (i: number) => btn[i] && !old[i];
     const released = (i: number) => !btn[i] && old[i];
@@ -70,6 +74,7 @@ function poll() {
     const dirs: Array<[number, number, number]> = [[12, 0, -1], [13, 0, 1], [14, -1, 0], [15, 1, 0]];
     if (play && !modals.length) {
       for (const [i, dx, dy] of dirs) if (rep(i)) play.move(dx, dy);
+      if (play.roll) for (const [i, dx, dy] of [[20, 0, -1], [21, 0, 1], [22, -1, 0], [23, 1, 0]] as const) if (rep(i)) play.roll(dx, dy);
       // standard mapping: 0 = A (bottom), 1 = B (right), 2 = X (left), 3 = Y (top)
       if (pressed(0)) play.a(true); if (released(0)) play.a(false);
       if (pressed(1) || pressed(2)) play.b(true); if (released(1) || released(2)) play.b(false);

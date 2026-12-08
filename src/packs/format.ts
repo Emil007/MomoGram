@@ -43,6 +43,13 @@ export interface PackPuzzle {
   colorGame?: boolean;
   /** a puzzle the game has only as a colour puzzle: shown in Colour mode only */
   colorOnly?: boolean;
+  /**
+   * Torus check (game/torus-check.ts): "<check version>+<picture hash>" when the picture is played in Torus mode,
+   * "<check version>-<picture hash>" when not. Set when a game is imported or later in the background; it travels
+   * with the pack to the server, so other players' devices need not check again. A mark for another picture or
+   * another check version counts as not checked.
+   */
+  torus?: string;
 }
 
 export interface PackLevel {

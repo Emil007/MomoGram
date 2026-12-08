@@ -2,8 +2,9 @@
 // MomoGram server (download, update, upload).
 import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack } from '../packs/format';
 import { readEntries, momopackOf, momopackName, packRev, newRev } from '../packs/io';
+import { checkPackTorus, keepTorusMarks, uncheckedTorus, TORUS_GEN } from '../game/torus-check';
 import { importFileSet, setImportAsk } from '../packs/importers/index';
-import { storage } from '../store';
+import { storage, settings } from '../store';
 import { t, lang } from '../i18n';
 import { h, pickFiles, serverError } from '../app';
 import { confirmBox, message } from './dialog';
@@ -315,7 +316,8 @@ export function openPackManager(pm: PM) {
           try {
             for (let i = 0; i < pick.length; i++) {
               const p = pick[i];
-              const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p) };
+              // torus: every puzzle checked for Torus mode, so devices that download it need not check (game/torus-check.ts)
+              const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p), ...(uncheckedTorus(p).length ? {} : { torus: TORUS_GEN }) };
               const prog = (d: number) => { bar.style.width = ((i + d) / pick.length) * 100 + '%'; };
               if (await Sync.serverApi() >= 2) {
                 // pack.json + files by hash: files the server has (from other packs) aren't sent again
@@ -577,6 +579,12 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
   for (const p of ps) setExpected(p.id, []);
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i];
+    // Torus mode: the answers of the stored version stay (same picture), the rest is checked now, before the
+    // comparison below, so a game read again with nothing new keeps its revision
+    // (checked only on devices where Torus mode has been opened; elsewhere the background check does it later)
+    const was = existing.find(x => x.id === p.id);
+    if (was) keepTorusMarks(p, was);
+    if (settings.torusUsed) await checkPackTorus(p);
     const drop = await oneRelease(p);
     // a game read again that brings nothing new (same puzzles, names, music, pictures, …) is left alone: no new
     // revision (so nothing is uploaded again); only the note of which importer read it is updated

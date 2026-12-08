@@ -145,9 +145,9 @@ export interface PuzzleProgress {
   bonus?: number;
 }
 
-/** Mega puzzles are a game of their own: progress, points and PixELO are counted apart */
-export type Mode = 'normal' | 'mega' | 'color';
-export const modeOf = (puzzleKey: string): Mode => (puzzleKey.endsWith('@mega') ? 'mega' : puzzleKey.endsWith('@color') ? 'color' : 'normal');
+/** Mega, Colour and Torus puzzles are games of their own: progress, points and PixELO are counted apart */
+export type Mode = 'normal' | 'mega' | 'color' | 'torus';
+export const modeOf = (puzzleKey: string): Mode => (puzzleKey.endsWith('@mega') ? 'mega' : puzzleKey.endsWith('@color') ? 'color' : puzzleKey.endsWith('@torus') ? 'torus' : 'normal');
 
 // ---- time: a MomoGram server's clock, when there is one (a device with a wrong clock must not win every merge) ----
 let clockOffset = Number(localStorage.getItem('momogram.clockOffset') || 0) || 0;
@@ -215,6 +215,8 @@ export interface Settings {
   newsSeen?: string;
   /** opt-in: send every move of a solve to the server (game/recorder.ts, server/telemetry.php) to tune the par times */
   telemetry?: boolean;
+  /** Torus mode was opened on this device: only from then on are games checked for it (game/torus-check.ts) */
+  torusUsed?: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -229,7 +231,7 @@ function readJson<T>(k: string, def: T): T {
 
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
-const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
+const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega', 'torusUsed'];
 export function saveSettings() {
   const old = localStorage.getItem('momogram.settings');
   localStorage.setItem('momogram.settings', JSON.stringify(settings));
@@ -619,7 +621,7 @@ export function puzzleCounts(packId: string, puzzleId: string): boolean {
   if (packId === 'daily') return false;
   const ids = knownPuzzles?.().get(packId);
   if (!ids) return true;
-  return ids.has(puzzleId.replace(/@(mega|color)$/, ''));
+  return ids.has(puzzleId.replace(/@(mega|color|torus)$/, ''));
 }
 
 export interface SaveFile {
@@ -684,7 +686,7 @@ function packsOf(p: ProgressMap): SaveFile['packs'] {
   if (known) for (const [id, pk] of Object.entries(out)) {
     const ids = known.get(id);
     if (!ids) continue;
-    const gone = Object.keys(pk.progress).filter(z => !ids.has(z.replace(/@(mega|color)$/, '')));
+    const gone = Object.keys(pk.progress).filter(z => !ids.has(z.replace(/@(mega|color|torus)$/, '')));
     if (gone.length) pk.gone = gone;
   }
   return out;

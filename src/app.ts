@@ -12,8 +12,10 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
+import { runTorusChecks, torusState, uncheckedTorus, TORUS_GEN, TorusPlan } from './game/torus-check';
+import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf, nowIso } from './store';
-import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
+import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
 import { t, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
@@ -227,14 +229,20 @@ function logo(): HTMLElement {
   const rows = ['#######', '.#####.', '..###..', '...#...', '..#.#..', '.#...#.', '#######'];
   const m = curMode();
   const g = h('div', { class: 'logo-grid', 'aria-hidden': 'true' });
-  rows.forEach((r, y) => [...r].forEach((c, x) => g.append(h('i', { class: c === '#' ? 'on' : '', style: c === '#' && m === 'color' ? `--k:${(x + y * 3) % 6}` : undefined }))));
+  if (m === 'torus') {
+    // Torus mode: the hourglass rolls around in its frame, two copies side by side, one step at a time
+    const track = h('div', { class: 'tr-track' });
+    rows.forEach((r, y) => [...r + r].forEach((c, x) => track.append(h('i', { class: c === '#' ? 'on' + ((x % 7 + y) % 4 === 0 ? ' tr-b' : '') : '' }))));
+    g.classList.add('torus-roll'); g.append(h('div', { class: 'tr-win' }, track));
+  } else rows.forEach((r, y) => [...r].forEach((c, x) => g.append(h('i', { class: c === '#' ? 'on' : '', style: c === '#' && m === 'color' ? `--k:${(x + y * 3) % 6}` : undefined }))));
   // Color mode: every letter of the name in its own colour
   const name = m === 'color' ? h('div', { class: 'logo-name rainbow' }, ...[...'MomoGram'].map((ch, i) => h('span', { style: `--k:${i % 6}` }, ch))) : h('div', { class: 'logo-name' }, 'MomoGram');
   // a tap on the logo opens your own page (statistics) for this mode
   return h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('myStats'), 'aria-label': t('myStats'), onClick: () => playerScreen(Sync.account()?.name ?? activeProfile().name, m, true) }, g, h('div', {},
     // "MEGA" / "COLOR" is a stamp over the name: the logo keeps its size and place in every mode
     h('div', { class: 'logo-text' },
-      m === 'mega' ? h('span', { class: 'logo-mega', 'aria-label': 'Mega' }, 'MEGA') : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR') : null,
+      m === 'mega' ? h('span', { class: 'logo-mega', 'aria-label': 'Mega' }, 'MEGA') : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR')
+        : m === 'torus' ? h('span', { class: 'logo-mega logo-torus', 'aria-label': 'Torus' }, 'TORUS') : null,
       name,
       h('div', { class: 'tagline' }, t('tagline')))));
 }
@@ -268,7 +276,7 @@ async function openRoute() {
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
     else if (parts[0] === 'scores') scoresScreen();
-    else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], (['normal', 'mega', 'color'].includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
+    else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], (['normal', 'mega', 'color', 'torus'].includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
     else if (parts[0] === 'game' && find(parts[1])) { const p = find(parts[1])!; await loadExtras(p); packLevels(p); }
     else if (parts[0] === 'puzzle' && find(parts[1])) {
       const p = find(parts[1])!, lv = p.levels.find(l => l.id === parts[2]), i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
@@ -336,7 +344,7 @@ export const blind = () => !!settings.blind;
 
 function puzzleIndex(): Map<string, PackPuzzle> {
   const find = new Map<string, PackPuzzle>();
-  for (const p of [STARTER, ...ctx.packs]) for (const v of [p, megaView(p), colorView(p)]) for (const l of v.levels) for (const z of l.puzzles) find.set(p.id + '/' + z.id, z);
+  for (const p of [STARTER, ...ctx.packs]) for (const v of [p, megaView(p), colorView(p), torusView(p)]) for (const l of v.levels) for (const z of l.puzzles) find.set(p.id + '/' + z.id, z);
   return find;
 }
 
@@ -376,7 +384,7 @@ async function rebuildRatingsNow() {
       const key = id + '/' + pzid;
       const z = find.get(key);
       if (!z) continue; // the puzzle isn't in this pack (any more): its old numbers don't count meanwhile
-      const mega = pzid.endsWith(MEGA);
+      const mega = modeOf(pzid);
       const { pr: newPr, par } = puzzleRating(z.rows, mega);
       const rated: NonNullable<PuzzleProgress['rated']> = {};
       for (const [rk, rv] of Object.entries(pr.rated ?? {})) {
@@ -401,15 +409,21 @@ async function backfillPoints() {
     const [pid, pzid, pr] = todo[i];
     const z = find.get(pid + '/' + pzid);
     if (!z) continue; // a game not on this device: counted once it is
-    const mega = pzid.endsWith(MEGA);
+    const mega = modeOf(pzid);
     out.push([pid, pzid, points(z.rows, mega, pr.medal, pr.times?.[RULES_OF[pr.medal ?? 'bronze'] as Rules] ?? pr.best, puzzleRating(z.rows, mega).par)]);
     if (i % 50 === 49) await new Promise(r => setTimeout(r, 0));
   }
   setPoints(out);
 }
 
-/** one switch for the whole game: each tap goes on to the next mode (normal → Mega → Colour → normal) */
-const MODES: Mode[] = ['normal', 'mega', 'color'];
+/** one switch for the whole game: each tap goes on to the next mode (normal → Mega → Colour → Torus → normal) */
+export const MODES: Mode[] = ['normal', 'mega', 'color', 'torus'];
+/** a mode's name ("Mega MomoGram" …) */
+export const modeLabel = (v: Mode) => (v === 'mega' ? t('megaOn') : v === 'color' ? t('colorOn') : v === 'torus' ? t('torusOn') : t('megaOff'));
+/** the end of a puzzle id in a mode ("@mega" …) */
+export const modeSuffix = (m: Mode) => (m === 'mega' ? MEGA : m === 'color' ? COLOR : m === 'torus' ? TORUS : '');
+/** a game as it is played in a mode */
+export const viewOf = (p: Pack, m: Mode): Pack => (m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : m === 'torus' ? torusView(p) : plainView(p));
 function modeIcon(): Element {
   const box = document.createElement('span');
   box.className = 'ms-icon';
@@ -421,14 +435,14 @@ function modeIcon(): Element {
 /** the home-screen mode button: one tap moves to the next mode. `onPick` receives that next mode. */
 export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLElement {
   const next = MODES[(MODES.indexOf(m) + 1) % MODES.length];
-  const label = (v: Mode) => (v === 'mega' ? t('megaOn') : v === 'color' ? t('colorOn') : t('megaOff'));
+  const label = modeLabel;
   return h('button', { class: 'mode-switch ms-' + m, title: t('megaHelp') + ' → ' + label(next), 'aria-label': label(m) + ' → ' + label(next),
     onClick: () => onPick(next) },
     modeIcon(),
     h('span', { class: 'ms-dots', 'aria-hidden': 'true' }, ...MODES.map(v => h('i', { class: v === m ? 'on' : '' }))));
 }
 function megaSwitch(): HTMLElement {
-  return modeSwitchButton(curMode(), next => { setMode(next); home(); if (next !== 'normal') offerTutorial(next); });
+  return modeSwitchButton(curMode(), next => { setMode(next); home(); if (next === 'torus') enterTorus(); else if (next !== 'normal') offerTutorial(next); });
 }
 
 // ---------------------------------------------------------------- home: the game library
@@ -471,13 +485,121 @@ export function countPack(pack: Pack): [number, number] {
 let knownPuzzleMap: Map<string, Set<string>> = new Map();
 function refreshKnownPuzzles() {
   const m = new Map<string, Set<string>>();
-  for (const p of [STARTER, ...ctx.packs]) m.set(p.id, new Set(p.levels.flatMap(l => l.puzzles.map(z => z.id.replace(/@(mega|color)$/, '')))));
+  for (const p of [STARTER, ...ctx.packs]) m.set(p.id, new Set(p.levels.flatMap(l => l.puzzles.map(z => z.id.replace(/@(mega|color|torus)$/, '')))));
   knownPuzzleMap = m;
   setKnownPuzzles(() => knownPuzzleMap);
 }
 /** pack list changed (import, delete, editor): drop counts and rebuild the known-puzzle index */
 /** the pack objects the cached extras (animations, pictures) were loaded for */
 const extrasFor = new Map<string, Pack>();
+/**
+ * Torus mode: which puzzles a game has in it is worked out once per game (game/torus-check.ts), and only on devices
+ * where Torus mode has been opened (settings.torusUsed): until then nothing is checked and nothing is asked. The
+ * answers go to the server with the pack, so only one player has to check a game: a game whose newer version on
+ * the server has them is offered for download instead (enterTorus asks once for all of them). A game that is on the
+ * server without them is checked and given a new revision only on the device of the player who uploaded it or an
+ * admin (who then uploads it); everyone else uses the answers without a new revision, so the server copy stays the
+ * one every device has.
+ */
+let torusServerList: Promise<Sync.ServerPack[] | null> | null = null;
+const serverTorus = () => (torusServerList ??= Sync.account() ? Sync.serverPacks().catch(() => null) : Promise.resolve(null));
+/** the server's copy of a game, when it is newer and has the Torus answers */
+async function torusOnServer(p: Pack): Promise<Sync.ServerPack | null> {
+  const s = (await serverTorus())?.find(x => x.id === p.id);
+  return s && s.meta?.torus === TORUS_GEN && (s.meta?.rev ?? 1) > packRev(p) ? s : null;
+}
+async function torusPlan(p: Pack): Promise<TorusPlan> {
+  const a = Sync.account();
+  if (!a) return 'bump';
+  if (await torusOnServer(p)) return 'skip';
+  const list = await serverTorus();
+  if (!list) return a.admin || !Sync.knownServerRevs().has(p.id) ? 'bump' : 'keep';
+  const s = list.find(x => x.id === p.id);
+  return !s || a.admin || s.by === a.name ? 'bump' : 'keep';
+}
+/** the background check's progress, shown on the home screen in Torus mode */
+let torusProgress: { done: number; total: number } | null = null;
+let torusStatusEl: HTMLElement | null = null;
+function torusStatus(): HTMLElement | null {
+  if (!torusProgress) return null;
+  torusStatusEl = h('p', { class: 'torus-status', role: 'status' });
+  paintTorusStatus();
+  return torusStatusEl;
+}
+function paintTorusStatus() {
+  if (!torusStatusEl || !torusProgress) return;
+  torusStatusEl.textContent = '↻ ' + t('torusChecking', { a: torusProgress.done, b: torusProgress.total });
+}
+function startTorusChecks() {
+  if (!settings.torusUsed || torusProgress) return;
+  torusServerList = null;
+  const total = ctx.packs.filter(p => uncheckedTorus(p).length).length;
+  if (!total) return;
+  // set at once, so the home screen drawn next shows it (and is drawn again when the check is through)
+  torusProgress = { done: 0, total };
+  setTimeout(async () => {
+    await runTorusChecks(() => ctx.packs, torusPlan,
+      async (p, bump) => { if (bump) p.rev = newRev(); await storage.savePack(p); },
+      p => { torusViews.delete(p); invalidatePackCount(p.id); if (torusProgress) torusProgress.done++; paintTorusStatus(); });
+    torusProgress = null;
+    // the home screen in Torus mode shows the new puzzles
+    if (torusStatusEl?.isConnected) home();
+    torusStatusEl = null;
+  }, 300);
+}
+/**
+ * Switching to Torus mode: the first time (on this device) and whenever games are unchecked, one question for all
+ * of them: download the games whose server copy has the answers, and check the rest here.
+ */
+async function enterTorus() {
+  const first = !settings.torusUsed;
+  if (first) { settings.torusUsed = true; saveSettings(); }
+  torusServerList = null;
+  const todo = ctx.packs.filter(p => uncheckedTorus(p).length);
+  if (todo.length) {
+    const fromServer: Sync.ServerPack[] = [];
+    for (const p of todo) { const s = await torusOnServer(p); if (s) fromServer.push(s); }
+    const here = todo.length - fromServer.length;
+    const pictures = todo.filter(p => !fromServer.some(s => s.id === p.id)).reduce((n, p) => n + uncheckedTorus(p).length, 0);
+    // about 10 ms a picture on a phone
+    const minutes = Math.max(1, Math.round(pictures * 0.01 / 60));
+    const text = [fromServer.length ? t('torusFromServer', { n: fromServer.length }) : '', here ? t('torusCheckHere', { n: here, m: minutes }) : ''].filter(Boolean).join(' ');
+    let go = false;
+    await choose(t('torusPrepare'), [
+      [fromServer.length ? t('torusDownloadAndCheck') : t('ok'), () => { go = true; }],
+      [t('later'), () => {}],
+    ], text);
+    if (!go) { if (first) offerTutorial('torus'); return; }
+    if (fromServer.length) {
+      const note = h('p', { class: 'torus-status', role: 'status' });
+      document.querySelector('.home-top')?.after(note);
+      try {
+        await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, fromServer, text => { note.textContent = '⬇ ' + text; });
+      } catch (e) { console.warn('torus download', e); }
+      note.remove();
+    }
+    startTorusChecks();
+    home();
+  }
+  if (first) offerTutorial('torus');
+}
+
+/** Torus mode's games: a game with fewer than ten Torus puzzles goes into one "Torus mix", where each such game is a level */
+const MIX_MIN = 10;
+function torusPacks(ps: Pack[]): Pack[] {
+  const out: Pack[] = [], mix: PackLevel[] = [];
+  for (const p of ps) {
+    const v = torusView(p), n = v.levels.reduce((a, l) => a + l.puzzles.length, 0);
+    if (!n) continue;
+    if (n >= MIX_MIN) { out.push(v); continue; }
+    mix.push({ id: 'mix-' + p.id, title: p.title, rules: v.levels[0].rules, puzzles: v.levels.flatMap(l => l.puzzles.map(z => ({
+      // played under its own game: progress, scores and the picture stay there
+      ...z, id: p.id + ':' + z.id, origin: z.origin ?? p.id + '/' + z.id, from: pickAny(p.title, packLang()) }))) });
+  }
+  if (mix.length) out.push({ format: 'momogram-pack', version: 1, id: 'torus-mix', title: { en: 'Torus mix', de: 'Torus-Mix', fr: 'Mix Torus', it: 'Mix Torus', es: 'Mezcla Torus', ja: 'トーラス・ミックス' },
+    source: { game: 'MomoGram', platform: 'MomoGram' }, levels: mix } as Pack);
+  return out;
+}
 export function packsChanged() {
   // an updated or removed pack: its cached solved-picture animations are of the old version, load them again
   const now = new Map(ctx.packs.map(p => [p.id, p]));
@@ -486,6 +608,7 @@ export function packsChanged() {
   refreshKnownPuzzles();
   // a game that came (back) brings the puzzles whose numbers are still of an older rating formula
   scheduleRebuild();
+  startTorusChecks();
 }
 let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
 /** rated solves and points of an older formula (from a game just imported, or another device's save): soon redone */
@@ -517,7 +640,8 @@ export function home() {
     logo(),
     h('div', { class: 'home-progress' },
       h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (solved / total) * 100 : 0}%` })),
-      h('small', {}, t('solvedCount', { a: solved, b: total }))));
+      h('small', {}, t('solvedCount', { a: solved, b: total }))),
+    curMode() === 'torus' ? torusStatus() : null);
 
   const quick = h('div', { class: 'menu quick' },
     qPack ? h('button', { class: 'btn primary big', onClick: () => resumeQuick() }, h('b', {}, '▶ ' + t('continue')), h('small', {}, pickAny(qPack.title, packLang()))) : null,
@@ -550,7 +674,7 @@ function showNews() {
   if (!news.length) return;
   const mark = () => { settings.newsSeen = news[0].v; saveSettings(); };
   // a new player has nothing to compare with: no message, only remembered
-  if (!settings.newsSeen && !localStats('normal').solved && !localStats('mega').solved && !localStats('color').solved) { mark(); return; }
+  if (!settings.newsSeen && !localStats('normal').solved && !localStats('mega').solved && !localStats('color').solved && !localStats('torus').solved) { mark(); return; }
   newsOpen = true;
   panel((box, close) => {
     const l = lang();
@@ -564,6 +688,7 @@ function showNews() {
       const b = h('button', { class: 'btn', onClick: () => { settings.telemetry = true; saveSettings(); b.replaceWith(h('p', { class: 'fine news-thanks' }, '💙 ' + t('recordThanks'))); } }, '🎯 ' + t('recordYes'));
       box.append(b);
     }
+    if (news[0].action === 'torus' && curMode() !== 'torus') box.append(h('button', { class: 'btn', onClick: () => { mark(); newsOpen = false; close(); setMode('torus'); home(); void enterTorus(); } }, '↻ ' + t('torusTry')));
     box.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
     return () => { mark(); newsOpen = false; };
   });
@@ -734,8 +859,8 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
   const [opid, ozid] = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
   const home = opid === pack.id ? original(pack) : [STARTER, ...ctx.packs].find(p => p.id === opid);
   // the mode from the puzzle shown (a daily puzzle's origin may not carry it)
-  const mode = pz.id.endsWith(MEGA) ? MEGA : pz.id.endsWith(COLOR) ? COLOR : '';
-  const zid = ozid.replace(/@(mega|color)$/, '') + mode;
+  const mode = modeSuffix(modeOf(pz.id));
+  const zid = ozid.replace(/@(mega|color|torus)$/, '') + mode;
   const id = home ? shortId(home, zid) : `${packCode(opid)}#?`;
   return h('small', { class: 'pid', title: `${opid}/${zid}` }, id);
 }
@@ -776,7 +901,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
       // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
       h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
-        blind() ? null : h('small', { class: 'par' }, t('par') + ' ' + formatTime(puzzleRating(pz.rows, (pz.origin ?? pz.id).endsWith(MEGA)).par * 1000))),
+        blind() ? null : h('small', { class: 'par' }, t('par') + ' ' + formatTime(puzzleRating(pz.rows, modeOf(pz.origin ?? pz.id)).par * 1000))),
       stat(t('medal'), pr.medal ? medalEl(pr.medal, true) : '–')),
     fastestOf(pack, pz),
     difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
@@ -975,10 +1100,9 @@ function designGroups(): Array<{ design: Design; all: Design[] }> {
 
 export function allPacks(): Pack[] {
   const ps = [STARTER, ...ctx.packs], m = curMode();
-  if (m === 'mega') return ps.map(megaView).filter(p => p.levels.length);
-  if (m === 'color') return ps.map(colorView).filter(p => p.levels.length);
-  // a game of only colour or only Mega puzzles has nothing to play here
-  return ps.map(plainView).filter(p => p.levels.length);
+  // (a game of only colour or only Mega puzzles has nothing to play in normal mode)
+  if (m === 'torus') return torusPacks(ps);
+  return ps.map(p => viewOf(p, m)).filter(p => p.levels.length);
 }
 /** every game as stored (not a mode's view): MomoGram's starter puzzles, then the imported games */
 export const storedPacks = (): Pack[] => [STARTER, ...ctx.packs];
@@ -986,7 +1110,7 @@ export const storedPacks = (): Pack[] => [STARTER, ...ctx.packs];
 export function findPuzzle(packId: string, puzzleId: string): { pack: Pack; lv: PackLevel; i: number; pz: PackPuzzle } | null {
   const p = storedPacks().find(x => x.id === packId);
   if (!p) return null;
-  const m = modeOf(puzzleId), v = m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : plainView(p);
+  const m = modeOf(puzzleId), v = viewOf(p, m);
   for (const lv of v.levels) { const i = lv.puzzles.findIndex(z => z.id === puzzleId); if (i >= 0) return { pack: v, lv, i, pz: lv.puzzles[i] }; }
   return null;
 }
@@ -1018,7 +1142,7 @@ const MEDAL_OF: Record<string, Medal> = { easy: 'bronze', normal: 'silver', free
  * be worth more than a slow platinum). Worked out from the stored times alone, so a solve and a later rebuild agree.
  * Older progress without times per rules: its medal with its best time.
  */
-function bestPoints(rows: string[], mega: boolean, p: { medal?: Medal; times?: Partial<Record<string, number>>; best?: number }, par: number): number {
+function bestPoints(rows: string[], mega: RatedKind, p: { medal?: Medal; times?: Partial<Record<string, number>>; best?: number }, par: number): number {
   let best = 0;
   for (const [r, ms] of Object.entries(p.times ?? {})) if (ms !== undefined && MEDAL_OF[r]) best = Math.max(best, points(rows, mega, MEDAL_OF[r], ms, par));
   if (p.medal && !p.times?.[RULES_OF[p.medal]]) best = Math.max(best, points(rows, mega, p.medal, p.best, par));
@@ -1050,6 +1174,17 @@ export function colorView(p: Pack): Pack {
   if (!v) {
     v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.megaOnly && colorPlayable(z)).map(z => ({ ...z, mega: undefined, id: z.id + COLOR, origin: z.origin && z.origin + COLOR })) }))) };
     colorViews.set(p, v); originals.set(v, p);
+  }
+  return v;
+}
+export const TORUS = '@torus';
+/** Torus mode: the puzzles whose picture the torus numbers lead to without guessing (game/torus-check.ts) */
+const torusViews = new WeakMap<Pack, Pack>();
+export function torusView(p: Pack): Pack {
+  let v = torusViews.get(p);
+  if (!v) {
+    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => torusState(z) === true).map(z => ({ ...z, mega: undefined, id: z.id + TORUS, origin: z.origin && z.origin + TORUS })) }))) };
+    torusViews.set(p, v); originals.set(v, p);
   }
   return v;
 }
@@ -1090,6 +1225,7 @@ function colorBadge(pz: PackPuzzle): HTMLElement | null {
 /** where a Mega puzzle's mega numbers come from: the game itself, or MomoGram */
 function megaBadge(pz: PackPuzzle): HTMLElement | null {
   if (pz.id.endsWith(COLOR)) return colorBadge(pz);
+  if (pz.id.endsWith(TORUS)) return h('p', { class: 'mega-src src-momo', title: t('torusByMomoHelp') }, '↻ ' + t('torusByMomo'));
   if (!pz.id.endsWith(MEGA)) return null;
   const own = !!pz.mega, none = !own && !megaPairsOf(pz);
   return h('p', { class: 'mega-src ' + (own ? 'src-game' : 'src-momo'), title: own ? t('megaFromGameHelp') : t('megaByMomoHelp') },
@@ -1210,7 +1346,7 @@ function packColors(pack: Pack | null, exact = false, key?: string): ThemeColors
   const pal = designPalette(d);
   if (!pal) return null;
   const c = themeColors(pal);
-  const sp = skins.get(d.pack.id.replace(/@(mega|color)$/, ''));
+  const sp = skins.get(d.pack.id.replace(/@(mega|color|torus)$/, ''));
   if (sp) c.board = { ...c.board, sprites: sp };
   return c;
 }
@@ -1500,6 +1636,9 @@ function randomPuzzle() {
 
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
   const pz = lv.puzzles[index];
+  // a Torus puzzle is checked again when it is opened (a few ms): a pack from elsewhere must not bring one that
+  // has no single solution
+  if (pz.id.endsWith(TORUS) && !torusCheck(pz.rows).ok) { void message(t('torusBroken')); back(); return; }
   // design "random": every puzzle a new one, out of all designs (each look once)
   if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
     const gs = designGroups();
@@ -1511,7 +1650,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   // Easy start into a Platinum solve, nor leave a Hard trial layer on a board that has no trial button)
   const saved = (restore as any)?.rules;
   const rules: PlayRules = saved === 'easy' || saved === 'normal' || saved === 'free' ? saved : rulesFor(lv);
-  const board = new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz));
+  const board = new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS));
   if (restore) board.restore(restore); else board.crossEmptyLines();
   // a trial layer only exists on Hard (older saves didn't keep their rules): drop it elsewhere, it could never be kept
   if (rules !== 'free' && board.trial) board.discardTrial();
@@ -1780,6 +1919,9 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     if (e.defaultPrevented || document.querySelector('.modal')) return;
     const k = e.key;
     const dirs: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+    // torus: Ctrl + arrows (or I J K L) roll the board
+    const rolls: Record<string, [number, number]> = { i: [0, -1], k: [0, 1], j: [-1, 0], l: [1, 0] };
+    if (board.torus && ((e.ctrlKey && dirs[k] && k.startsWith('Arrow')) || rolls[k])) { e.preventDefault(); const [dx, dy] = rolls[k] ?? dirs[k]; view.roll(dx, dy); return; }
     if (dirs[k]) { e.preventDefault(); view.moveCursor(dirs[k][0], dirs[k][1], held as any); return; }
     if ((k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); return; }
     if ((k === 'z' || k === ' ' || k === 'Enter') && !e.repeat) { held = view.pressAtCursor(view.tool === 'mark' ? 'mark' : 'fill'); }
@@ -1800,6 +1942,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     start: () => pauseMenu(),
     l: () => undo(),
     r: () => trialBtn ? trialToggle() : toggleMark(),
+    roll: (dx, dy) => view.roll(dx, dy),
   });
 
   /** keep the board as it is, to come back to (pause menu, or when the app is put away) */
@@ -1914,15 +2057,15 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     // points and PixELO once on the original puzzle; daily UI links via origin (no second recordClear)
     // the puzzle's own mode, not the one switched on: daily and random puzzles are plain ones in any mode
     const pid = pz.origin ?? pz.id;
-    const mega = pid.endsWith(MEGA), mode: Mode = mega ? 'mega' : pid.endsWith(COLOR) ? 'color' : 'normal';
+    const mode: Mode = modeOf(pid), mega = mode === 'mega';
     // shown mistakes → Easy. Lazy on Hard → Normal. Platinum keeps its own times/rated slot (not shared with gold).
     const rr: Rules = usedWrong ? 'easy' : usedLazy && rules === 'free' ? 'normal' : medal === 'platinum' ? 'platinum' : rules;
-    const { pr, par } = puzzleRating(pz.rows, mega);
+    const { pr, par } = puzzleRating(pz.rows, mode);
     const before = localStats(mode);
     const extra = {
       rated: { pr, s: perfScore(board.totalMs, par, rr as RatedRules, { logic: usedHints, roulette }), firstMs: board.totalMs, v: RATING.version,
         pen: board.penaltyMs, mist: board.mistakes, logic: usedHints, spins: roulette, wrong: usedWrong, lazy: usedLazy, play: rules },
-      pts: (p: PuzzleProgress) => bestPoints(pz.rows, mega, p, par),
+      pts: (p: PuzzleProgress) => bestPoints(pz.rows, mode, p, par),
     };
     const target = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
     const wasRated = !willRate(getProgress(target[0], target[1]));
@@ -2092,7 +2235,9 @@ export function tutorialsScreen() {
     h('section', { class: 'opt-card' }, h('h2', {}, t('megaOn')),
       item('🎓', t('tutorialMega'), () => tutorialScreen(back, 'mega')), item('🧠', techniqueTitle('megaAdvanced'), () => techniqueScreen(back, 'megaAdvanced'))),
     h('section', { class: 'opt-card' }, h('h2', {}, t('colorOn')),
-      item('🎓', t('tutorialColor'), () => tutorialScreen(back, 'color')), item('🧠', techniqueTitle('colorAdvanced'), () => techniqueScreen(back, 'colorAdvanced')))));
+      item('🎓', t('tutorialColor'), () => tutorialScreen(back, 'color')), item('🧠', techniqueTitle('colorAdvanced'), () => techniqueScreen(back, 'colorAdvanced'))),
+    h('section', { class: 'opt-card' }, h('h2', {}, t('torusOn')),
+      item('🎓', t('tutorialTorus'), () => tutorialScreen(back, 'torus')), item('🧠', techniqueTitle('torusAdvanced'), () => techniqueScreen(back, 'torusAdvanced')))));
 }
 
 /** the server: its address (this device), and the active profile's account there */
@@ -2536,7 +2681,7 @@ async function designGallery(body: HTMLElement, io: IntersectionObserver) {
 
 /** a picture of a puzzle's board, half solved (filled and crossed cells, greyed clues), in its game's look (or in `design`'s; null: MomoGram's) */
 async function boardShot(pack: Pack, pz: PackPuzzle, design?: Design | null): Promise<HTMLImageElement> {
-  const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz));
+  const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS));
   for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) {
     if (y >= board.h / 2 && (x + y) % 3) continue;
     board.cells[y * board.w + x] = board.solution[y * board.w + x] ? FILL : CROSS;

@@ -30,10 +30,10 @@ export function puzzleNumber(pack: Pack, puzzleId: string): number {
   return m.get(puzzleId) ?? 0;
 }
 
-/** "PE1#245", "PE1#245M" for its Mega version; `puzzleId` may carry the mode suffix ("@mega" / "@color") */
+/** "PE1#245", "PE1#245M" for its Mega version (C: Colour, T: Torus); `puzzleId` may carry the mode suffix ("@mega" / "@color" / "@torus") */
 export function shortId(pack: Pack, puzzleId: string): string {
-  const mode = puzzleId.endsWith('@mega') ? 'M' : puzzleId.endsWith('@color') ? 'C' : '';
-  const base = puzzleId.replace(/@(mega|color)$/, '');
+  const mode = puzzleId.endsWith('@mega') ? 'M' : puzzleId.endsWith('@color') ? 'C' : puzzleId.endsWith('@torus') ? 'T' : '';
+  const base = puzzleId.replace(/@(mega|color|torus)$/, '');
   const n = puzzleNumber(pack, base);
   return `${packCode(pack.id)}#${n || '?'}${mode}`;
 }

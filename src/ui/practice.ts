@@ -10,7 +10,7 @@ import { practiceBests, recordPractice, settings } from '../store';
 import { message } from './dialog';
 import { libPrefs } from './library';
 import { icon } from './icons';
-import { COLOR, MEGA, ctx, colorOfPz, colorView, curMode, fromText, h, header, home,  megaPairsOf, megaView, plainView, screen, themeRoot, toolSwitchArt, tutorialsScreen } from '../app';
+import { ctx, colorOfPz, curMode, fromText, h, header, home, megaPairsOf, modeLabel, modeSuffix, screen, themeRoot, toolSwitchArt, tutorialsScreen, viewOf } from '../app';
 
 // ---------------------------------------------------------------- practice
 // Small games with random puzzles from your own games, in the mode that is on (Normal, Mega or Color). Nothing here
@@ -31,7 +31,7 @@ export function practiceScreen(back: () => void = home) {
   themeRoot(null);
   const best = practiceBest();
   const m = curMode();
-  screen(header(t('practice') + (m === 'normal' ? '' : ' · ' + t(m === 'mega' ? 'megaOn' : 'colorOn')), back),
+  screen(header(t('practice') + (m === 'normal' ? '' : ' · ' + modeLabel(m)), back),
     h('div', { class: 'practice-list' },
       // learning the rules and techniques: the tutorials (they were in the options)
       h('button', { class: 'btn practice-game', onClick: () => tutorialsScreen() },
@@ -48,8 +48,8 @@ export function practiceScreen(back: () => void = home) {
       })));
 }
 
-/** a board for a puzzle in the mode it comes from (its id says: "@mega", "@color" or neither) */
-const practiceBoard = (pz: PackPuzzle, rules: 'easy' | 'free') => new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz));
+/** a board for a puzzle in the mode it comes from (its id says: "@mega", "@color", "@torus" or neither) */
+const practiceBoard = (pz: PackPuzzle, rules: 'easy' | 'free') => new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith('@torus'));
 type Step = [number, number, number]; // cell, FILL or CROSS, colour
 /**
  * Solve with line logic (each line on its own, Mega pairs and colours included): the passes, each one the cells
@@ -86,7 +86,7 @@ function practicePuzzles(n: number, min: number, max: number): Array<{ pz: PackP
   const pr = libPrefs(), m = curMode();
   const pool: Array<{ pz: PackPuzzle; from: string }> = [];
   for (const raw of [STARTER, ...ctx.packs].filter(p => !pr.hidden.includes(p.id))) {
-    const p = m === 'mega' ? megaView(raw) : m === 'color' ? colorView(raw) : plainView(raw);
+    const p = viewOf(raw, m);
     for (const lv of p.levels) for (const z of lv.puzzles)
       if (z.width >= min && z.height >= min && z.width <= max && z.height <= max && z.rows.some(r => r.includes('#'))) pool.push({ pz: z, from: fromText({ pack: p, lv }) });
   }
@@ -116,7 +116,7 @@ function sprintPuzzle(): { pz: PackPuzzle; passes: Step[][]; from: string } {
     const rows = grid.map(r => r.map(v => (v ? '#' : '.')).join(''));
     if (!rows.some(r => r.includes('#'))) continue;
     const pal = [...SPRINT_COLORS].sort(() => Math.random() - 0.5).slice(0, k);
-    const pz: PackPuzzle = { id: 'sprint' + (sprintN++) + (m === 'mega' ? MEGA : m === 'color' ? COLOR : ''), width: 5, height: 5, rows,
+    const pz: PackPuzzle = { id: 'sprint' + (sprintN++) + modeSuffix(m), width: 5, height: 5, rows,
       ...(m === 'color' ? { color: { palette: pal, rows: grid.map(r => r.map(v => (v ? String(v - 1) : '.')).join('')) } } : {}) } as PackPuzzle;
     if (m === 'color' && !colorOf(pz)) continue;
     const passes = practiceSolve(pz);

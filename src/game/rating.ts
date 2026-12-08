@@ -18,6 +18,11 @@
 // solves of two players (5×5 to 20×20): their mean score is now the same for 5×5, 10×10, 15×15 and sparse big
 // puzzles (it was 0.84 / 0.54 / 0.25 / 0.89 with v2).
 import { puzzleScore } from './difficulty';
+import { torusCheck } from './torus';
+
+/** which game a puzzle is played in: Mega (true or 'mega') and Torus get their own par factor and points */
+export type RatedKind = boolean | 'normal' | 'mega' | 'color' | 'torus';
+const isMega = (k: RatedKind) => k === true || k === 'mega';
 
 export const RATING = {
   version: 3,
@@ -28,6 +33,8 @@ export const RATING = {
   kNew: 40, kSettled: 20, settledAfter: 15,
   /** par time (seconds), see above */
   parScale: 0.095, parFilled: 1.0, parEmpty: 0.18, parPass: 1.6, parNotLogic: 2.35, parMin: 5, parMega: 1.25,
+  /** Torus: passes of the torus solver (every torus puzzle is line-solvable); a first guess until there are solves */
+  parTorus: 1.3, torusPoints: 1.25,
   /** time counted: Easy catches mistakes for you (×1.5), logic hints (×1.2), each roulette spin +30 s */
   easyFactor: 1.5, logicFactor: 1.2, rouletteSec: 30,
   /** score curve: 1 / (1 + (time/par)^k) */
@@ -42,15 +49,16 @@ export interface RatedSolve { at: string; pr: number; s: number; firstMs?: numbe
 
 const cache = new Map<string, number>();
 
-/** the par time of a puzzle's solution (seconds, before the Mega factor) */
-function parOf(rows: string[]): number {
-  const k = rows.join('/');
+/** the par time of a puzzle's solution (seconds, before the Mega factor); torus: with the torus solver's passes */
+function parOf(rows: string[], torus = false): number {
+  const k = (torus ? 't:' : '') + rows.join('/');
   let v = cache.get(k);
   if (v === undefined) {
     const s = puzzleScore(rows);
     const empty = s.area - s.filled;
+    const passes = torus ? torusCheck(rows).passes : s.passes, solvable = torus || s.solvable;
     v = RATING.parScale * Math.max(1, s.filled) ** RATING.parFilled * Math.max(1, empty) ** RATING.parEmpty *
-      Math.max(1, s.passes) ** RATING.parPass * (s.solvable ? 1 : RATING.parNotLogic);
+      Math.max(1, passes) ** RATING.parPass * (solvable ? 1 : RATING.parNotLogic) * (torus ? RATING.parTorus : 1);
     v = Math.max(RATING.parMin, v);
     cache.set(k, v);
   }
@@ -58,8 +66,8 @@ function parOf(rows: string[]): number {
 }
 
 /** a puzzle's PixELO opponent and par time (seconds) */
-export function puzzleRating(rows: string[], mega: boolean): { pr: number; par: number } {
-  return { pr: RATING.opponent, par: Math.round(parOf(rows) * (mega ? RATING.parMega : 1)) };
+export function puzzleRating(rows: string[], kind: RatedKind): { pr: number; par: number } {
+  return { pr: RATING.opponent, par: Math.round(parOf(rows, kind === 'torus') * (isMega(kind) ? RATING.parMega : 1)) };
 }
 
 /** how well a solve went, 0 … 1 (par time: 0.5) */
@@ -100,11 +108,11 @@ export function replayHistory(solves: RatedSolve[]): Array<[string, number]> {
 }
 
 /** what a result is worth in points: the effort (par time), ×medal, with a bonus for beating par */
-export function points(rows: string[], mega: boolean, medal: string | undefined, ms: number | undefined, par: number): number {
+export function points(rows: string[], kind: RatedKind, medal: string | undefined, ms: number | undefined, par: number): number {
   if (!medal) return 0;
   const base = RATING.basePoints * (1 + Math.log(Math.max(RATING.pointsParMin, parOf(rows)) / RATING.pointsParMin));
   const speed = ms === undefined ? 0 : Math.max(0, Math.min(1, 1 - ms / 1000 / Math.max(1, par))) * RATING.speedBonus;
-  return Math.round(base * (RATING.medal[medal] ?? 1) * (1 + speed) * (mega ? RATING.megaPoints : 1));
+  return Math.round(base * (RATING.medal[medal] ?? 1) * (1 + speed) * (isMega(kind) ? RATING.megaPoints : kind === 'torus' ? RATING.torusPoints : 1));
 }
 
 /** clear the par cache (tests / recalibration) */

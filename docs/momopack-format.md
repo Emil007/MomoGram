@@ -89,6 +89,9 @@ Texts (`title`, names) are objects with one entry per language: `en`, `de`, `fr`
   "colorGame": true,                            // optional: "color" is the game's own colour puzzle (Colour mode
                                                  // plays it as it is)
   "colorOnly": true,                            // optional: a puzzle of the game's Colour mode only
+  "torus": "1+k3f9a1",                          // optional, written by MomoGram: the Torus check of this picture
+                                                 // (check version, + played in Torus mode / - not, picture hash);
+                                                 // a mark for another picture or version counts as unchecked
   "anim": { "palette": 3, "tiles": 4, "script": [ … ], "loopTo": 0 }  // optional: animated solved picture: files
                                       // of the pack's "anims" (16-colour palette, 4bpp DS-format tiles) and
                                       // the sprite cells per frame

@@ -10,6 +10,8 @@ export interface ViewEvents {
   onStroke?(): void;
   /** a tap beside the puzzle (not on its grid or clues), with the whole board in view */
   onFree?(): void;
+  /** a torus board was rolled */
+  onRoll?(): void;
 }
 
 export interface Theme {
@@ -101,6 +103,34 @@ export class BoardView {
   private pinch: null | { d: number; cell: number; cx: number; cy: number; sx: number; sy: number; gx?: number; gy?: number } = null;
   private raf = 0;
   private dirty = true;
+  /**
+   * Torus puzzles: the board can be rolled around (the numbers and cells move together, the puzzle stays the same):
+   * `rollX` / `rollY` are the board column / row shown first. The player drags the column numbers sideways or the row
+   * numbers up and down; a double tap on them rolls back. Everything is stored in board coordinates.
+   */
+  rollX = 0;
+  rollY = 0;
+  private rolling: null | { axis: 'x' | 'y'; start: number; from: number; pointer: number; moved: boolean } = null;
+  private lastRollTap = 0;
+  private get tor() { return this.board.torus; }
+  /** shown column / row → board column / row, and back */
+  private bx(x: number) { return this.tor ? (x + this.rollX) % this.board.w : x; }
+  private by(y: number) { return this.tor ? (y + this.rollY) % this.board.h : y; }
+  private sx(x: number) { return this.tor ? (x - this.rollX + this.board.w) % this.board.w : x; }
+  private sy(y: number) { return this.tor ? (y - this.rollY + this.board.h) % this.board.h : y; }
+  /** roll the torus board: the cells move dx columns right, dy rows down (keyboard and gamepad) */
+  roll(dx: number, dy: number) {
+    if (!this.tor) return;
+    const b = this.board;
+    this.rollX = ((this.rollX - dx) % b.w + b.w) % b.w;
+    this.rollY = ((this.rollY - dy) % b.h + b.h) % b.h;
+    b.rec?.('o', this.rollX, this.rollY);
+    this.dirty = true;
+    this.ev.onRoll?.();
+  }
+  resetRoll() { if (this.rollX || this.rollY) { this.rollX = this.rollY = 0; this.board.rec?.('o', 0, 0); this.dirty = true; this.ev.onRoll?.(); } }
+  /** Torus: the strips beside the grid (right, below) that show the cells on the other side of the edge */
+  private get ghost() { return this.tor && !this.zoomed ? Math.max(5, Math.round(this.cell * 0.32)) : 0; }
 
   constructor(canvas: HTMLCanvasElement, board: Board, ev: ViewEvents) {
     this.canvas = canvas;
@@ -235,7 +265,8 @@ export class BoardView {
     // clue numbers are ~0.62 (wide) / 0.66 (tall) of a cell, but never larger than 26 px each
     // leave room for the outer frame
     const W = this.cssW - 10, H = this.cssH - 10;
-    let fit = Math.min(W / (b.w + r * 0.62 + 0.3), H / (b.h + c * 0.66 + 0.3));
+    const gh = this.board.torus ? 0.32 : 0;
+    let fit = Math.min(W / (b.w + r * 0.62 + 0.3 + gh), H / (b.h + c * 0.66 + 0.3 + gh));
     // capped clue numbers: their width plus the gap to the grid and the frame (about 24 px) are fixed
     if (fit * 0.62 > 26) fit = Math.min((W - r * 26 - 24) / b.w, (H - c * 28 - 24) / b.h);
     this.fitCell = Math.max(6, Math.floor(fit));
@@ -250,12 +281,13 @@ export class BoardView {
   naturalHeight(width: number): number {
     const { r, c } = this.maxClues();
     const b = this.board;
-    let fit = width / (b.w + r * 0.62 + 0.3);
-    if (fit * 0.62 > 26) fit = (width - r * 26 - 8) / b.w;
+    const gh = b.torus ? 0.32 : 0;
+    let fit = width / (b.w + r * 0.62 + 0.3 + gh);
+    if (fit * 0.62 > 26) fit = (width - r * 26 - 8) / (b.w + gh);
     const cell = Math.max(6, Math.floor(fit));
     const cc = Math.max(cell, 14);
     const clueH = Math.ceil(c * Math.min(cc * 0.66, 28) + Math.min(cc * 0.3, 10));
-    return clueH + b.h * cell + 6;
+    return clueH + b.h * cell + 6 + (b.torus ? Math.max(5, Math.round(cell * 0.32)) : 0);
   }
 
   private updateClueArea() {
@@ -306,8 +338,8 @@ export class BoardView {
     if (this.zoomed) this.setZoom(this.fitCell);
     else {
       const target = Math.max(28, this.fitCell * 2);
-      const cx = this.padX + this.clueW + (this.cursorX + 0.5) * this.cell - this.scrollX;
-      const cy = this.padY + this.clueH + (this.cursorY + 0.5) * this.cell - this.scrollY;
+      const cx = this.padX + this.clueW + (this.sx(this.cursorX) + 0.5) * this.cell - this.scrollX;
+      const cy = this.padY + this.clueH + (this.sy(this.cursorY) + 0.5) * this.cell - this.scrollY;
       this.setZoom(target, cx, cy);
     }
   }
@@ -319,9 +351,9 @@ export class BoardView {
     this.scrollX = Math.max(0, Math.min(maxX, this.scrollX));
     this.scrollY = Math.max(0, Math.min(maxY, this.scrollY));
     // centre the whole puzzle (clues + grid) when it is smaller than the view
-    this.padX = Math.max(0, Math.floor((this.cssW - this.clueW - b.w * this.cell) / 2));
+    this.padX = Math.max(0, Math.floor((this.cssW - this.clueW - b.w * this.cell - this.ghost) / 2));
     // horizontally centred; vertically close to the top screen (thumb reach on phones), centred on wide screens
-    const freeY = Math.max(0, this.cssH - this.clueH - b.h * this.cell);
+    const freeY = Math.max(0, this.cssH - this.clueH - b.h * this.cell - this.ghost);
     this.padY = Math.floor(freeY / 2);
     this.onLayout?.();
   }
@@ -368,6 +400,16 @@ export class BoardView {
       return;
     }
     if (this.pointers.size > 2) return;
+    // torus: a finger or the mouse on the numbers rolls the board
+    if (this.tor && (e.button === 0 || e.pointerType !== 'mouse')) {
+      const qx = p.x - this.padX, qy = p.y - this.padY, b = this.board;
+      const onCols = qy >= 0 && qy < this.clueH && qx >= this.clueW && qx < this.clueW + b.w * this.cell;
+      const onRows = qx >= 0 && qx < this.clueW && qy >= this.clueH && qy < this.clueH + b.h * this.cell;
+      if (onCols || onRows) {
+        this.rolling = onCols ? { axis: 'x', start: p.x, from: this.rollX, pointer: e.pointerId, moved: false } : { axis: 'y', start: p.y, from: this.rollY, pointer: e.pointerId, moved: false };
+        return;
+      }
+    }
     // middle mouse: pan
     if (e.button === 1) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
     // beside the puzzle: a free tap (quick tool switch)
@@ -381,14 +423,16 @@ export class BoardView {
     this.showCursor = false;
     // the other tool only with a mouse's right button (a pen's barrel button or a stray touch must not turn a ✕ into a fill)
     const tool: Tool = e.button === 2 && e.pointerType === 'mouse' ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
-    const cur = this.board.at(c.x, c.y);
-    const value = this.valueAt(tool, c.x, c.y);
+    // c is where it is shown; the board's own cell (rolled torus board) for everything else
+    const X = this.bx(c.x), Y = this.by(c.y);
+    const cur = this.board.at(X, Y);
+    const value = this.valueAt(tool, X, Y);
     if (value === null) return;
-    this.board.rec?.('s', (e.pointerType || '?')[0], c.x, c.y, tool[0], e.button);
+    this.board.rec?.('s', (e.pointerType || '?')[0], X, Y, tool[0], e.button);
     this.board.pushUndo();
-    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(c.x, c.y), pointer: e.pointerId,
+    this.stroke = { x0: c.x, y0: c.y, axis: 0, value, erase: cur, eraseColor: this.board.colorAt(X, Y), pointer: e.pointerId,
       px: p.x, py: p.y, touch: e.pointerType !== 'mouse' };
-    this.cursorX = c.x; this.cursorY = c.y;
+    this.cursorX = X; this.cursorY = Y;
     this.paint(c.x, c.y);
     e.preventDefault();
   }
@@ -396,6 +440,15 @@ export class BoardView {
   private move(e: PointerEvent) {
     const p = this.local(e);
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
+    const rl = this.rolling;
+    if (rl && rl.pointer === e.pointerId) {
+      const n = rl.axis === 'x' ? this.board.w : this.board.h;
+      const d = Math.round(((rl.axis === 'x' ? p.x : p.y) - rl.start) / this.cell);
+      if (d) rl.moved = true;
+      const v = ((rl.from - d) % n + n) % n;
+      if (rl.axis === 'x' ? v !== this.rollX : v !== this.rollY) { if (rl.axis === 'x') this.rollX = v; else this.rollY = v; this.dirty = true; this.ev.onRoll?.(); }
+      return;
+    }
     if (this.pinch) {
       if (this.pointers.size >= 2) {
         const [a, b] = [...this.pointers.values()];
@@ -436,13 +489,13 @@ export class BoardView {
       // cells in a single event, iOS especially)
       if (this.stroke !== s) break;
     }
-    this.cursorX = tx; this.cursorY = ty;
+    this.cursorX = this.bx(tx); this.cursorY = this.by(ty);
     if (this.zoomed) this.ensureVisible(tx, ty); // follow a stroke that leaves the visible part
     this.dragLen = Math.abs(b - a) + 1;
     // filling: count the whole block in this line the stroke is part of (filled cells already next to it too)
     if (s.value === FILL && this.stroke) {
-      const col = (i: number) => s.axis === 1 ? this.board.colorAt(i, s.y0) : this.board.colorAt(s.x0, i);
-      const at0 = (i: number) => s.axis === 1 ? this.board.at(i, s.y0) : this.board.at(s.x0, i);
+      const col = (i: number) => s.axis === 1 ? this.board.colorAt(this.bx(i), this.by(s.y0)) : this.board.colorAt(this.bx(s.x0), this.by(i));
+      const at0 = (i: number) => s.axis === 1 ? this.board.at(this.bx(i), this.by(s.y0)) : this.board.at(this.bx(s.x0), this.by(i));
       // colour puzzles: only cells of the same colour belong to the block
       const at = (i: number) => (at0(i) === FILL && (!this.board.color || col(i) === this.color) ? FILL : EMPTY);
       const n = s.axis === 1 ? this.board.w : this.board.h;
@@ -458,6 +511,18 @@ export class BoardView {
   }
 
   private up(e: PointerEvent) {
+    const rl = this.rolling;
+    if (rl && rl.pointer === e.pointerId) {
+      this.rolling = null;
+      this.pointers.delete(e.pointerId);
+      if (rl.moved) this.board.rec?.('o', this.rollX, this.rollY);
+      else {
+        // a double tap on the numbers rolls back to how the puzzle is drawn
+        const now = performance.now();
+        if (now - this.lastRollTap < 400) { this.resetRoll(); this.lastRollTap = 0; } else this.lastRollTap = now;
+      }
+      return;
+    }
     if (this.dragAt) { this.dragAt = null; this.dragLen = 0; this.dirty = true; }
     this.pointers.delete(e.pointerId);
     // pinch ended with one finger still down: keep moving the view with it
@@ -482,9 +547,11 @@ export class BoardView {
     }
   }
 
-  private paint(x: number, y: number) {
+  private paint(sxp: number, syp: number) {
     const s = this.stroke;
     if (!s) return; // only a stroke paints (it ends on a caught mistake)
+    // where it is shown → the board's cell (a rolled torus board)
+    const x = this.bx(sxp), y = this.by(syp);
     const cur = this.board.at(x, y);
     // what a stroke does is decided by the cell it starts on (valueFor): from an empty cell it fills / marks the
     // empty cells and leaves everything else, ✕s included; from a ✕ it only clears ✕s; from a filled cell it only
@@ -511,10 +578,17 @@ export class BoardView {
   // keyboard / gamepad
   moveCursor(dx: number, dy: number, painting: Cell | null) {
     this.showCursor = true;
-    this.cursorX = Math.max(0, Math.min(this.board.w - 1, this.cursorX + dx));
-    this.cursorY = Math.max(0, Math.min(this.board.h - 1, this.cursorY + dy));
+    const b = this.board;
+    if (this.tor) {
+      // around the torus: the cursor goes on at the other side
+      this.cursorX = ((this.cursorX + dx) % b.w + b.w) % b.w;
+      this.cursorY = ((this.cursorY + dy) % b.h + b.h) % b.h;
+    } else {
+      this.cursorX = Math.max(0, Math.min(b.w - 1, this.cursorX + dx));
+      this.cursorY = Math.max(0, Math.min(b.h - 1, this.cursorY + dy));
+    }
     if (painting !== null) this.applyAtCursor(painting, true);
-    if (this.zoomed) this.ensureVisible(this.cursorX, this.cursorY);
+    if (this.zoomed) this.ensureVisible(this.sx(this.cursorX), this.sy(this.cursorY));
     this.dirty = true;
   }
 
@@ -597,8 +671,10 @@ export class BoardView {
     const now = performance.now();
     // the row and column being drawn in (or where the cursor is) are marked, clues included
     const cue = this.showCursor || this.spin || this.stroke;
-    const cueX = cue ? (this.spin ? this.spin.col : this.cursorX) : -1;
-    const cueY = cue ? (this.spin ? this.spin.row : this.cursorY) : -1;
+    // (where they are shown: a rolled torus board moves them)
+    const cueX = cue ? this.sx(this.spin ? this.spin.col : this.cursorX) : -1;
+    const cueY = cue ? this.sy(this.spin ? this.spin.row : this.cursorY) : -1;
+    const BX = (x: number) => this.bx(x), BY = (y: number) => this.by(y);
 
     // ---- clue areas: flat (with a line every 5, like the grid) or alternating stripes that fade out
     if (T.clueBands === 'flat' || T.clueBands === 'stripes') {
@@ -654,12 +730,13 @@ export class BoardView {
       ctx.fillStyle = dk; ctx.fillRect(a, b2 + w - edge, w, edge); ctx.fillRect(a + w - edge, b2, edge, w);
     };
     for (let y = vy0; y < vy1; y++) for (let x = vx0; x < vx1; x++) {
-      const v = b.at(x, y), px = ox + x * cs, py = oy + y * cs, i = y * b.w + x;
-      const trial = b.isTrialCell(x, y);
+      const X = BX(x), Y = BY(y);
+      const v = b.at(X, Y), px = ox + x * cs, py = oy + y * cs, i = Y * b.w + X;
+      const trial = b.isTrialCell(X, Y);
       if (v !== FILL && T.cellStyle === 'bevel' && T.cellBevel) bevel(px, py, T.cellBevel);
       if (v === FILL && b.color) {
         // colour puzzles: the cell in its colour, a soft light edge; trial cells with a dashed frame
-        const c = b.color.palette[b.colorAt(x, y)] ?? T.fill;
+        const c = b.color.palette[b.colorAt(X, Y)] ?? T.fill;
         ctx.fillStyle = c; ctx.fillRect(px, py, cs, cs);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.22)'; ctx.fillRect(px, py, cs, Math.max(1, cs / 10)); ctx.fillRect(px, py, Math.max(1, cs / 10), cs);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'; ctx.fillRect(px, py + cs - Math.max(1, cs / 10), cs, Math.max(1, cs / 10)); ctx.fillRect(px + cs - Math.max(1, cs / 10), py, Math.max(1, cs / 10), cs);
@@ -712,13 +789,23 @@ export class BoardView {
     for (let y = vy0; y <= vy1; y++) ctx.fillRect(ox + vx0 * cs, Math.round(oy + y * cs) - 0.5, (vx1 - vx0) * cs, 1);
     ctx.fillStyle = T.grid5;
     const g5 = Math.max(1.5, cs * (T.grid5Width ?? 1 / 12));
-    for (let x = vx0; x <= vx1; x++) if (x % 5 === 0 && x > 0 && x < b.w) ctx.fillRect(ox + x * cs - g5 / 2, oy + vy0 * cs, g5, (vy1 - vy0) * cs);
-    for (let y = vy0; y <= vy1; y++) if (y % 5 === 0 && y > 0 && y < b.h) ctx.fillRect(ox + vx0 * cs, oy + y * cs - g5 / 2, (vx1 - vx0) * cs, g5);
+    // (on a rolled torus board the guide lines move with the cells; the board's own edge is drawn dashed)
+    for (let x = vx0; x <= vx1; x++) if (x > 0 && x < b.w && BX(x) % 5 === 0 && BX(x) !== 0) ctx.fillRect(ox + x * cs - g5 / 2, oy + vy0 * cs, g5, (vy1 - vy0) * cs);
+    for (let y = vy0; y <= vy1; y++) if (y > 0 && y < b.h && BY(y) % 5 === 0 && BY(y) !== 0) ctx.fillRect(ox + vx0 * cs, oy + y * cs - g5 / 2, (vx1 - vx0) * cs, g5);
+    if (this.tor && (this.rollX || this.rollY)) {
+      ctx.save();
+      ctx.strokeStyle = T.outline; ctx.lineWidth = Math.max(1.5, cs / 10); ctx.setLineDash([cs / 4, cs / 5]);
+      ctx.beginPath();
+      if (this.rollX) { const x = ox + this.sx(0) * cs; ctx.moveTo(x, oy); ctx.lineTo(x, oy + b.h * cs); }
+      if (this.rollY) { const y = oy + this.sy(0) * cs; ctx.moveTo(ox, y); ctx.lineTo(ox + b.w * cs, y); }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (this.showWrong) {
       ctx.save();
       ctx.strokeStyle = T.mistake; ctx.lineWidth = Math.max(2, cs / 8);
       for (let y = vy0; y < vy1; y++) for (let x = vx0; x < vx1; x++) {
-        const i = y * b.w + x;
+        const i = BY(y) * b.w + BX(x);
         const v = b.trial?.[i] || b.cells[i];
         const col = b.trial?.[i] ? (b.trialColors?.[i] ?? 0) : b.colors[i];
         const wrongFill = v === FILL && (!b.solution[i] || (b.color && b.solColor(i) !== col));
@@ -738,8 +825,8 @@ export class BoardView {
     }
     if (this.focus) {
       ctx.fillStyle = 'rgba(255, 170, 40, 0.30)';
-      for (const y of this.focus.rows) { ctx.fillRect(ox, oy + y * cs, b.w * cs, cs); ctx.fillRect(0, oy + y * cs, this.clueW, cs); }
-      for (const x of this.focus.cols) { ctx.fillRect(ox + x * cs, oy, cs, b.h * cs); ctx.fillRect(ox + x * cs, 0, cs, this.clueH); }
+      for (const y0 of this.focus.rows) { const y = this.sy(y0); ctx.fillRect(ox, oy + y * cs, b.w * cs, cs); ctx.fillRect(0, oy + y * cs, this.clueW, cs); }
+      for (const x0 of this.focus.cols) { const x = this.sx(x0); ctx.fillRect(ox + x * cs, oy, cs, b.h * cs); ctx.fillRect(ox + x * cs, 0, cs, this.clueH); }
     }
     // roulette / cursor beams over the grid
     if (cueY >= 0) {
@@ -749,7 +836,7 @@ export class BoardView {
     }
     if (this.showCursor && !this.spin) {
       // black-and-white cursor box
-      const x = ox + this.cursorX * cs, y = oy + this.cursorY * cs, lw = Math.max(2, cs / 9);
+      const x = ox + this.sx(this.cursorX) * cs, y = oy + this.sy(this.cursorY) * cs, lw = Math.max(2, cs / 9);
       if (T.sprites?.cursor) this.sprite(T.sprites.cursor, x, y, cs, T.cursorBox ?? T.cursor);
       else if (T.cursorBox) { ctx.lineWidth = lw * 1.4; ctx.strokeStyle = T.cursorBox; ctx.strokeRect(x + lw * 0.7, y + lw * 0.7, cs - lw * 1.4, cs - lw * 1.4); }
       else {
@@ -758,6 +845,19 @@ export class BoardView {
       }
     }
     ctx.restore();
+    // torus: beside the right and the bottom edge, a strip with the cells of the other side (the left column, the
+    // top row as shown): what a block at the edge goes on into
+    const gs = this.ghost;
+    if (gs) {
+      const fw = Math.max(2, cs / 10), gx = ox + b.w * cs + fw, gy = oy + b.h * cs + fw, gl = gs - fw / 2;
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = T.cell; ctx.fillRect(gx, oy, gl, b.h * cs); ctx.fillRect(ox, gy, b.w * cs, gl);
+      ctx.fillStyle = T.fill;
+      for (let y = 0; y < b.h; y++) if (b.at(BX(0), BY(y)) === FILL) ctx.fillRect(gx, oy + y * cs + 1, gl, cs - 2);
+      for (let x = 0; x < b.w; x++) if (b.at(BX(x), BY(0)) === FILL) ctx.fillRect(ox + x * cs + 1, gy, cs - 2, gl);
+      ctx.restore();
+    }
     // outer frame
     ctx.strokeStyle = T.outline;
     ctx.lineWidth = Math.max(2, cs / 10);
@@ -841,7 +941,7 @@ export class BoardView {
         if (!slots.length) clueNum(0, ox + (x0 + 1) * cs, this.clueH - gap - stepV / 2 + 1, col, st);
         continue;
       }
-      const clues = b.colClues[x], done = b.colDone(x), blue = this.logicHints && b.colCanProgress(x);
+      const X = BX(x), clues = b.colClues[X], done = b.colDone(X), blue = this.logicHints && b.colCanProgress(X);
       if (b.color) {
         const cl = b.colColorClues[x];
         cl.forEach((q, k) => chip(String(q.n), ox + x * cs + cs / 2, this.clueH - gap - (cl.length - k - 0.5) * stepV + 1, q.c, !!done[k], x === cueX, blue, cs * 0.86, stepV * 0.9));
@@ -875,7 +975,7 @@ export class BoardView {
         if (!slots.length) clueNum(0, this.clueW - gap - stepH / 2, oy + (y0 + 1) * cs + 1, col, st);
         continue;
       }
-      const clues = b.rowClues[y], done = b.rowDone(y), blue = this.logicHints && b.rowCanProgress(y);
+      const Y = BY(y), clues = b.rowClues[Y], done = b.rowDone(Y), blue = this.logicHints && b.rowCanProgress(Y);
       if (b.color) {
         const cl = b.rowColorClues[y];
         cl.forEach((q, k) => chip(String(q.n), this.clueW - gap - (cl.length - k - 0.5) * stepH, oy + y * cs + cs / 2, q.c, !!done[k], y === cueY, blue, stepH * 0.92, cs * 0.86));
