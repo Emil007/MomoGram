@@ -2,7 +2,7 @@ import './style.css';
 import { boot } from './app';
 import { Gamepads } from './input';
 import { Audio as Snd } from './audio';
-import { message } from './ui/dialog';
+import { confirmBox, message } from './ui/dialog';
 import { t } from './i18n';
 declare const __VERSION__: string;
 // replaced with package.json's version when building
@@ -32,13 +32,36 @@ boot();
 // the back button: Android's (in the app) or the browser's / phone's (in the browser and when installed on the home
 // screen) goes back inside MomoGram (closes a window, opens the menu while playing, goes back a screen); only on
 // the home screen does it leave
+// tests (?debug): the same step as Android's back button
+if (/[?&]debug/.test(location.search)) (window as any).__back = () => Gamepads.back();
 const cap = (window as any).Capacitor;
+/** on the home screen: leave only after asking (a back too many shouldn't close MomoGram) */
+let asking = false;
+async function leaveAsked(): Promise<boolean> {
+  if (asking) return false;
+  asking = true;
+  try { return await confirmBox(t('leaveAsk'), t('quit')); } finally { asking = false; }
+}
 if (cap?.isNativePlatform?.()) {
   const App = cap.Plugins?.App ?? cap.registerPlugin?.('App');
-  App?.addListener?.('backButton', () => { if (!Gamepads.back()) (App.minimizeApp ?? App.exitApp)?.call(App); });
+  App?.addListener?.('backButton', async () => { if (!Gamepads.back() && await leaveAsked()) (App.minimizeApp ?? App.exitApp)?.call(App); });
 } else {
-  history.pushState({ momogram: 1 }, '');
-  window.addEventListener('popstate', () => { if (Gamepads.back()) history.pushState({ momogram: 1 }, ''); else history.back(); });
+  // the browser (and the web app installed on Android or iPhone): one guard entry above where MomoGram started.
+  // Back takes it away; MomoGram goes one step back itself and puts it back. On the home screen it asks first;
+  // leaving then goes back past MomoGram's own entry.
+  const guard = () => history.pushState({ momogram: 'guard' }, '', location.href);
+  history.replaceState({ momogram: 'base' }, '', location.href);
+  guard();
+  let leaving = false;
+  window.addEventListener('popstate', async (e: PopStateEvent) => {
+    // only a back onto MomoGram's own entry is a back (a link typed into the address bar is app.ts's hashchange)
+    if (leaving || e.state?.momogram !== 'base') return;
+    // the entry under the guard still has the address MomoGram started with: the screen's address back on it
+    const here = (window as any).__momoHref;
+    if (here) history.replaceState({ momogram: 'base' }, '', here);
+    if (Gamepads.back()) { guard(); return; }
+    if (await leaveAsked()) { leaving = true; history.back(); } else guard();
+  });
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 

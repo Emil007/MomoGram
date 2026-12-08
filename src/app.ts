@@ -145,7 +145,8 @@ export async function boot() {
   routing = linked; home(); routing = false;
   if (isWeb()) {
     if (linked) void openRoute();
-    window.addEventListener('popstate', () => { void openRoute(); });
+    // a link typed or pasted into the address bar (back itself is main.ts's: one step inside MomoGram)
+    window.addEventListener('hashchange', () => { if (!history.state?.momogram) void openRoute(); }); // not main.ts's own entries
   }
   // a new player (nothing solved yet) is offered the tutorial once
   setTimeout(() => { if (document.querySelector('.home')) offerTutorial(); }, 600);
@@ -246,13 +247,17 @@ function logo(): HTMLElement {
 let newVersion: string | null = null, lastCheck = 0;
 const RELEASES = 'https://github.com/Emil007/MomoGram/releases/latest';
 // ---- links (web): the address bar names the screen (#/options, #/packs, #/check, #/game/<pack>,
-// #/puzzle/<pack>/<level>/<puzzle>); a link opens it, the browser's back button goes back through them
+// #/puzzle/<pack>/<level>/<puzzle>); a link opens it. Back is main.ts's: one screen back inside MomoGram
 let routing = false;
 export function setRoute(r: string) {
   if (routing || !isWeb()) return;
   const want = r ? '#/' + r : '';
   if (location.hash === want) return;
-  history.pushState(null, '', want || location.pathname + location.search);
+  // the address only: no new history entry. The history has one guard entry (main.ts) that turns the browser's
+  // and Android's back into one step back inside MomoGram; entries per screen made the two fight, and two
+  // backs emptied the history and closed the installed web app
+  history.replaceState(history.state, '', want || location.pathname + location.search);
+  (window as any).__momoHref = location.href; // main.ts puts it back after a back
 }
 async function openRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
@@ -620,6 +625,7 @@ function groupTitle(pack: Pack, g: string) {
 }
 
 function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => void) {
+  setRoute('game/' + encodeURIComponent(pack.id));
   usePack(pack, 'menu');
   const self = () => groupLevels(pack, g, back, packBack);
   const levels = pack.levels.filter(l => (l.group ?? '') === g);
@@ -641,6 +647,7 @@ function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => vo
 }
 
 function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
+  setRoute('game/' + encodeURIComponent(pack.id)); // also when coming back from a puzzle
   usePack(pack, 'menu');
   const grid = h('div', { class: 'puzzles' });
   const pck = pckOf(pack);

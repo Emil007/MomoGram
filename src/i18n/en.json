@@ -521,5 +521,6 @@
  "recordAll": "On the server: {n} recordings from {users} players",
  "sortGap": "Their biggest lead",
  "notSolvedShort": "not solved",
- "eloThatDay": "that day"
+ "eloThatDay": "that day",
+ "leaveAsk": "Leave MomoGram?"
 }

@@ -521,5 +521,6 @@
  "recordAll": "Sur le serveur : {n} enregistrements de {users} joueurs",
  "sortGap": "Plus grande avance",
  "notSolvedShort": "non résolu",
- "eloThatDay": "ce jour-là"
+ "eloThatDay": "ce jour-là",
+ "leaveAsk": "Quitter MomoGram ?"
 }
