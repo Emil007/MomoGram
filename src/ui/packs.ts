@@ -209,7 +209,9 @@ export function openPackManager(pm: PM) {
     results.append(progress);
     const step = (what: string) => { progress.textContent = `${t('analyzing')} ${what}`; };
     step('');
-    await importFileSet({ names, get: async n => { const f = byName.get(n); return f ? new Uint8Array(await f.arrayBuffer()) : undefined; } }, async r => {
+    // with the file sizes a game folder read before (a Switch game) is recognised and skipped; without them it was
+    // read again on every run (PICROSS S+ then also made its ten Picross e packs anew each time)
+    await importFileSet({ names, get: async n => { const f = byName.get(n); return f ? new Uint8Array(await f.arrayBuffer()) : undefined; }, size: n => byName.get(n)?.size }, async r => {
       let same: string[] = [];
       if (r.ok) { const rev = newRev(); for (const p of r.packs) { p.source.file = r.file; p.rev = rev; } same = await addPacks(r.packs); count(r.packs); }
       results.insertBefore(h('li', {}, r.file + ': ' + (r.ok ? (same.length === r.packs.length ? '= ' + t('noNewData') : '✓ ' + r.packs.map(p => pickAny(p.title, lang())).join(', ')) : r.message === 'uptodate' ? '= ' + t('upToDate') : '✕ ' + (r.message === 'unsupported' ? t('unsupported') : r.message))), progress);
