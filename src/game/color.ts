@@ -206,8 +206,8 @@ export function inkOn(hex: string): string {
   return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#111111' : '#ffffff';
 }
 
-/** option "tell similar colours apart" (on by default) */
-let colorAssist = true;
+/** option "tell similar colours apart" (off by default) */
+let colorAssist = false;
 export function setColorAssist(on: boolean) { colorAssist = on; }
 
 /** CIE Lab difference (ΔE 1976) below which two colours count as hard to tell apart */

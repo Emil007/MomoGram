@@ -93,7 +93,7 @@ export function levelUnlocked(pack: Pack, lv: PackLevel): boolean {
 
 export async function boot() {
   applyLook();
-  setColorAssist(settings.colorAssist !== false);
+  setColorAssist(settings.colorAssist === true);
   const want = (settings.lang || navigator.language.slice(0, 2)) as Lang;
   setLang((want in LANG_NAMES ? want : 'en') as Lang);
   storage.persist();
@@ -2280,7 +2280,7 @@ function optionsScreen() {
           return h('option', { value: on ? settings.designPack : designId(design), selected: on ? true : undefined, title: all.length > 1 ? all.map(designName).join(', ') : undefined },
             designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
         })) : null)),
-      row(t('colorAssist'), toggle('colorAssist', () => setColorAssist(settings.colorAssist !== false)), t('colorAssistHelp')),
+      row(t('colorAssist'), toggle('colorAssist', () => setColorAssist(settings.colorAssist === true)), t('colorAssistHelp')),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('language'), langSel)),
     card(t('secSound'),
