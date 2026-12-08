@@ -46,21 +46,40 @@ if (cap?.isNativePlatform?.()) {
   const App = cap.Plugins?.App ?? cap.registerPlugin?.('App');
   App?.addListener?.('backButton', async () => { if (!Gamepads.back() && await leaveAsked()) (App.minimizeApp ?? App.exitApp)?.call(App); });
 } else {
-  // the browser (and the web app installed on Android or iPhone): one guard entry above where MomoGram started.
-  // Back takes it away; MomoGram goes one step back itself and puts it back. On the home screen it asks first;
-  // leaving then goes back past MomoGram's own entry.
-  const guard = () => history.pushState({ momogram: 'guard' }, '', location.href);
-  history.replaceState({ momogram: 'base' }, '', location.href);
-  guard();
-  let leaving = false;
+  // the browser (and the web app installed on Android or iPhone). Chrome skips history entries a page added
+  // without a tap (so no page can trap its users), so one entry re-added after each back was skipped and the
+  // second back closed the web app. Instead every tap or key leaves one entry ("a back to catch"), made while the
+  // tap is going on: Chrome keeps those. A back takes one away and MomoGram goes one step back itself; opening a
+  // screen always takes a tap, so there are always enough of them. On the home screen it asks before leaving.
+  const MAX = 60;
+  let idx = 0, leaving = false;
+  history.replaceState({ momogram: 'base', idx: 0 }, '', location.href);
+  // two per tap: one for the step back the tap may have opened, one spare (the question on the home screen)
+  const catchOne = () => { for (let k = 0; k < 2 && !leaving && idx < MAX; k++) { idx++; history.pushState({ momogram: 'tap', idx }, '', location.href); } };
+  // only real taps and keys (MomoGram's own back clicks its back button: that one must not add an entry)
+  document.addEventListener('click', e => { if (e.isTrusted) catchOne(); }, true);
+  document.addEventListener('keydown', e => { if (e.isTrusted && !e.repeat) catchOne(); }, true);
   window.addEventListener('popstate', async (e: PopStateEvent) => {
-    // only a back onto MomoGram's own entry is a back (a link typed into the address bar is app.ts's hashchange)
-    if (leaving || e.state?.momogram !== 'base') return;
-    // the entry under the guard still has the address MomoGram started with: the screen's address back on it
+    // a link typed into the address bar is app.ts's hashchange, not a back
+    if (!e.state?.momogram) return;
+    const to = Number(e.state.idx) || 0, steps = idx - to;
+    idx = to;
+    if (leaving || steps <= 0) return; // forward: nothing to do
+    // the entry got back to still has an older address: the screen's address on it again
     const here = (window as any).__momoHref;
-    if (here) history.replaceState({ momogram: 'base' }, '', here);
-    if (Gamepads.back()) { guard(); return; }
-    if (await leaveAsked()) { leaving = true; history.back(); } else guard();
+    if (here) history.replaceState(history.state, '', here);
+    for (let k = 0; k < steps; k++) {
+      if (Gamepads.back()) continue;
+      // the home screen: leave only when asked; then back past all of MomoGram's entries
+      if (!(await leaveAsked())) return;
+      leaving = true;
+      // a page before MomoGram (a browser tab): back to it. The installed web app has none: to MomoGram's first
+      // entry and close the window; where that isn't allowed, the next back leaves without asking
+      if (history.length - 1 > idx) { history.go(-(idx + 1)); return; }
+      history.go(-idx);
+      setTimeout(() => { leaving = false; try { window.close(); } catch { /* not allowed */ } }, 300);
+      return;
+    }
   });
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
