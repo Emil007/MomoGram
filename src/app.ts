@@ -837,9 +837,11 @@ function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette)
 let lastPointer = '';
 addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, { capture: true, passive: true });
 let iosSwitch: HTMLLabelElement | null = null;
+/** a screen that can be touched (the vibration option is shown only there) */
+const touchDevice = () => navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 /** filling: one short pulse; crossing: two; only after a touch */
 function toolBuzz(tool: string) {
-  if (lastPointer !== 'touch') return;
+  if (lastPointer !== 'touch' || settings.haptics === false) return;
   try {
     if (navigator.vibrate) { navigator.vibrate(tool === 'cross' ? [10, 60, 10] : 14); return; }
     // iOS has no vibrate(): Safari gives the light tick of a switch control when one is toggled
@@ -1962,11 +1964,11 @@ export function serverError(e: any): string {
 }
 
 /** all lessons in one place: the three tutorials and the three technique lessons, per mode */
-function tutorialsScreen() {
+export function tutorialsScreen() {
   themeRoot(null);
   const back = () => tutorialsScreen();
   const item = (emoji: string, title: string, go: () => void) => h('button', { class: 'btn tut-item', onClick: go }, emoji + ' ' + title);
-  screen(header(t('tutorials'), optionsScreen), h('div', { class: 'tut-menu' },
+  screen(header(t('tutorials'), () => practiceScreen()), h('div', { class: 'tut-menu' },
     h('section', { class: 'opt-card' }, h('h2', {}, t('normalMode')),
       item('🎓', t('tutorial'), () => tutorialScreen(back)), item('🧠', techniqueTitle('advanced'), () => techniqueScreen(back, 'advanced'))),
     h('section', { class: 'opt-card' }, h('h2', {}, t('megaOn')),
@@ -2246,21 +2248,18 @@ function optionsScreen() {
   const card = (title: string, ...rows: Array<Node | null>) => h('section', { class: 'opt-card' }, h('h2', {}, title), ...rows);
   screen(header(t('options'), home), h('div', { class: 'options' },
     h('div', { class: 'opt-links' },
-      h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs'))),
-      h('button', { class: 'btn big opt-tuts', onClick: () => tutorialsScreen() }, h('b', {}, '🎓 ' + t('tutorials')))),
-    card(t('secSound'),
-      row(t('music'), toggle('music', () => settings.music ? menuMusic(null, true) : Snd.stop())),
-      settings.music ? row(t('volume'), vol) : null,
-      settings.music ? row(t('musicMode'), seg('musicMode', [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]])) : null,
-      row(t('sfx'), toggle('sfx')),
-      row(t('uiSounds'), toggle('uiSounds')),
-      row(t('soundTest'), h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('open')))),
+      h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs')))),
     card(t('secPlay'),
       row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
       row(t('logicDefault'), toggle('logicHints')),
       row(t('lazyOpt'), toggle('lazy'), t('lazyHelp')),
       row(t('blindOpt'), toggle('blind'), t('blindHelp')),
       row(t('unlockAll'), toggle('unlockAll'))),
+    // how the board is played: the tools, and what a touch gives back
+    card(t('secControls'),
+      row(t('toolsRight'), toggle('toolsRight')),
+      row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
+      touchDevice() ? row(t('haptics'), toggle('haptics'), t('hapticsHelp')) : null),
     card(t('secLook'),
       row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),
       row(t('design'), h('div', { class: 'design-pick' },
@@ -2281,9 +2280,15 @@ function optionsScreen() {
             designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
         })) : null)),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
-      row(t('toolsRight'), toggle('toolsRight')),
-      row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
       row(t('language'), langSel)),
+    card(t('secSound'),
+      row(t('music'), toggle('music', () => settings.music ? menuMusic(null, true) : Snd.stop())),
+      // the music's own settings only while it plays
+      settings.music ? row(t('volume'), vol) : null,
+      settings.music ? row(t('musicMode'), seg('musicMode', [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]])) : null,
+      settings.music ? row(t('soundTest'), h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('open'))) : null,
+      row(t('sfx'), toggle('sfx')),
+      settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null),
     card(t('secSave'), saveSection()),
     card(t('secServer'), serverSection(),
       h('details', { class: 'opt-more' }, h('summary', {}, t('more')), h('p', { class: 'fine left' }, t('serverHelp')))),

@@ -10,7 +10,7 @@ import { practiceBests, recordPractice, settings } from '../store';
 import { message } from './dialog';
 import { libPrefs } from './library';
 import { icon } from './icons';
-import { COLOR, MEGA, ctx, colorOfPz, colorView, curMode, fromText, h, header, home,  megaPairsOf, megaView, plainView, screen, themeRoot, toolSwitchArt } from '../app';
+import { COLOR, MEGA, ctx, colorOfPz, colorView, curMode, fromText, h, header, home,  megaPairsOf, megaView, plainView, screen, themeRoot, toolSwitchArt, tutorialsScreen } from '../app';
 
 // ---------------------------------------------------------------- practice
 // Small games with random puzzles from your own games, in the mode that is on (Normal, Mega or Color). Nothing here
@@ -33,6 +33,10 @@ export function practiceScreen(back: () => void = home) {
   const m = curMode();
   screen(header(t('practice') + (m === 'normal' ? '' : ' · ' + t(m === 'mega' ? 'megaOn' : 'colorOn')), back),
     h('div', { class: 'practice-list' },
+      // learning the rules and techniques: the tutorials (they were in the options)
+      h('button', { class: 'btn practice-game', onClick: () => tutorialsScreen() },
+        h('span', { class: 'pg-icon', 'aria-hidden': 'true' }, '🎓'),
+        h('span', { class: 'pg-text' }, h('b', {}, t('tutorials')), h('small', {}, t('tutorialsHelp')))),
       h('p', { class: 'fine' }, t(settings.blind ? 'practiceHelpBlind' : 'practiceHelp')),
       ...PRACTICE_GAMES.map(g => {
         const b = best[practiceSlot(g.id)];

@@ -382,6 +382,8 @@ body { background: var(--surface); }
 /* phones: label on its own line, the control full width under it (no mid-word wrapping inside a chip) */
 @media (max-width: 640px) {
   .opt-card .opt { flex-direction: column; align-items: stretch; gap: .35rem; }
+  /* a switch stays beside its label (it is small): fewer, shorter rows */
+  .opt-card .opt:has(> .switch) { flex-direction: row; align-items: center; }
   .opt-card .seg.mini { width: 100%; }
   .opt-card .opt select { max-width: none; align-self: flex-start; }
 }
@@ -656,7 +658,7 @@ body.dark .medal.big { color: #1a1a1a; }
 .st-game.playing { outline: 2px solid var(--accent); }
 .song-note { width: 100%; margin-top: .25rem; }
 .song.broken { outline: 1px solid #e07030; }
-.opt-links { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.opt-links { display: grid; grid-template-columns: 1fr; gap: .4rem; }
 .opt-links .btn.big { padding: .55rem .4rem; }
 .opt-more { margin: .15rem 0 .45rem; }
 .opt-more summary { cursor: pointer; font-weight: 800; color: var(--muted); }
