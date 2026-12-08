@@ -5,7 +5,7 @@
 // never slow down syncing. Only for players logged in here. Used offline (tools/) to fit the par times to how
 // people really play. Delete this file to switch the feature off for everyone.
 //   POST ?a=add     one recording (JSON)           GET ?a=count   how many of yours are kept
-//   POST ?a=delete  delete all of yours            GET ?a=export  all recordings, gzip (admins only)
+//   GET ?a=export   all recordings, gzip (admins only)
 //   POST ?a=pause   {on: true|false}: stop / start taking recordings (admins only; the players' option stays as it is)
 declare(strict_types=1);
 
@@ -77,19 +77,6 @@ switch ((string)($_GET['a'] ?? '')) {
     $needle = '"user":' . json_encode((string)$user['name'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ',';
     foreach ($files() as $f) foreach ($lines($f) as $l) if (strncmp($l, '{' . $needle, strlen($needle) + 1) === 0) $n++;
     out(['n' => $n, 'paused' => $paused]);
-  }
-  case 'delete': {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);
-    $needle = '{"user":' . json_encode((string)$user['name'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ',';
-    $gone = 0;
-    flock($lock, LOCK_EX);
-    foreach ($files() as $f) {
-      $keep = [];
-      foreach ($lines($f) as $l) { if (strncmp($l, $needle, strlen($needle)) === 0) $gone++; elseif ($l !== '') $keep[] = $l; }
-      if (!$keep) @unlink($f); else file_put_contents("$f.tmp", gzencode(implode("\n", $keep) . "\n", 6)) && rename("$f.tmp", $f);
-    }
-    flock($lock, LOCK_UN);
-    out(['deleted' => $gone]);
   }
   case 'pause': {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);

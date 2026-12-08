@@ -345,5 +345,3 @@ export async function sendRecording(rec: unknown): Promise<void> {
 export async function recordingCount(): Promise<{ n: number; paused: boolean }> { const r = await telemetryCall('count'); return { n: r.n ?? 0, paused: !!r.paused }; }
 /** admins: stop or start taking recordings on this server (players keep their option) */
 export async function pauseRecordings(on: boolean): Promise<boolean> { return !!(await telemetryCall('pause', { on })).paused; }
-/** delete all your recordings on the server (and the ones still waiting on this device) */
-export async function deleteRecordings(): Promise<number> { localStorage.removeItem(TQ()); return (await telemetryCall('delete', {})).deleted ?? 0; }

@@ -2357,15 +2357,11 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
   queueMicrotask(() => Snd.onChange(on));
 }
 
-/** Options → server: the opt-in play recordings, how many the server keeps, and deleting them. Admins can stop the
+/** Options → server: the opt-in play recordings and how many the server keeps of yours. Admins can stop the
  * server taking new ones (the players' option stays; while stopped, solves are simply not kept). */
 function recordingsRow(row: (label: string, ctl: Node, note?: string) => HTMLElement, toggle: (key: keyof typeof settings, after?: () => void) => HTMLElement): HTMLElement {
   const info = h('small', { class: 'rec-info' });
-  const del = h('button', { class: 'btn small', onClick: async () => {
-    if (!(await confirmBox(t('recordDeleteAsk'), t('recordDelete')))) return;
-    try { const n = await Sync.deleteRecordings(); info.textContent = t('recordDeleted', { n }); } catch { info.textContent = t('scoresOffline'); }
-  } }, t('recordDelete'));
-  const box = h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info, del));
+  const box = h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info));
   void Sync.recordingCount().then(({ n, paused }) => {
     info.textContent = t('recordCount', { n }) + (paused ? ' · ' + t('recordPausedNote') : '');
     if (!Sync.account()?.admin) return;
