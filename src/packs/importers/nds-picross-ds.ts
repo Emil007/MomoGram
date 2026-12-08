@@ -29,6 +29,8 @@ export interface PicrossDsData {
   pck: Uint8Array | null;
   pckOffsets: number[];
   sdat: Uint8Array | null;
+  /** the game's board designs (its board backgrounds), as colours */
+  designs?: NonNullable<NonNullable<Pack['theme']>['designs']>;
 }
 
 interface RawRec { off: number; w: number; h: number; title: string; rows: number[] }
@@ -351,7 +353,68 @@ export function readPicrossDs(data: Uint8Array): PicrossDsData {
     pck: pck ? pck.slice() : null,
     pckOffsets: pckOffs,
     sdat: rom.fileByName('Sound/PR.sdat')?.slice() ?? null,
+    designs: pck ? dsDesigns(pck, pckOffs) : [],
   };
+}
+
+/**
+ * The board designs of Picross DS. _out.pck holds the board backgrounds as full screens (256 × 192, 8 bits per
+ * pixel in 8 × 8 tiles: 49152 bytes, a run of them) and, further on, their palettes (512 bytes each, a run as
+ * long). Each screen shows the clue bands at the left (stripes in two colours), the grid and a slice of it at the
+ * right; the colours are taken from there. The game names them only in pictures: here they are numbered.
+ */
+function dsDesigns(pck: Uint8Array, offs: number[]): NonNullable<PicrossDsData['designs']> {
+  const size = (i: number) => (offs[i + 1] ?? pck.length) - offs[i];
+  const n = offs.length;
+  // the screens: the longest run of 49152-byte entries; the palettes: a run of 512-byte entries as long, right
+  // after a run of other palettes (the one that ends where the screens' count says)
+  // runs of screens (a few kinds of full screens are stored so): the one whose screens read as boards
+  const runs: Array<[number, number]> = [];
+  for (let i = 0; i < n; ) { let j = i; while (j < n && size(j) === 49152) j++; if (j - i >= 8) runs.push([i, j - i]); i = j + 1; }
+  let best: NonNullable<PicrossDsData['designs']> = [];
+  for (const [bg, bgLen] of runs) {
+    // (the run can have a larger screen at each end, which has its palette in the run of palettes too)
+    const lead = size(bg - 1) > 49152 ? 1 : 0, ends = lead + (size(bg + bgLen) > 49152 ? 1 : 0);
+    let pal = -1;
+    for (let i = bg + bgLen; i < n && pal < 0; ) {
+      let j = i; while (j < n && size(j) === 512) j++;
+      if (j - i === bgLen + ends) pal = i + lead;
+      i = j + 1;
+    }
+    if (pal < 0) continue;
+    const got = boardColours(pck, offs, bg, pal, bgLen);
+    if (got.length > best.length) best = got;
+  }
+  return best;
+}
+
+/** the colours of the board screens bg … bg + count - 1 (palettes pal …) */
+function boardColours(pck: Uint8Array, offs: number[], bg: number, pal: number, bgLen: number): NonNullable<PicrossDsData['designs']> {
+  const hex = (c: number) => '#' + [c & 255, (c >> 8) & 255, (c >> 16) & 255].map(v => v.toString(16).padStart(2, '0')).join('');
+  const out: NonNullable<PicrossDsData['designs']> = [];
+  for (let k = 0; k < bgLen; k++) {
+    const d = pck.subarray(offs[bg + k], offs[bg + k] + 49152), palette = pck.subarray(offs[pal + k], offs[pal + k] + 512);
+    const col = (x: number, y: number) => { const v = d[((y >> 3) * 32 + (x >> 3)) * 64 + (y & 7) * 8 + (x & 7)]; return palette[v * 2] | (palette[v * 2 + 1] << 8); };
+    const rgb = (c: number) => { const r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31; return Math.round(r) | Math.round(g) << 8 | Math.round(b) << 16; };
+    const common = (xs: number[], ys: number[]) => {
+      const m = new Map<number, number>();
+      for (const y of ys) for (const x of xs) { const c = col(x, y); m.set(c, (m.get(c) ?? 0) + 1); }
+      return [...m].sort((a, b) => b[1] - a[1]).map(([c, cnt]) => ({ c: rgb(c), share: cnt / (xs.length * ys.length) }));
+    };
+    const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
+    const stripes = common([36, 40, 44, 48], range(70, 186)), grid = common(range(100, 170), range(110, 180));
+    // a screen of another kind (a logo) or a broken one: no clear stripes or cells
+    if (stripes.length < 2 || grid.length < 1 || grid[0].share < 0.12 || stripes[0].share + stripes[1].share < 0.6) continue;
+    const cell = grid[0].c, line = (grid[1] ?? grid[0]).c, lum = (c: number) => (0.3 * (c & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c >> 16)) / 255;
+    // the filled block: the clue bands' darker colour if it stands out from the cells, else black or white
+    const dark = lum(stripes[0].c) < lum(stripes[1].c) ? stripes[0].c : stripes[1].c;
+    const fill = Math.abs(lum(dark) - lum(cell)) > 0.2 ? dark : lum(cell) > 0.45 ? 0x202020 : 0xf4f4f4;
+    out.push({ key: 'ds' + (k + 1), name: { en: `Design ${out.length + 1}`, de: `Design ${out.length + 1}`, fr: `Style ${out.length + 1}`, es: `Diseño ${out.length + 1}`, it: `Stile ${out.length + 1}`, ja: `デザイン${out.length + 1}` },
+      palette: { style: 'ds', accent: hex(dark), fill: hex(fill), cell: hex(cell),
+        board: { grid: hex(line), clueBg: hex(stripes[0].c), clueBgAlt: hex(stripes[1].c), bg: hex(col(2, 2) ? rgb(col(2, 2)) : cell) },
+        screen: { bg: hex(rgb(col(2, 2))) } } });
+  }
+  return out;
 }
 
 /** Demo builds (DS Download Station / Nintendo Channel) lack the full tables: collect every puzzle set. */
@@ -389,7 +452,7 @@ export function dsToPack(d: PicrossDsData): Pack {
   return {
     ...d.pack,
     levels: d.pack.levels.map(l => ({ ...l, groupTitle: l.group ? LEVEL_TITLES[l.group] : undefined })),
-    theme: { ...dsTheme(), ...(d.sdat ? { songs: sdatSongs(d.sdat) } : {}) },
+    theme: { ...dsTheme(), ...(d.sdat ? { songs: sdatSongs(d.sdat) } : {}), ...(d.designs?.length ? { designs: d.designs } : {}) },
     assets,
     ...(d.pck ? { anims: { asset: 'anim.pck', offsets: d.pckOffsets } } : {}),
   };
@@ -424,7 +487,7 @@ registerImporter({
   // the packs' short codes for the puzzle ids players see ("PDS#12"): never change or reuse one
   codes: { 'picross-ds': 'PDS', 'picross-ds-demo': 'PDD' },
   name: 'Picross DS',
-  version: 3, // 3: Korean message lists keep en/fr/es; they no longer all overwrite ko
+  version: 4, // 4: the game's board designs; 3: Korean message lists keep en/fr/es; they no longer all overwrite ko
   // this game's code, or its own ROM title (the demos): not every DS title that starts with PICROSS (Picross 3D)
   detect: d => { if (!NdsRom.looksLike(d)) return false; const rom = new NdsRom(d); return rom.gameCode.startsWith('AXP') || /^PICROSS ?DS/.test(rom.title); },
   read: d => {
