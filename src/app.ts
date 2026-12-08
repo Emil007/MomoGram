@@ -1536,15 +1536,34 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   // colour puzzles: the colours to paint with, with the tools at the bottom (or beside the board in landscape),
   // each showing how many of its cells are still missing
   const palette = board.color ? h('div', { class: 'palette', role: 'radiogroup', 'aria-label': t('colorOn') }) : null;
+  // the swatches are built once and only updated: rebuilding them on every timer tick swallowed taps
+  // whose finger-down and finger-up fell on either side of a rebuild
+  let swatches: { btn: HTMLElement; num: HTMLElement }[] = [];
   const drawPalette = () => {
     if (!palette || !board.color) return;
     toolBtn.style.setProperty('--tf', board.color.palette[view.color] ?? '#1a1a1a'); // the fill tool in the colour it paints
+    if (swatches.length !== board.color.palette.length) {
+      swatches = board.color.palette.map((c, k) => {
+        const num = h('span', {});
+        const pick = () => { view.color = k; setTool('fill'); drawPalette(); };
+        const btn = h('button', {
+          class: 'swatch', style: `--sw:${c}; --ink:${inkOn(c)}`, role: 'radio', title: `${k + 1}`,
+          // react on finger-down: a tap that drifts a little off the small swatch still counts
+          onPointerdown: (e: PointerEvent) => { if (e.button === 0) { e.preventDefault(); pick(); } },
+          onClick: (e: MouseEvent) => { if (e.detail === 0) pick(); }, // keyboard
+        }, num);
+        return { btn, num };
+      });
+      palette.replaceChildren(...swatches.map(s => s.btn));
+    }
     const left = board.colorsLeft();
-    palette.replaceChildren(...board.color.palette.map((c, k) => h('button', {
-      class: 'swatch' + (view.color === k && view.tool === 'fill' ? ' on' : '') + (left[k] === 0 ? ' done' : ''),
-      style: `--sw:${c}; --ink:${inkOn(c)}`, role: 'radio', 'aria-checked': String(view.color === k), title: `${k + 1}`,
-      onClick: () => { view.color = k; setTool('fill'); drawPalette(); },
-    }, h('span', {}, left[k] ? String(left[k]) : '✓'))));
+    swatches.forEach(({ btn, num }, k) => {
+      btn.classList.toggle('on', view.color === k && view.tool === 'fill');
+      btn.classList.toggle('done', left[k] === 0);
+      btn.setAttribute('aria-checked', String(view.color === k));
+      const txt = left[k] ? String(left[k]) : '✓';
+      if (num.textContent !== txt) num.textContent = txt;
+    });
   };
   if (palette) tools.prepend(palette);
   screen(h('div', { class: 'play side-bottom' + (settings.toolsRight ? ' tools-right' : '') + (palette ? ' colored' : '') }, top, boardWrap, tools));
