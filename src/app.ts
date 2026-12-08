@@ -136,7 +136,13 @@ export async function boot() {
       if (r.ok) setTimeout(async () => openedFiles([{ name, data: new Uint8Array(await r.arrayBuffer()) }]), 0);
     } catch (e) { console.warn('game from command line', e); }
   }
-  home();
+  // a link to a screen (web): home first (without touching the address), then that screen
+  const linked = isWeb() && location.hash.length > 2;
+  routing = linked; home(); routing = false;
+  if (isWeb()) {
+    if (linked) void openRoute();
+    window.addEventListener('popstate', () => { void openRoute(); });
+  }
   // a new player (nothing solved yet) is offered the tutorial once
   setTimeout(() => { if (document.querySelector('.home')) offerTutorial(); }, 600);
   setTimeout(() => { void rebuildRatings(); void backfillPoints(); }, 1500);
@@ -172,7 +178,7 @@ async function openedFiles(files: Array<{ name: string; data: Uint8Array }>) {
 /** extras a pack needs before its lists are shown (coloured pictures, solved-picture animations) */
 async function loadExtras(pack: Pack): Promise<void> {
   // one design for every game (Options): its board graphics are needed wherever a game is played
-  const fixed = settings.designPack && settings.packColors ? designOf(settings.designPack)?.pack : undefined;
+  const fixed = settings.designPack && settings.packColors && settings.designPack !== RANDOM_DESIGN ? designOf(settings.designPack)?.pack : undefined;
   if (fixed && fixed.id !== pack.id) await loadExtras(fixed);
   if (ctx.pcks.has(pack.id)) return;
   // which stored pack these extras belong to (an update replaces the object: packsChanged loads them again)
@@ -234,6 +240,31 @@ function logo(): HTMLElement {
 // desktop apps carry their files inside, so they link to the download.
 let newVersion: string | null = null, lastCheck = 0;
 const RELEASES = 'https://github.com/Emil007/MomoGram/releases/latest';
+// ---- links (web): the address bar names the screen (#/options, #/packs, #/check, #/game/<pack>,
+// #/puzzle/<pack>/<level>/<puzzle>); a link opens it, the browser's back button goes back through them
+let routing = false;
+function setRoute(r: string) {
+  if (routing || !isWeb()) return;
+  const want = r ? '#/' + r : '';
+  if (location.hash === want) return;
+  history.pushState(null, '', want || location.pathname + location.search);
+}
+async function openRoute() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  routing = true;
+  try {
+    const find = (id: string) => allPacks().find(p => p.id === id);
+    if (parts[0] === 'options') optionsScreen();
+    else if (parts[0] === 'packs') packsScreen();
+    else if (parts[0] === 'check') galleryScreen();
+    else if (parts[0] === 'game' && find(parts[1])) { const p = find(parts[1])!; await loadExtras(p); packLevels(p); }
+    else if (parts[0] === 'puzzle' && find(parts[1])) {
+      const p = find(parts[1])!, lv = p.levels.find(l => l.id === parts[2]), i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
+      await loadExtras(p);
+      if (lv && i >= 0) puzzleStart(p, lv, i, () => packLevels(p)); else packLevels(p);
+    } else home();
+  } finally { routing = false; }
+}
 const isWeb = () => /^https?:$/.test(location.protocol) && !(window as any).Capacitor?.isNativePlatform?.();
 export const newer = (a: string, b: string) => { const x = a.split(/[.-]/).map(Number), y = b.split(/[.-]/).map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 async function checkUpdate(force = false): Promise<void> {
@@ -453,6 +484,7 @@ function scheduleRebuild() {
 
 /** the pack played last (its menu music plays on the home screen) */
 export function home() {
+  setRoute('');
   themeRoot(null);
   // whatever plays keeps playing; only a silent start picks a random track from all games
   if (!Snd.current()) menuMusic(null, true);
@@ -521,6 +553,7 @@ export async function openPack(pack: Pack, back: () => void) {
 }
 
 function packLevels(pack: Pack, back: () => void = home) {
+  setRoute('game/' + encodeURIComponent(pack.id));
   usePack(pack, 'menu');
   if (pack.levels.length === 1) return puzzleList(pack, pack.levels[0], back);
   const groups = [...new Set(pack.levels.map(l => l.group ?? ''))];
@@ -666,6 +699,7 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
 
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
+  setRoute(['puzzle', pack.id, lv.id, lv.puzzles[i].id].map(encodeURIComponent).join('/'));
   usePack(pack, 'menu');
   const pz = lv.puzzles[i];
   const pr = progressOf(pack, pz);
@@ -788,6 +822,10 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
 /** the games with a design of their own, for "always one game's design" */
 function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+/** settings.designPack for "a random design for every puzzle" */
+const RANDOM_DESIGN = '@random';
+/** the design rolled for the puzzle being played (design "random") */
+let rolled: { pack: string; design: Design } | null = null;
 /** one board design: a game's default (key '') or one of its other designs (theme.designs) */
 interface Design { pack: Pack; key: string }
 const designId = (d: Design) => d.key ? `${d.pack.id}#${d.key}` : d.pack.id;
@@ -1068,9 +1106,11 @@ function packColors(pack: Pack | null, exact = false, key?: string): ThemeColors
   if (!settings.packColors && !exact) return null;
   if (!pack) return null;
   // the game's chosen design (Options), or `key`
-  let d: Design = { pack, key: key ?? settings.packDesign?.[pack.id.replace(/@(mega|color)$/, '')] ?? '' };
-  // one design for every game (Options): that one, while its game is still there
-  if (settings.designPack && !exact) d = designOf(settings.designPack) ?? d;
+  let d: Design = { pack, key: key ?? '' };
+  // one design for every game (Options): that one, while its game is still there; "random": the one rolled for
+  // the puzzle being played (menus keep the game's own)
+  if (settings.designPack === RANDOM_DESIGN && !exact) { if (rolled && rolled.pack === pack.id) d = rolled.design; }
+  else if (settings.designPack && !exact) d = designOf(settings.designPack) ?? d;
   const pal = designPalette(d);
   if (!pal) return null;
   const c = themeColors(pal);
@@ -1286,6 +1326,11 @@ function randomPuzzle() {
 
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
   const pz = lv.puzzles[index];
+  // design "random": every puzzle a new one, out of all designs (each look once)
+  if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
+    const gs = designGroups();
+    rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
+  }
   // a board left earlier is picked up again
   if (!restore && !fresh) restore = getBoard(pack.id, lv.id, pz.id)?.state;
   // a paused board goes on with the rules it was started with (changing the difficulty meanwhile must not turn an
@@ -1314,7 +1359,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     h('div', { class: 'lcd' }, timeEl));
   const canvas = h('canvas', { class: 'board' });
   // bottom bar: one tool button that switches between filling and crossing out, zoom, then hints / undo / try it
-  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill') },
+  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); } },
     toolSwitchArt());
   // zoom: a tap zooms in or out; held and moved, the button steers the zoomed view like a joystick (the further
   // from where it was pressed, the faster)
@@ -1406,15 +1451,29 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   screen(h('div', { class: 'play side-bottom' + (settings.toolsRight ? ' tools-right' : '') + (palette ? ' colored' : '') }, top, boardWrap, tools));
   const colors = packColors(pack);
 
+  // finished lines (all clue numbers greyed): a soft chime for each new one
+  const linesDone = () => { let n = 0; for (let y = 0; y < board.h; y++) if (board.rowDone(y).every(Boolean)) n++; for (let x = 0; x < board.w; x++) if (board.colDone(x).every(Boolean)) n++; return n; };
+  let doneBefore = linesDone();
   const view = new BoardView(canvas, board, {
     onChange: r => {
-      if (r === 'mistake') Snd.sfx('mistake'); else Snd.sfx('tap');
+      const solvedNow = board.checkSolved(), done = linesDone();
+      if (r === 'mistake') Snd.sfx('mistake');
+      else if (!solvedNow && done > doneBefore) Snd.sfx('line');
+      else if (!solvedNow) Snd.sfx(view.tool === 'cross' ? 'cross' : 'tap');
+      doneBefore = done;
       updateInfo();
-      if (board.checkSolved()) solved();
+      if (solvedNow) solved();
     },
+    // quick tool switch (Options): a tap beside the puzzle
+    onFree: () => { if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); } },
   });
 
   view.setTheme(colors ? colors.board : null);
+  // a rolled design from another game: its board graphics may still have to be loaded
+  if (rolled && rolled.pack === pack.id && rolled.design.pack.id !== pack.id && !skins.has(rolled.design.pack.id)) {
+    const r = rolled;
+    void loadExtras(r.design.pack).then(() => { if (rolled === r) { themeRoot(packColors(pack)); view.setTheme(packColors(pack)?.board ?? null); } });
+  }
   view.logicHints = logicOn;
   // medal: bronze on Easy, silver on Normal, gold on Hard, platinum on Hard without logic hints. Whether hints
   // were on at any moment of this puzzle is kept (with the saved board too), not only whether they are on at the end.
@@ -1739,6 +1798,7 @@ function editorScreen() {
 }
 
 function packsScreen(back: () => void = home) {
+  setRoute('packs');
   themeRoot(null);
   openPackManager({
     root: root(),
@@ -2064,9 +2124,16 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
 }
 
 function optionsScreen() {
-  const redraw = () => optionsScreen();
+  setRoute('options');
+  // a choice that redraws the options keeps the place on the page (it jumped back to the top)
+  const redraw = () => {
+    const top = document.querySelector<HTMLElement>('.screen')?.scrollTop ?? 0;
+    optionsScreen();
+    const sc = document.querySelector<HTMLElement>('.screen');
+    if (sc) sc.scrollTop = top;
+  };
   // games with the same design are offered once, as soon as their board graphics are compared
-  void readDesigns().then(n => { if (n && document.querySelector('.design-pick select')) optionsScreen(); });
+  void readDesigns().then(n => { if (n && document.querySelector('.design-pick select')) redraw(); });
   // switch, segmented choice and slider in one consistent style
   const toggle = (key: keyof typeof settings, after?: () => void) => {
     const b = h('button', { class: 'switch' + (settings[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!settings[key]),
@@ -2092,6 +2159,7 @@ function optionsScreen() {
       settings.music ? row(t('volume'), vol) : null,
       settings.music ? row(t('musicMode'), seg('musicMode', [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]])) : null,
       row(t('sfx'), toggle('sfx')),
+      row(t('uiSounds'), toggle('uiSounds')),
       row(t('soundTest'), h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('open')))),
     card(t('secPlay'),
       row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
@@ -2102,33 +2170,25 @@ function optionsScreen() {
     card(t('secLook'),
       row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),
       row(t('design'), h('div', { class: 'design-pick' },
-        h('div', { class: 'seg mini' }, ...([['game', t('designGame')], ['momogram', t('designMomo')], ...(designPacks().length ? [['fixed', t('designFixed')]] as const : [])] as const).map(([v, l]) => {
-          const now = !settings.packColors ? 'momogram' : settings.designPack ? 'fixed' : 'game';
+        h('div', { class: 'seg mini' }, ...([['game', t('designGame')], ['momogram', t('designMomo')], ...(designPacks().length ? [['fixed', t('designFixed')], ['random', t('designRandom')]] as const : [])] as const).map(([v, l]) => {
+          const now = !settings.packColors ? 'momogram' : settings.designPack === RANDOM_DESIGN ? 'random' : settings.designPack ? 'fixed' : 'game';
           return h('button', { class: 'segbtn' + (now === v ? ' on' : ''), onClick: () => {
             settings.packColors = v !== 'momogram';
-            settings.designPack = v === 'fixed' ? settings.designPack || (designPacks()[0] ? designPacks()[0].id : '') : '';
+            settings.designPack = v === 'random' ? RANDOM_DESIGN : v === 'fixed' ? (settings.designPack && settings.designPack !== RANDOM_DESIGN ? settings.designPack : designPacks()[0]?.id ?? '') : '';
             saveSettings(); redraw();
           } }, l);
         })),
-        settings.packColors && settings.designPack ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
+        settings.packColors && settings.designPack && settings.designPack !== RANDOM_DESIGN ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
           settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
           const d = designOf(settings.designPack); if (d) await loadExtras(d.pack);
         } }, ...designGroups().map(({ design, all }) => {
           const on = all.some(x => designId(x) === settings.designPack);
           return h('option', { value: on ? settings.designPack : designId(design), selected: on ? true : undefined, title: all.length > 1 ? all.map(designName).join(', ') : undefined },
             designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
-        })) : null,
-        // each game in its own design: games with several designs (a dark mode …) choose one here
-        settings.packColors && !settings.designPack ? h('div', { class: 'design-games' }, ...designPacks().filter(p => p.theme?.designs?.length).map(p =>
-          h('label', { class: 'design-game' }, h('span', {}, pickAny(p.title, packLang())), h('select', { onChange: (e: Event) => {
-            const v = (e.target as HTMLSelectElement).value;
-            settings.packDesign = { ...(settings.packDesign ?? {}) };
-            if (v) settings.packDesign[p.id] = v; else delete settings.packDesign[p.id];
-            saveSettings();
-          } }, h('option', { value: '' }, t('designStandard')), ...p.theme!.designs!.map(x =>
-            h('option', { value: x.key, selected: settings.packDesign?.[p.id] === x.key ? true : undefined }, pickAny(x.name, packLang()))))))) : null)),
+        })) : null)),
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('toolsRight'), toggle('toolsRight')),
+      row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
       row(t('language'), langSel)),
     card(t('secSave'), saveSection()),
     card(t('secServer'), serverSection(),
@@ -2148,6 +2208,7 @@ function optionsScreen() {
  * as its solved picture. Tap a picture to look at it big (pinch, wheel or the buttons zoom; drag moves).
  */
 function galleryScreen(mode: 'games' | 'designs' = 'games') {
+  setRoute('check');
   const body = h('div', { class: 'gallery' });
   screen(header(t('gallery'), optionsScreen), body);
   body.append(h('div', { class: 'seg mini gal-mode' }, ...(['games', 'designs'] as const).map(v =>
@@ -2182,7 +2243,7 @@ async function designGallery(body: HTMLElement, io: IntersectionObserver) {
   for (const g of designGroups()) {
     // examples from a game with puzzles (a pack can be a design only)
     const src = g.all.find(d => d.pack.levels.some(l => l.puzzles.length))?.pack ?? g.design.pack;
-    entries.push({ title: designName(g.design), others: g.all.slice(1).map(designName).join(', '), pack: src, design: g.design });
+    entries.push({ title: designName(g.design) + (g.all.length > 1 ? ` +${g.all.length - 1}` : ''), others: g.all.slice(1).map(designName).join(', '), pack: src, design: g.design });
   }
   for (const e of entries) {
     const row = h('div', { class: 'gal-row' });

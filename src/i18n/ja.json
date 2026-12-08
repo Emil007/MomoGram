@@ -254,6 +254,9 @@
  "lookDark": "ダーク",
  "packColors": "元のゲームの色",
  "toolsRight": "道具を右側に",
+ "quickTool": "クイック切り替え",
+ "quickToolHelp": "盤面の外をタップすると塗りと×を切り替えます",
+ "uiSounds": "メニューの効果音",
  "toolsLeft": "道具を左側に",
  "language": "言語",
  "packMusic": "元のゲームの音楽",
@@ -463,6 +466,7 @@
  "designGame": "ゲームごと",
  "designMomo": "MomoGram",
  "designStandard": "標準",
+ "designRandom": "ランダム",
  "designFixed": "固定",
  "designPick": "デザイン"
 }

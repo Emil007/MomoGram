@@ -1,6 +1,7 @@
 import './style.css';
 import { boot } from './app';
 import { Gamepads } from './input';
+import { Audio as Snd } from './audio';
 import { message } from './ui/dialog';
 import { t } from './i18n';
 declare const __VERSION__: string;
@@ -40,3 +41,9 @@ if (cap?.isNativePlatform?.()) {
   window.addEventListener('popstate', () => { if (Gamepads.back()) history.pushState({ momogram: 1 }, ''); else history.back(); });
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+
+// a soft click for buttons, switches and choices in the menus (the board and its tool button have their own)
+document.addEventListener('click', e => {
+  const b = (e.target as Element | null)?.closest?.('button, select, [role="switch"]');
+  if (b && !b.closest('.tool-toggle')) Snd.sfx('ui');
+}, true);

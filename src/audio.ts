@@ -289,16 +289,31 @@ export const Audio = {
   /** "packId/ref" of the track playing (or queued) */
   current: () => current,
   setVolume(v: number) { if (master) master.gain.value = v; },
-  sfx(kind: 'tap' | 'mistake' | 'clear') {
+  /**
+   * Quiet, soft sounds (synthesised: sine tones through a low-pass, short fade): placing a cell, a cross, switching
+   * the tool, a menu button, a finished line, a solved puzzle, a mistake. Board sounds follow "sound effects",
+   * menu sounds also "interface sounds".
+   */
+  sfx(kind: 'tap' | 'cross' | 'tool' | 'ui' | 'line' | 'mistake' | 'clear') {
     if (!settings.sfx || !sfxAc || sfxAc.state !== 'running' || !sfxGain) return;
-    const o = sfxAc.createOscillator(), g = sfxAc.createGain(), t = sfxAc.currentTime;
-    o.type = kind === 'mistake' ? 'sawtooth' : 'triangle';
-    o.frequency.setValueAtTime(kind === 'mistake' ? 140 : kind === 'clear' ? 880 : 1320, t);
-    if (kind === 'mistake') o.frequency.linearRampToValueAtTime(90, t + 0.25);
-    g.gain.setValueAtTime(kind === 'tap' ? 0.25 : 0.6, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (kind === 'tap' ? 0.05 : 0.3));
-    o.connect(g).connect(sfxGain);
-    o.start(t);
-    o.stop(t + 0.35);
+    if (kind === 'ui' && settings.uiSounds === false) return;
+    const ac = sfxAc, out = sfxGain, t0 = ac.currentTime;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.connect(out);
+    const tone = (f: number, at: number, dur: number, vol: number, type: OscillatorType = 'sine') => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = t0 + at;
+      o.type = type; o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(lp); o.start(t); o.stop(t + dur + 0.02);
+    };
+    // a pentatonic set (D major): calm together in any order
+    switch (kind) {
+      case 'tap': tone(880, 0, 0.07, 0.18); break;
+      case 'cross': tone(659, 0, 0.06, 0.14); break;
+      case 'tool': tone(587, 0, 0.09, 0.2); tone(880, 0.06, 0.12, 0.16); break;
+      case 'ui': tone(740, 0, 0.05, 0.1); break;
+      case 'line': tone(1175, 0, 0.18, 0.12); tone(1480, 0.05, 0.22, 0.09); break;
+      case 'mistake': tone(196, 0, 0.22, 0.3, 'triangle'); tone(185, 0.04, 0.25, 0.2, 'triangle'); break;
+      case 'clear': [587, 740, 880, 1175].forEach((f, i) => tone(f, i * 0.09, 0.6 - i * 0.05, 0.22)); break;
+    }
   },
 };

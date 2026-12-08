@@ -8,6 +8,8 @@ export type Tool = 'fill' | 'cross' | 'mark';
 export interface ViewEvents {
   onChange(result: 'ok' | 'mistake'): void;
   onStroke?(): void;
+  /** a tap beside the puzzle (not on its grid or clues), with the whole board in view */
+  onFree?(): void;
 }
 
 export interface Theme {
@@ -367,6 +369,11 @@ export class BoardView {
     if (this.pointers.size > 2) return;
     // middle mouse: pan
     if (e.button === 1) { this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
+    // beside the puzzle: a free tap (quick tool switch)
+    if (!this.zoomed && this.ev.onFree && e.button === 0) {
+      const bx = p.x - this.padX, by = p.y - this.padY;
+      if (bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell || by > this.clueH + this.board.h * this.cell) { this.ev.onFree(); return; }
+    }
     const c = this.cellAt(p.x, p.y);
     // zoomed in: dragging on the clues or beside the grid moves the view (one finger / left mouse button)
     if (!c) { if (this.zoomed) this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }

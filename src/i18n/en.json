@@ -254,6 +254,9 @@
  "lookDark": "Dark",
  "packColors": "Colours of the original games",
  "toolsRight": "Tools on the right",
+ "quickTool": "Quick tool switch",
+ "quickToolHelp": "Tap beside the puzzle to switch between filling and ✕",
+ "uiSounds": "Interface sounds",
  "toolsLeft": "Tools on the left",
  "language": "Language",
  "packMusic": "Music of the original games",
@@ -463,6 +466,7 @@
  "designGame": "Per game",
  "designMomo": "MomoGram",
  "designStandard": "Standard",
+ "designRandom": "Random",
  "designFixed": "Fixed",
  "designPick": "Design of"
 }

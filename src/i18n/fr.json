@@ -254,6 +254,9 @@
  "lookDark": "Sombre",
  "packColors": "Couleurs des jeux d’origine",
  "toolsRight": "Outils à droite",
+ "quickTool": "Changement rapide",
+ "quickToolHelp": "Touchez à côté de la grille pour passer de remplir à ✕",
+ "uiSounds": "Sons de l'interface",
  "toolsLeft": "Outils à gauche",
  "language": "Langue",
  "packMusic": "Musique des jeux d’origine",
@@ -463,6 +466,7 @@
  "designGame": "Par jeu",
  "designMomo": "MomoGram",
  "designStandard": "Standard",
+ "designRandom": "Aléatoire",
  "designFixed": "Fixe",
  "designPick": "Style de"
 }

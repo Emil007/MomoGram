@@ -187,8 +187,7 @@ export interface Settings {
   showTimer: boolean;
   packMusic: boolean; // play the games' own music
   packColors: boolean; // colour the screens like the pack's original game
-  designPack?: string; // with packColors: always this design (a pack's id, or "<id>#<design key>"), not each game's own
-  packDesign?: Record<string, string>; // per game: which of its designs (theme.designs key; none: its default)
+  designPack?: string; // with packColors: always this design (a pack's id, or "<id>#<design key>"), or "@random" (a random design for every puzzle), not each game's own
   look?: 'auto' | 'light' | 'dark'; // dark mode for the menus (the boards keep their look); per device
   /** Mega mode: the games' own Mega puzzles get a glowing dot (mark), aren't marked (none), or are the only ones shown */
   megaMark?: 'none' | 'mark' | 'only';
@@ -201,6 +200,8 @@ export interface Settings {
   /** finished lines get their crosses filled in. Silver at best. */
   lazy: boolean;
   toolsRight: boolean;
+  quickTool?: boolean; // a tap beside the puzzle switches between filling and crossing
+  uiSounds?: boolean; // soft sounds for menu buttons (off: only the board's own)
   musicMode: 'random-pack' | 'random-all' | 'fixed'; // in-game music
   mega: boolean; // the whole game in Mega mode
   /** just for fun: PixELO, points, par times and rankings are hidden (still saved and synced as usual) */
@@ -219,7 +220,7 @@ function readJson<T>(k: string, def: T): T {
 
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
-const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
+const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
 export function saveSettings() {
   const old = localStorage.getItem('momogram.settings');
   localStorage.setItem('momogram.settings', JSON.stringify(settings));

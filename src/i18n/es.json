@@ -254,6 +254,9 @@
  "lookDark": "Oscuro",
  "packColors": "Colores de los juegos originales",
  "toolsRight": "Herramientas a la derecha",
+ "quickTool": "Cambio rápido",
+ "quickToolHelp": "Toca junto al puzle para cambiar entre rellenar y ✕",
+ "uiSounds": "Sonidos de la interfaz",
  "toolsLeft": "Herramientas a la izquierda",
  "language": "Idioma",
  "packMusic": "Música de los juegos originales",
@@ -463,6 +466,7 @@
  "designGame": "Por juego",
  "designMomo": "MomoGram",
  "designStandard": "Estándar",
+ "designRandom": "Aleatorio",
  "designFixed": "Fijo",
  "designPick": "Diseño de"
 }

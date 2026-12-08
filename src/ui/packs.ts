@@ -515,26 +515,39 @@ const visible = () => new Promise<void>(res => {
   document.addEventListener('visibilitychange', go); window.addEventListener('online', go);
 });
 
+const online = () => new Promise<void>(res => {
+  if (navigator.onLine !== false) { res(); return; }
+  const go = () => { window.removeEventListener('online', go); res(); };
+  window.addEventListener('online', go);
+});
+
 /**
- * A request that doesn't give up: while the page is hidden (phone asleep, other app) or offline it waits and then
- * tries again; a request still running when the page is hidden is cancelled and repeated once it's back (a
- * phone that slept may never answer it). Other failures are tried five times, a little later each time.
+ * A request that doesn't give up. It keeps running in a tab in the background (a computer's browser goes on
+ * downloading); offline it waits for the network. A request that was running while the page was hidden for a while
+ * (a phone that slept may never answer it) is cancelled and repeated when the page is back, and one that failed while
+ * hidden is repeated then. Other failures are tried five times, a little later each time.
  */
 async function steady<T>(run: (signal: AbortSignal) => Promise<T>, waiting?: () => void): Promise<T> {
   for (let fails = 0; ; ) {
-    if (document.hidden || navigator.onLine === false) { waiting?.(); await visible(); }
+    if (navigator.onLine === false) { waiting?.(); await online(); }
     const ctl = new AbortController();
-    let hid = false;
-    const onHide = () => { if (document.hidden) { hid = true; ctl.abort(); } };
-    document.addEventListener('visibilitychange', onHide);
+    let hiddenAt = document.hidden ? Date.now() : 0, stale = false;
+    const onVis = () => {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 15000) { stale = true; ctl.abort(); }
+      hiddenAt = 0;
+    };
+    document.addEventListener('visibilitychange', onVis);
     try { return await run(ctl.signal); }
     catch (e) {
-      if (hid || document.hidden || navigator.onLine === false) { waiting?.(); continue; }
+      if (stale) continue;
+      if (navigator.onLine === false) { waiting?.(); continue; }
+      if (document.hidden) { waiting?.(); await visible(); continue; }
       if (e instanceof Sync.ServerError && e.status >= 400 && e.status < 500) throw e;
       if (++fails >= 5) throw e;
       waiting?.();
       await new Promise(r => setTimeout(r, 1000 * 2 ** fails));
-    } finally { document.removeEventListener('visibilitychange', onHide); }
+    } finally { document.removeEventListener('visibilitychange', onVis); }
   }
 }
 

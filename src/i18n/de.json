@@ -254,6 +254,9 @@
  "lookDark": "Dunkel",
  "packColors": "Farben der Originalspiele",
  "toolsRight": "Werkzeuge rechts",
+ "quickTool": "Schnellwechsel",
+ "quickToolHelp": "Tipp neben das Rätsel wechselt zwischen Malen und ✕",
+ "uiSounds": "Menü-Sounds",
  "toolsLeft": "Werkzeuge links",
  "language": "Sprache",
  "packMusic": "Musik der Originalspiele",
@@ -463,6 +466,7 @@
  "designGame": "Je Spiel",
  "designMomo": "MomoGram",
  "designStandard": "Standard",
+ "designRandom": "Zufall",
  "designFixed": "Fest",
  "designPick": "Design von"
 }
