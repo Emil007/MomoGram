@@ -1,6 +1,6 @@
 // Persistent storage: the user's ROM and packs in IndexedDB, progress/settings in localStorage.
 import { setColorAssist } from './game/color';
-import { replay, RATING } from './game/rating';
+import { replayHistory, replay, RATING } from './game/rating';
 import type { Pack } from './packs/format';
 import { compressAsset, decompressAsset, sha1 } from './util/files';
 import type { BoardSnapshot } from './game/board';
@@ -211,6 +211,8 @@ export interface Settings {
   mega: boolean; // the whole game in Mega mode
   /** just for fun: PixELO, points, par times and rankings are hidden (still saved and synced as usual) */
   blind: boolean;
+  /** the newest update whose "what's new" this player has seen (news.ts; synced, so once per player) */
+  newsSeen?: string;
 }
 
 const DEFAULTS: Settings = {
@@ -860,6 +862,30 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
   }
   const e = replay(solves);
   return { ...out, elo: e.elo, peak: e.peak, rated: e.n };
+}
+
+/** the active profile's solved puzzles of a mode, as the high scores count them: [pack id, puzzle id, progress] */
+export function solvedPuzzles(mode: Mode = 'normal'): Array<[string, string, PuzzleProgress]> {
+  const out: Array<[string, string, PuzzleProgress]> = [];
+  for (const [k, v] of Object.entries(progress)) {
+    if (!v.cleared || modeOf(k) !== mode) continue;
+    const slash = k.indexOf('/'), id = k.slice(0, slash), pz = k.slice(slash + 1);
+    if (id.startsWith('my-') || !puzzleCounts(id, pz)) continue;
+    out.push([id, pz, v]);
+  }
+  return out;
+}
+/** the active profile's PixELO at the end of each day played (this device's copy) */
+export function localEloHistory(mode: Mode = 'normal'): Array<[string, number]> {
+  const solves: RatedEntry[] = [];
+  for (const [k, v] of Object.entries(progress)) {
+    if (modeOf(k) !== mode) continue;
+    const slash = k.indexOf('/'), id = k.slice(0, slash);
+    if (id.startsWith('my-') || !puzzleCounts(id, k.slice(slash + 1))) continue;
+    const first = firstRated(v);
+    if (first) solves.push(first);
+  }
+  return replayHistory(solves);
 }
 
 /** every cleared puzzle of a mode without points yet (older progress): [pack id, puzzle id, progress] */

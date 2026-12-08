@@ -68,6 +68,8 @@ Nonograms do that too.
 - **Your progress is never lost:** paused puzzles, best times per difficulty, medals, profiles with their own saves.
 - **Just for fun:** an option that hides PixELO, points, par times and rankings, for playing without numbers. Only your own times stay on screen; everything is still saved and counts on your server as usual.
 - **Your own server (optional):** progress and settings on all your devices, packs shared within your family or friends, and high scores for up to 10 players.
+- **Player pages:** tap a name in the high scores (or the MomoGram logo for your own): PixELO over time, solved by size, medals, every solved puzzle with its time (▶ plays it, with that time to beat) and each game compared with you.
+- **What's new:** after an update, the home screen shows once what changed.
 
 ## Supported games
 
@@ -227,7 +229,7 @@ an earlier one (Picross S+ and the 3DS Picross e games, for example).
 
 ## Points and PixELO
 
-MomoGram keeps two numbers for every player, and keeps them **for each mode**: normal, Mega and Color puzzles are games of their own. **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores have a tab for each. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
+MomoGram keeps two numbers for every player, and keeps them **for each mode**: normal, Mega and Color puzzles are games of their own. **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores switch between them on one list. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
 
 Both start from the **par time**: the time a 1000-PixELO player needs for a puzzle. It is worked out from the solution alone (`src/game/rating.ts`), so it is the same on every device:
 
@@ -334,7 +336,7 @@ APK via Capacitor, released when `version` in `package.json` changes).
 - `src/packs/`: pack format, `.momopack` files, pack colors; `src/packs/importers/`: one file per import method, each starting with a table of the games it reads ([how to add one](docs/writing-importers.md)).
 - `server/`: the optional sync / high score / pack server (PHP, MySQL or SQLite).
 - `src/game/`: rules, exact line analysis (clue greying and logic hints), the board renderer.
-- `src/app.ts`: start, home, a game's levels and puzzles, play and options; `src/ui/`: library, tutorial, practice, high scores, packs, editor, dialogs.
+- `src/app.ts`: start, home, a game's levels and puzzles, play and options; `src/ui/`: library, tutorial, practice, high scores, player pages, packs, editor, dialogs; `src/news.ts`: the "what's new" texts of the last three updates.
 </details>
 
 ## Translations

@@ -286,7 +286,7 @@ switch ($a) {
   case 'scores': {
     user();
     // worked out again only when a save changed (or after ten minutes: "this week" moves on)
-    $stamp = sha1(json_encode(q('SELECT user_id, rev FROM momo_saves ORDER BY user_id')->fetchAll()) . '|' . intdiv(time(), 600) . '|' . RATING_VERSION);
+    $stamp = sha1(json_encode(q('SELECT user_id, rev FROM momo_saves ORDER BY user_id')->fetchAll()) . '|' . intdiv(time(), 600) . '|' . RATING_VERSION . '|hist');
     $cacheFile = "$dataDir/scores-cache.json";
     $cached = is_file($cacheFile) ? json_decode((string)@file_get_contents($cacheFile), true) : null;
     if (is_array($cached) && ($cached['stamp'] ?? '') === $stamp && is_array($cached['out'] ?? null)) { $o = $cached['out']; $o['best'] = (object)($o['best'] ?? []); out($o); }
@@ -359,20 +359,25 @@ switch ($a) {
         foreach ($m as &$x) {
           // PixELO: replayed from the rated solves in order (same as game/rating.ts: start 500)
           usort($x['rated'], fn($a, $b) => strcmp((string)$a['at'], (string)$b['at']));
-          $elo = 500; $peak = 500; $n = 0;
+          $elo = 500; $peak = 500; $n = 0; $days = [];
           foreach ($x['rated'] as $rr) {
             $k = $n < 15 ? 40 : 20;
             $e = 1 / (1 + pow(10, ((float)$rr['pr'] - $elo) / 400));
             $elo = max(100, (int)round($elo + $k * ((float)$rr['s'] - $e)));
             $peak = max($peak, $elo); $n++;
+            $days[substr((string)$rr['at'], 0, 10)] = $elo; // the PixELO at the end of each day played
           }
-          $x['elo'] = $elo; $x['peak'] = $peak; $x['rated'] = $n; $x['packs'] = (object)$x['packs'];
+          // the PixELO over time for the player's page (ui/player.ts): one point per day, at most 300
+          $hist = [];
+          foreach ($days as $d => $v) $hist[] = [$d, $v];
+          if (count($hist) > 300) { $step = count($hist) / 300; $keep = []; for ($i = 0; $i < 299; $i++) $keep[] = $hist[(int)floor($i * $step)]; $keep[] = end($hist); $hist = $keep; }
+          $x['elo'] = $elo; $x['peak'] = $peak; $x['rated'] = $n; $x['hist'] = $hist; $x['packs'] = (object)$x['packs'];
         }
         unset($x);
         // best results of the practice games ("sprint@mega" → number)
         $pr = [];
         foreach ((is_array($s['practice'] ?? null) ? $s['practice'] : []) as $k => $v) if (is_numeric($v) && abs((float)$v) <= 10000000 && preg_match('/^[a-z]{1,12}(@[a-z]{1,8})?$/', (string)$k)) $pr[(string)$k] = 0 + $v;
-        $users[] = ['name' => $r['name']] + $m['normal'] + ['modes' => $m, 'practice' => (object)$pr];
+        $users[] = ['name' => $r['name']] + array_diff_key($m['normal'], ['hist' => 1]) + ['modes' => $m, 'practice' => (object)$pr];
         foreach ($mine as $key => $e) $best[$key][] = $e;
       } catch (Throwable $e) { unset($x); error_log('momogram: scores skip ' . $r['name'] . ': ' . $e->getMessage()); }
     }

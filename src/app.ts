@@ -11,7 +11,7 @@ import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/pictu
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -31,6 +31,8 @@ import { textureInspector } from './ui/texinspect';
 import { puzzleLevel } from './game/difficulty';
 import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
+import { playerScreen } from './ui/player';
+import { newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
 import { libEdit, toggleLibEdit, libraryPacks, libPrefs, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
@@ -226,7 +228,8 @@ function logo(): HTMLElement {
   rows.forEach((r, y) => [...r].forEach((c, x) => g.append(h('i', { class: c === '#' ? 'on' : '', style: c === '#' && m === 'color' ? `--k:${(x + y * 3) % 6}` : undefined }))));
   // Color mode: every letter of the name in its own colour
   const name = m === 'color' ? h('div', { class: 'logo-name rainbow' }, ...[...'MomoGram'].map((ch, i) => h('span', { style: `--k:${i % 6}` }, ch))) : h('div', { class: 'logo-name' }, 'MomoGram');
-  return h('div', { class: 'logo' + (m !== 'normal' ? ' ' + m : '') }, g, h('div', {},
+  // a tap on the logo opens your own page (statistics) for this mode
+  return h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('myStats'), 'aria-label': t('myStats'), onClick: () => playerScreen(Sync.account()?.name ?? activeProfile().name, m, true) }, g, h('div', {},
     // "MEGA" / "COLOR" is a stamp over the name: the logo keeps its size and place in every mode
     h('div', { class: 'logo-text' },
       m === 'mega' ? h('span', { class: 'logo-mega', 'aria-label': 'Mega' }, 'MEGA') : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR') : null,
@@ -244,7 +247,7 @@ const RELEASES = 'https://github.com/Emil007/MomoGram/releases/latest';
 // ---- links (web): the address bar names the screen (#/options, #/packs, #/check, #/game/<pack>,
 // #/puzzle/<pack>/<level>/<puzzle>); a link opens it, the browser's back button goes back through them
 let routing = false;
-function setRoute(r: string) {
+export function setRoute(r: string) {
   if (routing || !isWeb()) return;
   const want = r ? '#/' + r : '';
   if (location.hash === want) return;
@@ -258,6 +261,8 @@ async function openRoute() {
     if (parts[0] === 'options') optionsScreen();
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
+    else if (parts[0] === 'scores') scoresScreen();
+    else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], (['normal', 'mega', 'color'].includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
     else if (parts[0] === 'game' && find(parts[1])) { const p = find(parts[1])!; await loadExtras(p); packLevels(p); }
     else if (parts[0] === 'puzzle' && find(parts[1])) {
       const p = find(parts[1])!, lv = p.levels.find(l => l.id === parts[2]), i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
@@ -527,6 +532,30 @@ export function home() {
       h('button', { class: 'btn', onClick: () => editorScreen() }, '✎ ' + t('editor')),
       h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options'))),
     nowPlaying()));
+  showNews();
+}
+
+/** what's new after an update: once per player (the setting is synced), newest first, at most the last three */
+let newsOpen = false;
+function showNews() {
+  if (newsOpen) return;
+  const mine = (window as any).MOMOGRAM_VERSION as string;
+  const news = unseenNews(settings.newsSeen, newer).filter(n => mine === 'dev' || !newer(n.v, mine));
+  if (!news.length) return;
+  const mark = () => { settings.newsSeen = news[0].v; saveSettings(); };
+  // a new player has nothing to compare with: no message, only remembered
+  if (!settings.newsSeen && !localStats('normal').solved && !localStats('mega').solved && !localStats('color').solved) { mark(); return; }
+  newsOpen = true;
+  panel((box, close) => {
+    const l = lang();
+    box.classList.add('news');
+    box.append(h('h3', {}, '✨ ' + t('newsTitle', { v: news[0].v })),
+      h('ul', {}, ...newsText(news[0], l).map(x => h('li', {}, x))));
+    if (news.length > 1) box.append(h('details', {}, h('summary', {}, t('newsEarlier')),
+      ...news.slice(1).map(n => h('div', {}, h('b', {}, n.v), h('ul', {}, ...newsText(n, l).map(x => h('li', {}, x)))))));
+    box.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
+    return () => { mark(); newsOpen = false; };
+  });
 }
 
 let lastColors: ThemeColors | null = null;
@@ -937,6 +966,26 @@ export function allPacks(): Pack[] {
   if (m === 'color') return ps.map(colorView).filter(p => p.levels.length);
   // a game of only colour or only Mega puzzles has nothing to play here
   return ps.map(plainView).filter(p => p.levels.length);
+}
+/** every game as stored (not a mode's view): MomoGram's starter puzzles, then the imported games */
+export const storedPacks = (): Pack[] => [STARTER, ...ctx.packs];
+/** a puzzle by its progress key ("PZ" may end in "@mega" / "@color"): the mode's view of its game, level and index */
+export function findPuzzle(packId: string, puzzleId: string): { pack: Pack; lv: PackLevel; i: number; pz: PackPuzzle } | null {
+  const p = storedPacks().find(x => x.id === packId);
+  if (!p) return null;
+  const m = modeOf(puzzleId), v = m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : plainView(p);
+  for (const lv of v.levels) { const i = lv.puzzles.findIndex(z => z.id === puzzleId); if (i >= 0) return { pack: v, lv, i, pz: lv.puzzles[i] }; }
+  return null;
+}
+/** play a puzzle from anywhere (the player's page): switches to its mode; back returns to where it was opened */
+export async function playPuzzle(packId: string, puzzleId: string, back: () => void): Promise<boolean> {
+  const f = findPuzzle(packId, puzzleId);
+  if (!f) return false;
+  const m = modeOf(puzzleId);
+  if (m !== curMode()) setMode(m);
+  await loadExtras(f.pack);
+  puzzleStart(f.pack, f.lv, f.i, back);
+  return true;
 }
 
 // ---------------------------------------------------------------- Mega mode

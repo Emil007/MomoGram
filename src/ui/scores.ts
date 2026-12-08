@@ -1,12 +1,11 @@
 // High scores: the fastest times on a puzzle, the ranking and the players' cards.
 import { formatTime } from '../game/board';
 import { t } from '../i18n';
-import { pickAny } from '../packs/format';
 import { Medal, Mode, activeProfile, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { panel } from './dialog';
-import { PlayRules, RULES_OF, allPacks, countPack, curMode, h, header, home, medalEl, modeSwitchButton, packLang, rulesName, screen } from '../app';
+import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeSwitchButton, rulesName, screen, setRoute } from '../app';
+import { playerScreen } from './player';
 
 /**
  * The three fastest players on a puzzle. Shown at once from the scores kept on the device, then redrawn when fresh
@@ -54,7 +53,7 @@ function fastestList(packId: string, puzzleId: string): HTMLElement | null {
 }
 const RULE_RANK: Record<string, number> = { platinum: 0, free: 1, hard: 1, normal: 2, easy: 3 };
 /** a puzzle's best time under the strictest rules it was solved with (older progress: its best time, rules unknown) */
-function strictestTime(p: { best?: number; times?: Partial<Record<string, number>> }): [number, string] | null {
+export function strictestTime(p: { best?: number; times?: Partial<Record<string, number>> }): [number, string] | null {
   let pick: [number, string] | null = null;
   for (const [r, ms] of Object.entries(p.times ?? {})) if (ms !== undefined && (!pick || (RULE_RANK[r] ?? 4) < (RULE_RANK[pick[1]] ?? 4) || ((RULE_RANK[r] ?? 4) === (RULE_RANK[pick[1]] ?? 4) && ms < pick[0]))) pick = [ms, r];
   // older progress has no times per rules: its medal tells which rules it was played with
@@ -75,9 +74,13 @@ let scoreMode: Mode | null = null;
 export async function scoresScreen() {
   const body = h('div', { class: 'scores' });
   screen(header(t('scores'), home), body);
+  setRoute('scores');
   let sc = Sync.scores(), note = '';
   const draw = () => {
     const mode: Mode = scoreMode ?? curMode();
+    // where each player's row was: after a new order the rows glide to their new places
+    const before = new Map<string, number>();
+    body.querySelectorAll<HTMLElement>('.ranking li[data-name]').forEach(li => before.set(li.dataset.name!, li.getBoundingClientRect().top));
     body.replaceChildren();
     const me = Sync.account()?.name;
     type Row = Sync.ScoreStats & { name: string };
@@ -90,11 +93,12 @@ export async function scoresScreen() {
     const key = (u: Row) => scoreSort === 'points' ? [u.points ?? 0, u.solved] : [elo(u), u.rated ?? 0, u.points ?? 0];
     users.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
 
-    const seg = <T extends string>(cur: T, opts: Array<[T, string]>, set: (v: T) => void) => h('div', { class: 'seg mini' }, ...opts.map(([v, l]) =>
-      h('button', { class: 'segbtn' + (cur === v ? ' on' : ''), onClick: () => { set(v); draw(); } }, l)));
+    // one list, sorted by PixELO or points: a switch, not two pages
+    const sortName = (v: 'elo' | 'points') => (v === 'elo' ? 'PixELO' : t('pointsTab'));
     body.append(h('div', { class: 'score-switches' },
       modeSwitchButton(mode, next => { scoreMode = next; draw(); }),
-      seg<'elo' | 'points'>(scoreSort, [['elo', 'PixELO'], ['points', t('pointsTab')]], v => { scoreSort = v; })));
+      h('button', { class: 'btn sort-switch', title: t('sortBy'), onClick: () => { scoreSort = scoreSort === 'elo' ? 'points' : 'elo'; draw(); } },
+        h('small', {}, t('sortBy')), h('b', {}, sortName(scoreSort)), h('span', { class: 'sw-icon', 'aria-hidden': 'true' }, '⇅'))));
     if (!users.some(u => u.solved)) { body.append(h('p', { class: 'fine' }, t('noScores'))); if (note) body.append(h('p', { class: 'fine' }, note)); return; }
 
     const main = (u: Row) => scoreSort === 'points' ? String(u.points ?? 0) : u.rated ? String(u.elo) + (u.rated < 15 ? '?' : '') : '–';
@@ -105,8 +109,8 @@ export async function scoresScreen() {
     // the same number shown (PixELO or points): the same place, like the puzzle rankings
     const place: number[] = [];
     users.forEach((u, k) => { place[k] = k && main(u) === main(users[k - 1]) ? place[k - 1] : k + 1; });
-    body.append(h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: (u.name === me ? 'me ' : '') + (place[k] <= 3 ? 'top' + place[k] : '') },
-      h('button', { class: 'rank-line', onClick: () => playerGames(u, mode) },
+    const ranking = h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: (u.name === me ? 'me ' : '') + (place[k] <= 3 ? 'top' + place[k] : ''), 'data-name': u.name },
+      h('button', { class: 'rank-line', onClick: () => playerScreen(u.name, mode, u.name === mine.name, () => scoresScreen()) },
         h('span', { class: 'rank' }, place[k] <= 3 ? ['🥇', '🥈', '🥉'][place[k] - 1] : String(place[k])),
         h('b', { class: 'who-name' }, u.name),
         h('b', { class: 'num' }, main(u), h('small', {}, scoreSort === 'points' ? ' ' + t('pointsShort') : ''))),
@@ -116,7 +120,15 @@ export async function scoresScreen() {
         u.week ? h('span', {}, t('thisWeek', { n: u.week })) : null,
         u.records ? h('span', {}, t('recordsN', { n: u.records })) : null),
       h('div', { class: 'rank-medals' },
-        medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze))))))
+        medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze)))));
+    body.append(ranking);
+    if (before.size) ranking.querySelectorAll<HTMLElement>('li[data-name]').forEach(li => {
+      const was = before.get(li.dataset.name!);
+      if (was === undefined) return;
+      const dy = was - li.getBoundingClientRect().top;
+      if (!dy) return;
+      li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
     // practice: per game the best results of everyone (this mode), the best first
     const pracOf = (name: string) => (name === mine.name ? practiceBests() : sc?.users.find(x => x.name === name)?.practice ?? {});
     const slot = (g: PracticeGame) => (mode === 'normal' ? g : g + '@' + mode);
@@ -129,27 +141,6 @@ export async function scoresScreen() {
     if (rows.length) body.append(h('h2', { class: 'section-title' }, t('practice')), h('div', { class: 'prac-scores card' }, ...rows));
     if (note) body.append(h('p', { class: 'fine' }, note));
 
-    /** one player's games: solved per game, compared with you */
-    function playerGames(u: Row, m: Mode) {
-      const packs = allPacks().filter(p => u.packs?.[p.id]).sort((a, b) => (u.packs[b.id] ?? 0) - (u.packs[a.id] ?? 0));
-      const mineRow = users.find(x => x.name === mine.name)!;
-      panel((box, close) => {
-        box.append(h('h3', {}, u.name + (m === 'mega' ? ' · Mega' : '')));
-        if (!packs.length) box.append(h('p', { class: 'fine' }, t('noScores')));
-        const bar = (n: number, total: number) => h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (n / total) * 100 : 0}%` }));
-        const line = (label: string, n: number, total: number, kind: string) => h('div', { class: 'pg-line ' + kind },
-          h('div', { class: 'pg-meta' }, h('span', { class: 'pg-who' }, label), h('span', { class: 'pg-n' }, `${n}/${total}`)),
-          bar(n, total));
-        box.append(h('div', { class: 'pg-list' }, ...packs.map(p => {
-          const total = countPack(p)[1], n = u.packs[p.id] ?? 0, mineN = mineRow.packs?.[p.id] ?? 0;
-          const you = u.name !== mine.name;
-          return h('div', { class: 'pg-row' }, h('b', {}, pickAny(p.title, packLang())),
-            you ? h('div', { class: 'pg-pair' }, line(u.name, n, total, 'them'), line(t('you'), mineN, total, 'you'))
-              : h('div', { class: 'pg-line self' }, bar(n, total), h('span', { class: 'pg-n' }, `${n}/${total}`)));
-        })));
-        box.append(h('button', { class: 'btn primary', onClick: close }, t('ok')));
-      });
-    }
   };
   draw();
   if (!Sync.account()) return;

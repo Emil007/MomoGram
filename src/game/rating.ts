@@ -87,6 +87,18 @@ export function replay(solves: RatedSolve[]): { elo: number; peak: number; n: nu
   return { elo, peak, n };
 }
 
+/** the same replay, with the rating at the end of each day played: [YYYY-MM-DD, PixELO] (the player's page) */
+export function replayHistory(solves: RatedSolve[]): Array<[string, number]> {
+  let elo = RATING.start, n = 0;
+  const days = new Map<string, number>();
+  for (const r of solves.filter(x => x.v === RATING.version).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
+    const K = n < RATING.settledAfter ? RATING.kNew : RATING.kSettled;
+    elo = Math.max(RATING.floor, Math.round(elo + K * (r.s - expected(elo, r.pr))));
+    n++; days.set(r.at.slice(0, 10), elo);
+  }
+  return [...days];
+}
+
 /** what a result is worth in points: the effort (par time), ×medal, with a bonus for beating par */
 export function points(rows: string[], mega: boolean, medal: string | undefined, ms: number | undefined, par: number): number {
   if (!medal) return 0;
