@@ -518,5 +518,8 @@
  "accountCreated": "Cuenta {name} creada. Ya puede iniciar sesión.",
  "err.locked": "Esta cuenta está bloqueada. Pregunta al administrador del servidor.",
  "err.self": "No puedes hacerlo con tu propia cuenta.",
- "recordAll": "En el servidor: {n} grabaciones de {users} jugadores"
+ "recordAll": "En el servidor: {n} grabaciones de {users} jugadores",
+ "sortGap": "Mayor ventaja",
+ "notSolvedShort": "sin resolver",
+ "eloThatDay": "ese día"
 }

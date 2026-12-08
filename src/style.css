@@ -837,7 +837,7 @@ body.dark .player-card { border-color: #4a5563; }
 .solve-row .sr-mine.worse span { color: #d6453d; font-weight: 800; }
 .solve-row .play-it { padding: .25rem .6rem; }
 .player-page .more { align-self: center; }
-@media (max-width: 520px) { .solve-row { grid-template-columns: 1fr auto auto; } .solve-row .sr-mine { display: none; } }
+
 
 /* ---- the high scores: one list, a switch for its order */
 .score-switches { align-items: center; gap: .6rem; }
@@ -868,3 +868,30 @@ body.dark .player-card { border-color: #4a5563; }
 .panel > .btn, .acct-list + .btn { margin-bottom: .4rem; }
 .rec-all { display: flex; flex-direction: column; gap: .15rem; margin: .2rem 0 .5rem; padding: .45rem .6rem; border: 2px dashed var(--line); border-radius: 10px; }
 .rec-all small { color: var(--muted); }
+.ranking li.clickable { cursor: pointer; }
+.ranking li.clickable:hover { border-color: var(--accent); }
+
+.solve-row.self { grid-template-columns: 1fr auto auto; }
+.solve-row .sr-res { display: flex; flex-direction: column; align-items: flex-end; }
+.solve-row .sr-pts { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .75rem; }
+@media (max-width: 400px) { .solve-row { gap: .4rem; padding: .3rem .45rem; } .solve-row .play-it { padding: .2rem .45rem; } }
+.solve-row .key, .solve-row .key span { color: var(--accent); }
+.solve-row .sr-mine span { font-weight: 800; }
+.list-tools { align-items: center; }
+.sort-label { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
+.sort-label small { color: var(--muted); font-weight: 700; }
+.sort-select { font: inherit; font-weight: 700; padding: .3rem .5rem; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.medal-chip.small { padding: .2rem .6rem .2rem .3rem; }
+.chart-card { position: relative; }
+.elo-chart { touch-action: pan-y; cursor: crosshair; }
+.elo-chart .hover-g { opacity: 0; transition: opacity .1s; }
+.elo-chart .hover-g.on { opacity: 1; }
+.elo-chart .cross { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.elo-chart .hover { fill: var(--surface); stroke: var(--accent); stroke-width: 3; }
+.chart-tip { position: absolute; top: .5rem; left: 0; pointer-events: none; opacity: 0; transition: opacity .12s; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; box-shadow: 0 3px 0 var(--line); padding: .35rem .6rem; display: flex; flex-direction: column; gap: .05rem; min-width: 9rem; }
+.chart-tip.on { opacity: 1; }
+.chart-tip small { color: var(--muted); font-weight: 700; }
+.chart-tip b { font-size: 1.1rem; }
+.chart-tip .up { color: #2f9e44; font-weight: 800; }
+.chart-tip .down { color: #d6453d; font-weight: 800; }
+.chart-tip .peak-note { color: var(--accent2, #c98a00); }

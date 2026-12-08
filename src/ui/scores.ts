@@ -109,8 +109,9 @@ export async function scoresScreen() {
     // the same number shown (PixELO or points): the same place, like the puzzle rankings
     const place: number[] = [];
     users.forEach((u, k) => { place[k] = k && main(u) === main(users[k - 1]) ? place[k - 1] : k + 1; });
-    const ranking = h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: (u.name === me ? 'me ' : '') + (place[k] <= 3 ? 'top' + place[k] : ''), 'data-name': u.name },
-      h('button', { class: 'rank-line', onClick: () => playerScreen(u.name, mode, u.name === mine.name, () => scoresScreen()) },
+    // the whole card opens the player's page (the button inside is there for the keyboard; its click bubbles up)
+    const ranking = h('ol', { class: 'ranking' }, ...users.map((u, k) => h('li', { class: 'clickable ' + (u.name === me ? 'me ' : '') + (place[k] <= 3 ? 'top' + place[k] : ''), 'data-name': u.name, onClick: () => playerScreen(u.name, mode, u.name === mine.name, () => scoresScreen()) },
+      h('button', { class: 'rank-line' },
         h('span', { class: 'rank' }, place[k] <= 3 ? ['🥇', '🥈', '🥉'][place[k] - 1] : String(place[k])),
         h('b', { class: 'who-name' }, u.name),
         h('b', { class: 'num' }, main(u), h('small', {}, scoreSort === 'points' ? ' ' + t('pointsShort') : ''))),

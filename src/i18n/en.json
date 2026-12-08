@@ -518,5 +518,8 @@
  "accountCreated": "Account {name} created. They can log in now.",
  "err.locked": "This account is locked. Ask the server admin.",
  "err.self": "You can't do that to your own account.",
- "recordAll": "On the server: {n} recordings from {users} players"
+ "recordAll": "On the server: {n} recordings from {users} players",
+ "sortGap": "Their biggest lead",
+ "notSolvedShort": "not solved",
+ "eloThatDay": "that day"
 }

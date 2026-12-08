@@ -518,5 +518,8 @@
  "accountCreated": "アカウント {name} を作成しました。ログインできます。",
  "err.locked": "このアカウントはロックされています。サーバー管理者に問い合わせてください。",
  "err.self": "自分のアカウントにはできません。",
- "recordAll": "サーバー上：{users}人のプレイヤーから{n}件の記録"
+ "recordAll": "サーバー上：{users}人のプレイヤーから{n}件の記録",
+ "sortGap": "差が大きい順",
+ "notSolvedShort": "未クリア",
+ "eloThatDay": "その日"
 }
