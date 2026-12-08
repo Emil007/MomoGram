@@ -2362,9 +2362,12 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
 function recordingsRow(row: (label: string, ctl: Node, note?: string) => HTMLElement, toggle: (key: keyof typeof settings, after?: () => void) => HTMLElement): HTMLElement {
   const info = h('small', { class: 'rec-info' });
   const box = h('div', {}, row(t('recordOpt'), toggle('telemetry'), t('recordHelp')), h('div', { class: 'rec-line' }, info));
-  void Sync.recordingCount().then(({ n, paused }) => {
+  void Sync.recordingCount().then(({ n, paused, total, users, per }) => {
     info.textContent = t('recordCount', { n }) + (paused ? ' · ' + t('recordPausedNote') : '');
     if (!Sync.account()?.admin) return;
+    // admins: everything on the server, and per player
+    if (total !== undefined) box.append(h('div', { class: 'rec-all' }, h('b', {}, t('recordAll', { n: total, users: users ?? 0 })),
+      per && Object.keys(per).length ? h('small', {}, Object.entries(per).map(([who, k]) => `${who} ${k}`).join(' · ')) : null));
     // admins: the server takes recordings (on) or not (off)
     const sw = h('button', { class: 'switch' + (paused ? '' : ' on'), role: 'switch', 'aria-checked': String(!paused), onClick: async () => {
       const want = sw.classList.contains('on'); // on → pause

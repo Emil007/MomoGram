@@ -342,6 +342,10 @@ export async function sendRecording(rec: unknown): Promise<void> {
   try { if (queue.length) localStorage.setItem(TQ(), JSON.stringify(queue.slice(-20))); else localStorage.removeItem(TQ()); } catch { /* full */ }
 }
 /** how many recordings of yours the server keeps, and whether it takes new ones (an admin can stop that) */
-export async function recordingCount(): Promise<{ n: number; paused: boolean }> { const r = await telemetryCall('count'); return { n: r.n ?? 0, paused: !!r.paused }; }
+export async function recordingCount(): Promise<{ n: number; paused: boolean; total?: number; users?: number; per?: Record<string, number> }> {
+  const r = await telemetryCall('count');
+  // admins also get all of them: how many, from how many players, per player
+  return { n: r.n ?? 0, paused: !!r.paused, total: r.total, users: r.users, per: r.per };
+}
 /** admins: stop or start taking recordings on this server (players keep their option) */
 export async function pauseRecordings(on: boolean): Promise<boolean> { return !!(await telemetryCall('pause', { on })).paused; }

@@ -517,5 +517,6 @@
  "accountNewName": "Nome del nuovo account",
  "accountCreated": "Account {name} creato. Ora può accedere.",
  "err.locked": "Questo account è bloccato. Chiedi all'amministratore del server.",
- "err.self": "Non puoi farlo con il tuo account."
+ "err.self": "Non puoi farlo con il tuo account.",
+ "recordAll": "Sul server: {n} registrazioni di {users} giocatori"
 }

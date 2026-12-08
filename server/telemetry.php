@@ -73,10 +73,17 @@ switch ((string)($_GET['a'] ?? '')) {
     out(['ok' => true]);
   }
   case 'count': {
-    $n = 0;
-    $needle = '"user":' . json_encode((string)$user['name'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ',';
-    foreach ($files() as $f) foreach ($lines($f) as $l) if (strncmp($l, '{' . $needle, strlen($needle) + 1) === 0) $n++;
-    out(['n' => $n, 'paused' => $paused]);
+    // yours; for an admin also all of them, per player
+    $n = 0; $per = [];
+    foreach ($files() as $f) foreach ($lines($f) as $l) {
+      if (!preg_match('/^\{"user":("(?:[^"\\\\]|\\\\.)*"),/', $l, $m)) continue;
+      $who = (string)json_decode($m[1]);
+      if ($who === (string)$user['name']) $n++;
+      $per[$who] = ($per[$who] ?? 0) + 1;
+    }
+    $res = ['n' => $n, 'paused' => $paused];
+    if (!empty($user['admin'])) { arsort($per); $res += ['total' => array_sum($per), 'users' => count($per), 'per' => (object)$per]; }
+    out($res);
   }
   case 'pause': {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);

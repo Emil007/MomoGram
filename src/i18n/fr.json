@@ -517,5 +517,6 @@
  "accountNewName": "Nom du nouveau compte",
  "accountCreated": "Compte {name} créé. Il peut se connecter.",
  "err.locked": "Ce compte est bloqué. Demande à l'admin du serveur.",
- "err.self": "Impossible avec ton propre compte."
+ "err.self": "Impossible avec ton propre compte.",
+ "recordAll": "Sur le serveur : {n} enregistrements de {users} joueurs"
 }
