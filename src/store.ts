@@ -667,7 +667,8 @@ function mergePractice(other: PracticeBests | undefined): boolean {
 function packsOf(p: ProgressMap): SaveFile['packs'] {
   const out: SaveFile['packs'] = {};
   for (const [k, v] of Object.entries(p)) {
-    const i = k.lastIndexOf('/'), id = k.slice(0, i);
+    // pack ids have no "/", puzzle ids may: split at the first one
+    const i = k.indexOf('/'), id = k.slice(0, i);
     (out[id] ??= { updated: packTimes[id] ?? '1970-01-01T00:00:00.000Z', progress: {} }).progress[k.slice(i + 1)] = v;
   }
   for (const id of Object.keys(packTimes)) out[id] ??= { updated: packTimes[id], progress: {} }; // reset packs too
@@ -844,7 +845,7 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
   const solves: Array<{ at: string; pr: number; s: number }> = [];
   for (const [k, v] of Object.entries(progress)) {
     if (modeOf(k) !== mode) continue;
-    const slash = k.lastIndexOf('/'), id = k.slice(0, slash);
+    const slash = k.indexOf('/'), id = k.slice(0, slash);
     if (id.startsWith('my-')) continue; // packs made in the editor don't count
     if (!puzzleCounts(id, k.slice(slash + 1))) continue; // kept in the save; the pack no longer lists this puzzle
     // a reset puzzle keeps its rated solve: it still counts for PixELO (the server does the same)
@@ -863,7 +864,7 @@ export function localStats(mode: Mode = 'normal'): ModeStats {
 
 /** every cleared puzzle of a mode without points yet (older progress): [pack id, puzzle id, progress] */
 export function unpointed(): Array<[string, string, PuzzleProgress]> {
-  return Object.entries(progress).filter(([, v]) => v.cleared && v.medal && v.pts === undefined).map(([k, v]) => { const i = k.lastIndexOf('/'); return [k.slice(0, i), k.slice(i + 1), v]; });
+  return Object.entries(progress).filter(([, v]) => v.cleared && v.medal && v.pts === undefined).map(([k, v]) => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1), v]; });
 }
 /** set points worked out later (older progress) */
 export function setPoints(list: Array<[string, string, number]>) {

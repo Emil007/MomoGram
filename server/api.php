@@ -69,6 +69,20 @@ if (!is_file("$base/index.php")) @file_put_contents("$base/index.php", "<?php ht
 $dsn = ($cfg['dsn'] ?? '') !== '' ? $cfg['dsn'] : "sqlite:$dataDir/momogram.sqlite";
 $db = new PDO($dsn, $cfg['user'] ?? '', $cfg['password'] ?? '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+if (!$mysql) {
+  // WAL: reading and writing don't wait for each other (several players syncing at once); a short wait instead of
+  // an error when the file is busy. Freed pages are given back now and then (every sync rewrites a whole save).
+  $db->exec('PRAGMA busy_timeout = 5000');
+  if (strtolower((string)$db->query('PRAGMA journal_mode')->fetchColumn()) !== 'wal') $db->query('PRAGMA journal_mode = WAL');
+  $db->exec('PRAGMA synchronous = NORMAL');
+  if ((int)$db->query('PRAGMA auto_vacuum')->fetchColumn() !== 2) {
+    // once: switch to incremental vacuum (takes effect with a VACUUM, which also gives back what is free now)
+    $db->exec('PRAGMA auto_vacuum = INCREMENTAL');
+    try { $db->exec('VACUUM'); } catch (Throwable $e) { error_log('momogram: VACUUM ' . $e->getMessage()); }
+  } elseif (mt_rand(1, 50) === 1 && (int)$db->query('PRAGMA freelist_count')->fetchColumn() > 256) {
+    $db->exec('PRAGMA incremental_vacuum');
+  }
+}
 $ai = $mysql ? 'INTEGER PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
 $big = $mysql ? 'LONGTEXT' : 'TEXT';
 $tail = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
@@ -271,6 +285,11 @@ switch ($a) {
   // ---- high scores, worked out from everyone's saves ----
   case 'scores': {
     user();
+    // worked out again only when a save changed (or after ten minutes: "this week" moves on)
+    $stamp = sha1(json_encode(q('SELECT user_id, rev FROM momo_saves ORDER BY user_id')->fetchAll()) . '|' . intdiv(time(), 600) . '|' . RATING_VERSION);
+    $cacheFile = "$dataDir/scores-cache.json";
+    $cached = is_file($cacheFile) ? json_decode((string)@file_get_contents($cacheFile), true) : null;
+    if (is_array($cached) && ($cached['stamp'] ?? '') === $stamp && is_array($cached['out'] ?? null)) { $o = $cached['out']; $o['best'] = (object)($o['best'] ?? []); out($o); }
     $users = []; $best = []; $week = gmdate('Y-m-d\TH:i:s\Z', time() - 7 * 86400);
     // a time counts with the rules it was played with: Platinum before Hard/Free (gold) before Normal before Easy
     $rank = ['platinum' => 0, 'hard' => 1, 'free' => 1, 'normal' => 2, 'easy' => 3];
@@ -367,7 +386,9 @@ switch ($a) {
       unset($u);
     }
     usort($users, fn($a, $b) => [$b['points'], $b['solved']] <=> [$a['points'], $a['solved']]);
-    out(['users' => $users, 'best' => (object)$best]);
+    $result = ['users' => $users, 'best' => (object)$best];
+    @file_put_contents($cacheFile, json_encode(['stamp' => $stamp, 'out' => $result], JSON_UNESCAPED_UNICODE), LOCK_EX);
+    out($result);
   }
 
   // ---- packs: everyone with an account here sees every pack ----

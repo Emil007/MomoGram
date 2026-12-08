@@ -186,7 +186,7 @@ async function loadExtras(pack: Pack): Promise<void> {
   const stored = ctx.packs.find(p => p.id === pack.id);
   if (stored) extrasFor.set(pack.id, stored);
   // daily puzzles show the pictures of their own games
-  const origins = new Set(pack.levels.flatMap(l => l.puzzles.map(z => z.origin?.slice(0, z.origin.lastIndexOf('/')).replace(/@mega$/, ''))).filter((x): x is string => !!x && x !== pack.id));
+  const origins = new Set(pack.levels.flatMap(l => l.puzzles.map(z => z.origin?.slice(0, z.origin.indexOf('/')).replace(/@mega$/, ''))).filter((x): x is string => !!x && x !== pack.id));
   for (const o of origins) { const op = ctx.packs.find(p => p.id === o); if (op) await loadExtras(op); }
   if (pack.theme?.pictures) {
     const d = await storage.loadAsset(pack.id, 'pictures.bin').catch(() => undefined);
@@ -333,12 +333,12 @@ function puzzleIndex(): Map<string, PackPuzzle> {
 /** the ranking of a puzzle: a daily puzzle's is its original's (that is where its solves are counted) */
 function fastestOf(pack: Pack, pz: PackPuzzle) {
   if (!pz.origin) return fastestRow(pack.id, pz.id);
-  const i = pz.origin.lastIndexOf('/');
+  const i = pz.origin.indexOf('/');
   return fastestRow(pz.origin.slice(0, i), pz.origin.slice(i + 1));
 }
 function progressOf(pack: Pack, pz: PackPuzzle): PuzzleProgress {
   if (pz.origin) {
-    const i = pz.origin.lastIndexOf('/');
+    const i = pz.origin.indexOf('/');
     return getProgress(pz.origin.slice(0, i), pz.origin.slice(i + 1));
   }
   return getProgress(pack.id, pz.id);
@@ -1314,12 +1314,17 @@ function dailyToGames() {
     const k = patternId(pz.rows);
     if (!byPattern.has(k)) byPattern.set(k, [pk.id, pz.id]);
   }
+  let left = 0;
   for (const [id, p] of done) {
     const m = id.match(/^daily-\d+-(.+)$/), target = m && byPattern.get(m[1]);
-    if (!target || getProgress(target[0], target[1]).cleared) continue;
+    // the oldest daily ids name no picture: nothing to move them to
+    if (!target) { if (m && m[1].length > 6) left++; continue; }
+    if (getProgress(target[0], target[1]).cleared) continue;
     const rules = (['platinum', 'free', 'hard', 'normal', 'easy'] as const).find(r => p.times?.[r] !== undefined);
     recordClear(target[0], target[1], rules ? p.times![rules]! : p.best!, !!p.underLimit, p.medal, rules);
   }
+  // every old daily solve is on its game now (daily solves are recorded there directly): the old list goes
+  if (!left) resetProgress('daily');
 }
 
 /**
@@ -1817,7 +1822,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
         pen: board.penaltyMs, mist: board.mistakes, logic: usedHints, spins: roulette, wrong: usedWrong, lazy: usedLazy, play: rules },
       pts: (p: PuzzleProgress) => bestPoints(pz.rows, mega, p, par),
     };
-    const target = pz.origin ? [pz.origin.slice(0, pz.origin.lastIndexOf('/')), pz.origin.slice(pz.origin.lastIndexOf('/') + 1)] : [pack.id, pz.id];
+    const target = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
     const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
     // a daily puzzle solved on its day: a little extra
@@ -1915,7 +1920,7 @@ function upgradeSave(x: any): SaveFile | null {
   if (x?.format !== 'momogram-save' || x.version !== 1) return null;
   const packs: SaveFile['packs'] = {};
   for (const [k, v] of Object.entries<any>(x.progress ?? {})) {
-    const i = k.lastIndexOf('/'), id = k.slice(0, i);
+    const i = k.indexOf('/'), id = k.slice(0, i);
     (packs[id] ??= { updated: x.saved ?? '1970-01-01T00:00:00.000Z', progress: {} }).progress[k.slice(i + 1)] = v;
   }
   return { format: 'momogram-save', version: 2, profile: { id: 'v1-' + (x.name || 'player').toLowerCase().replace(/\W+/g, '-'), name: x.name || 'Player' }, saved: x.saved, packs, quick: x.quick ?? null, settings: x.settings };
