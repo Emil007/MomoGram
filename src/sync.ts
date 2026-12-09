@@ -227,9 +227,10 @@ export async function deleteUser(name: string) { await call('user_delete', { jso
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
 // ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
-export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null }
-export async function daily(date: string): Promise<{ date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> }> {
-  return call('daily', { args: { date } });
+export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any }
+/** a day's daily puzzles for a mode (each mode has its own) */
+export async function daily(date: string, mode = 'normal'): Promise<{ date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> }> {
+  return call('daily', { args: mode === 'normal' ? { date } : { date, mode } });
 }
 
 // ---- packs on the server ----

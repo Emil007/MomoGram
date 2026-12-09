@@ -1505,11 +1505,11 @@ function menuMusic(pack: Pack | null = null, fresh = false) {
 function rng(seed: number) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }; }
 
 /** every plain puzzle of the visible games (never Mega/Color views — Daily and Random ignore the mode switch) */
-function puzzlePool(stable = false): Array<{ pack: Pack; lv: PackLevel; i: number }> {
+function puzzlePool(stable = false, mode: Mode = 'normal'): Array<{ pack: Pack; lv: PackLevel; i: number }> {
   const out: Array<{ pack: Pack; lv: PackLevel; i: number }> = [];
-  // plainView only: Mega/Color mode must not change which puzzles Daily draws or where origin points
+  // the puzzles of the mode that is on (their ids carry the mode, so a solve counts there)
   const hidden = libPrefs().hidden;
-  let packs = [STARTER, ...ctx.packs].map(plainView).filter(p => p.levels.length && !hidden.includes(p.id));
+  let packs = [STARTER, ...ctx.packs].map(p => viewOf(p, mode)).filter(p => p.levels.length && !hidden.includes(p.id));
   // the daily puzzles must not change when the library is arranged differently: then the packs go by id
   if (stable) packs = packs.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   for (const p of packs) for (const lv of p.levels) lv.puzzles.forEach((z, i) => { if (z.rows.some(r => r.includes('#'))) out.push({ pack: p, lv, i }); });
@@ -1525,8 +1525,8 @@ function sizeBucket(rows: string[]): 5 | 10 | 15 | 0 {
 }
 
 /** n puzzles of a size, drawn at random. The daily categories use this; the random picker stays on difficulty. */
-function drawBySize(rand: () => number, bucket: 5 | 10 | 15 | 0, n: number, skip = new Set<string>(), stable = false) {
-  const pool = puzzlePool(stable);
+function drawBySize(rand: () => number, bucket: 5 | 10 | 15 | 0, n: number, skip = new Set<string>(), stable = false, mode: Mode = curMode()) {
+  const pool = puzzlePool(stable, mode);
   const out: Array<{ pack: Pack; lv: PackLevel; i: number }> = [];
   for (let tries = 0; tries < 4000 && out.length < n && pool.length; tries++) {
     const k = Math.floor(rand() * pool.length);
@@ -1608,19 +1608,25 @@ async function daily(date = dayKey(new Date())) {
   const sizeName = (b: number) => b ? 's' + b : 'big';
   const level = (b: number, puzzles: PackPuzzle[]): PackLevel => ({ id: `daily-${seed}-${sizeName(b)}`, title: { [packLang()]: b ? `${b}×${b}` : t('sizeBig') }, rules: 'normal', puzzles });
   let levels: PackLevel[] = [];
+  // every mode has daily puzzles of its own, played and counted in that mode
+  const mode = curMode(), sfx = modeSuffix(mode);
+  // the server's draw may hold more than is played (Colour) or come from an older server (any puzzle): only the
+  // ones the mode can play, five per size
+  const playable = (z: PackPuzzle) => mode === 'color' ? colorPlayable(z) === true : mode === 'torus' ? torusCheck(z.rows).ok : true;
   if (Sync.account()) {
     try {
-      const d = await Sync.daily(date);
+      const d = await Sync.daily(date, mode);
       const plain = new Map([STARTER, ...ctx.packs].map(plainView).map(p => [p.id, p] as const));
       levels = d.sizes.map(sz => level(sz.size, sz.puzzles.map(e => {
-        const id = `daily-${seed}-${patternId(e.rows)}`;
+        const id = `daily-${seed}-${patternId(e.rows)}` + sfx;
         const mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
         if (!mine) dailyNeeds.set(id, { pack: e.pack, title }); else dailyNeeds.delete(id);
         const w = Math.max(...e.rows.map(r => r.length));
-        return { ...(z ?? {}), id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
-          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${e.pack}/${e.puzzle}` } as PackPuzzle;
-      }))).filter(l => l.puzzles.length);
+        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}),
+          id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
+          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${e.pack}/${e.puzzle}` + sfx } as PackPuzzle;
+      }).filter(playable).slice(0, 5))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
   if (!levels.length) {
@@ -1628,13 +1634,14 @@ async function daily(date = dayKey(new Date())) {
     const rand = rng(seed), seen = new Set<string>();
     levels = ([5, 10, 15, 0] as const).map(b => level(b,
       // a daily puzzle is known by its pattern: the same puzzle has the same id on every device
-      drawBySize(rand, b, 5, seen, true).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}`, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })))).filter(l => l.puzzles.length);
+      drawBySize(rand, b, 5, seen, true, mode).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}` + sfx, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })))).filter(l => l.puzzles.length);
   }
   if (!levels.length) return;
   // coloured pictures of the games the puzzles come from
   for (const p of libraryPacks()) if (p.theme?.pictures) await loadExtras(p);
   const today = date === dayKey(new Date());
-  const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? t('daily') : `${t('daily')} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
+  const name = t('daily') + (mode === 'normal' ? '' : ' · ' + modeLabel(mode));
+  const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? name : `${name} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
   dailyDate = date; dailyPack = pack;
   packLevels(pack, home);
 }
@@ -2105,7 +2112,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     const under = board.totalMs < TIME_LIMIT;
     const medal: Medal = rules === 'easy' || usedWrong ? 'bronze' : rules === 'normal' || usedLazy ? 'silver' : usedHints ? 'gold' : 'platinum';
     // points and PixELO once on the original puzzle; daily UI links via origin (no second recordClear)
-    // the puzzle's own mode, not the one switched on: daily and random puzzles are plain ones in any mode
+    // the puzzle's own mode (its id says), which is the mode its daily or random puzzle was drawn for
     const pid = pz.origin ?? pz.id;
     const mode: Mode = modeOf(pid), mega = mode === 'mega';
     // shown mistakes → Easy. Lazy on Hard → Normal. Platinum keeps its own times/rated slot (not shared with gold).

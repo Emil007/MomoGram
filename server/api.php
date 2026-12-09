@@ -463,10 +463,14 @@ switch ($a) {
     if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) fail('date');
     // no later than tomorrow (time zones), no earlier than the first daily of the server
     if ($date > gmdate('Y-m-d', time() + 86400) || $date < '2024-01-01') fail('date');
+    // each mode has daily puzzles of its own (the normal ones stay what they were): Mega from every puzzle, Torus
+    // from the puzzles checked for it (their mark in the pack), Colour from the colour pictures; whether a colour
+    // picture has one solution is worked out by the app, so Colour sends more and the app keeps the first five
+    $mode = in_array($_GET['mode'] ?? '', ['mega', 'color', 'torus'], true) ? (string)$_GET['mode'] : 'normal';
     if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
-    $cache = "$dataDir/daily/$date.json";
+    $cache = "$dataDir/daily/$date" . ($mode === 'normal' ? '' : "-$mode") . '.json';
     if (is_file($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
-    $out = withLock('daily', function () use ($dataDir, $date, $cache) {
+    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode) {
       if (is_file($cache)) return json_decode((string)file_get_contents($cache), true);
       // every pack is read once (large libraries: give it room and time)
       @ini_set('memory_limit', '512M'); @set_time_limit(120);
@@ -485,23 +489,33 @@ switch ($a) {
           if (!is_array($lv['puzzles'] ?? null)) continue;
           foreach ($lv['puzzles'] as $pz) {
             $rows = $pz['rows'] ?? null;
-            if (!is_array($rows) || !$rows || !empty($pz['megaOnly']) || !empty($pz['colorOnly'])) continue;
+            if (!is_array($rows) || !$rows) continue;
+            // which puzzles a mode plays (app.ts megaView / colorView / torusView)
+            if ($mode === 'normal' && (!empty($pz['megaOnly']) || !empty($pz['colorOnly']))) continue;
+            if ($mode === 'mega' && !empty($pz['colorOnly'])) continue;
+            if ($mode === 'color' && (!empty($pz['megaOnly']) || !is_array($pz['color'] ?? null))) continue;
+            if ($mode === 'torus' && (!empty($pz['megaOnly']) || !empty($pz['colorOnly']) || !is_string($pz['torus'] ?? null) || strncmp($pz['torus'], '1+', 2) !== 0)) continue;
             $w = 0; $any = false;
             foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); if (strpos($row, '#') !== false) $any = true; }
             if (!$any) continue;
             $m = max($w, count($rows));
             $b = $m <= 5 ? 5 : ($m <= 10 ? 10 : ($m <= 15 ? 15 : 0));
-            $pool[$b][] = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
+            $e = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
+            // what the app needs to play it in the mode without the game: its colours, the game's own Mega numbers
+            if ($mode === 'color') { $e['color'] = $pz['color']; if (!empty($pz['colorGame'])) $e['colorGame'] = true; }
+            if ($mode === 'mega' && isset($pz['mega'])) $e['mega'] = $pz['mega'];
+            $pool[$b][] = $e;
           }
         }
         unset($pk, $json);
       }
       // the same draw for a date on every call (and every server with the same packs)
-      mt_srand(crc32("momogram-daily-$date"));
+      mt_srand(crc32("momogram-daily-$date" . ($mode === 'normal' ? '' : "-$mode")));
+      $want = $mode === 'color' ? 15 : 5;
       $days = ['date' => $date, 'sizes' => []];
       foreach ([5, 10, 15, 0] as $b) {
         $list = $pool[$b]; $seen = []; $pick = [];
-        for ($tries = 0; $tries < 4000 && count($pick) < 5 && $list; $tries++) {
+        for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
           $k = mt_rand(0, count($list) - 1);
           $e = $list[$k]; array_splice($list, $k, 1);
           if (isset($seen[$e['key']])) continue;
