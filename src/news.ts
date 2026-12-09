@@ -12,7 +12,7 @@ export interface News {
 
 export const NEWS: News[] = [
   {
-    v: '0.61.0',
+    v: '0.61.1',
     en: [
       'Daily nonogram: solved on its day, a puzzle now earns half its points once more, on a bonus account that adds to your total (the modes\' rankings stay as they are). Every day anew.',
       'Torus puzzles start rolled, so the picture\'s position isn\'t given away. Hold beside the grid and drag to roll it too. Small Torus games stay in their folder.',

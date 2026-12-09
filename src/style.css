@@ -940,3 +940,5 @@ body.dark .player-card { border-color: #4a5563; }
 body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .score-gain .pts.bonus { color: #b07800; }
 .btn.daily .bonus-chip { display: block; width: fit-content; margin: .3em auto 0; background: #fff; color: #c25a00; box-shadow: 0 1px 0 rgba(0,0,0,.15); }
+.news .news-old { margin-top: .9rem; padding-top: .6rem; border-top: 1px solid var(--line); opacity: .85; }
+.news .news-old h4 { margin: 0 0 .2rem; font-size: .95rem; color: var(--muted); }

@@ -35,7 +35,7 @@ import { puzzleLevel } from './game/difficulty';
 import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
-import { newsText, unseenNews } from './news';
+import { NEWS, newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
 import { libEdit, toggleLibEdit, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
@@ -669,10 +669,11 @@ function showNews() {
   panel((box, close) => {
     const l = lang();
     box.classList.add('news');
+    // the new one first, then the earlier ones (the last three updates), all open, one below the other
+    const shown = NEWS.filter(n => mine === 'dev' || !newer(n.v, mine));
     box.append(h('h3', {}, '✨ ' + t('newsTitle', { v: news[0].v })),
-      h('ul', {}, ...newsText(news[0], l).map(x => h('li', {}, x))));
-    if (news.length > 1) box.append(h('details', {}, h('summary', {}, t('newsEarlier')),
-      ...news.slice(1).map(n => h('div', {}, h('b', {}, n.v), h('ul', {}, ...newsText(n, l).map(x => h('li', {}, x)))))));
+      h('ul', {}, ...newsText(news[0], l).map(x => h('li', {}, x))),
+      ...shown.filter(n => n !== news[0]).map(n => h('div', { class: 'news-old' }, h('h4', {}, n.v), h('ul', {}, ...newsText(n, l).map(x => h('li', {}, x))))));
     // the message can carry one button (news.ts action): turning on the play recordings, for players logged in
     if (news.some(n => n.action === 'record') && Sync.account() && !settings.telemetry) {
       const b = h('button', { class: 'btn', onClick: () => { settings.telemetry = true; saveSettings(); b.replaceWith(h('p', { class: 'fine news-thanks' }, '💙 ' + t('recordThanks'))); } }, '🎯 ' + t('recordYes'));
