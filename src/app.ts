@@ -669,18 +669,22 @@ function showNews() {
   panel((box, close) => {
     const l = lang();
     box.classList.add('news');
+    // the text scrolls (from its start), the buttons stay at the bottom, so OK is always at hand
+    const body = h('div', { class: 'news-body' }), foot = h('div', { class: 'news-foot' });
+    box.append(body, foot);
     // the new one first, then the earlier ones (the last three updates), all open, one below the other
     const shown = NEWS.filter(n => mine === 'dev' || !newer(n.v, mine));
-    box.append(h('h3', {}, '✨ ' + t('newsTitle', { v: news[0].v })),
+    body.append(h('h3', {}, '✨ ' + t('newsTitle', { v: news[0].v })),
       h('ul', {}, ...newsText(news[0], l).map(x => h('li', {}, x))),
       ...shown.filter(n => n !== news[0]).map(n => h('div', { class: 'news-old' }, h('h4', {}, n.v), h('ul', {}, ...newsText(n, l).map(x => h('li', {}, x))))));
     // the message can carry one button (news.ts action): turning on the play recordings, for players logged in
     if (news.some(n => n.action === 'record') && Sync.account() && !settings.telemetry) {
       const b = h('button', { class: 'btn', onClick: () => { settings.telemetry = true; saveSettings(); b.replaceWith(h('p', { class: 'fine news-thanks' }, '💙 ' + t('recordThanks'))); } }, '🎯 ' + t('recordYes'));
-      box.append(b);
+      foot.append(b);
     }
-    if (news[0].action === 'torus' && curMode() !== 'torus') box.append(h('button', { class: 'btn', onClick: () => { mark(); newsOpen = false; close(); setMode('torus'); home(); enterTorus(); } }, '↻ ' + t('torusTry')));
-    box.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
+    if (news[0].action === 'torus' && curMode() !== 'torus') foot.append(h('button', { class: 'btn', onClick: () => { mark(); newsOpen = false; close(); setMode('torus'); home(); enterTorus(); } }, '↻ ' + t('torusTry')));
+    foot.append(h('button', { class: 'btn primary', onClick: () => { mark(); newsOpen = false; close(); } }, t('ok')));
+    requestAnimationFrame(() => { body.scrollTop = 0; });
     return () => { mark(); newsOpen = false; };
   });
 }
