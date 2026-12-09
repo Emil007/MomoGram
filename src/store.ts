@@ -661,7 +661,8 @@ export function addDailyBonus(day: string, packId: string, puzzleId: string, n: 
   changed();
   return add;
 }
-export const bonusTotal = () => Object.values(bonusLog()).reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
+/** the bonus account's sum; with a mode, only its puzzles (the daily puzzles are normal ones) */
+export const bonusTotal = (mode?: Mode) => Object.entries(bonusLog()).reduce((a, [k, v]) => a + (typeof v === 'number' && (!mode || modeOf(k.slice(k.indexOf('|') + 1)) === mode) ? v : 0), 0);
 /** whether today's bonus for a puzzle is taken (and how much) */
 export const bonusToday = (day: string, packId: string, puzzleId: string) => bonusLog()[`${day}|${packId}/${puzzleId}`];
 function mergeBonus(other: BonusLog | undefined): boolean {

@@ -426,7 +426,13 @@ switch ($a) {
         // the daily bonus account ("2026-12-09|pack/puzzle" → points, store.ts BonusLog): apart from the puzzles' points,
         // it only adds to the player's total
         $bonus = 0;
-        foreach ((is_array($s['bonus'] ?? null) ? $s['bonus'] : []) as $k => $v) if (is_numeric($v) && $v > 0 && $v <= 5000 && preg_match('/^\d{4}-\d{2}-\d{2}\|/', (string)$k)) $bonus += (int)$v;
+        foreach ($m as &$x) $x['bonus'] = 0;
+        unset($x);
+        foreach ((is_array($s['bonus'] ?? null) ? $s['bonus'] : []) as $k => $v) if (is_numeric($v) && $v > 0 && $v <= 5000 && preg_match('/^\d{4}-\d{2}-\d{2}\|/', (string)$k)) {
+          $bonus += (int)$v;
+          // and per mode, by the puzzle it was for (daily puzzles are normal ones)
+          $m[modeOf(substr((string)$k, strpos((string)$k, '|') + 1))]['bonus'] += (int)$v;
+        }
         $total = $bonus;
         foreach ($m as $x) $total += $x['points'];
         $users[] = ['name' => $r['name']] + array_diff_key($m['normal'], ['hist' => 1]) + ['modes' => $m, 'practice' => (object)$pr, 'bonus' => $bonus, 'total' => $total];

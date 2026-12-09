@@ -1130,7 +1130,7 @@ export async function playPuzzle(packId: string, puzzleId: string, back: () => v
 export const MEGA = '@mega';
 /** this device's mode. `mega` is the old flag: it still wins when an older save has no mode of its own */
 export const curMode = (): Mode => (settings.mode && settings.mode !== 'normal' ? settings.mode : settings.mega ? 'mega' : 'normal');
-function setMode(m: Mode) { settings.mode = m; settings.mega = m === 'mega'; saveSettings(); invalidatePackCount(); }
+export function setMode(m: Mode) { settings.mode = m; settings.mega = m === 'mega'; saveSettings(); invalidatePackCount(); }
 export const COLOR = '@color';
 /** which rules a medal is earned with (its time is what points look at) */
 export const RULES_OF: Record<string, Rules> = { bronze: 'easy', silver: 'normal', gold: 'free', platinum: 'platinum' };

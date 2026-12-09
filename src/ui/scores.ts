@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Medal, Mode, activeProfile, bonusTotal, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeSwitchButton, rulesName, screen, setRoute } from '../app';
+import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeSwitchButton, rulesName, screen, setMode, setRoute } from '../app';
 import { playerScreen } from './player';
 
 /**
@@ -66,7 +66,6 @@ export function strictestTime(p: { best?: number; times?: Partial<Record<string,
  * points, PixELO or puzzles solved; medals; and per game.
  */
 let scoreSort: 'elo' | 'points' = 'elo';
-let scoreMode: Mode | null = null;
 /**
  * High scores: a ranking (PixELO or points) for Normal or Mega, then one card per player with everything at a
  * glance (PixELO and peak, points, solved, medals, this week, records); a card opens that player's games.
@@ -77,7 +76,8 @@ export async function scoresScreen() {
   setRoute('scores');
   let sc = Sync.scores(), note = '';
   const draw = () => {
-    const mode: Mode = scoreMode ?? curMode();
+    // the mode of the whole game: switched here, it is switched for the home screen too
+    const mode: Mode = curMode();
     // where each player's row was: after a new order the rows glide to their new places
     const before = new Map<string, number>();
     body.querySelectorAll<HTMLElement>('.ranking li[data-name]').forEach(li => before.set(li.dataset.name!, li.getBoundingClientRect().top));
@@ -89,7 +89,8 @@ export async function scoresScreen() {
     // this profile's own numbers come from this device: they may be newer than the server's
     const mine: Row = { ...(users.find(u => u.name === me) ?? { medals: {}, packs: {}, time: 0 }), ...localStats(mode), name: me ?? activeProfile().name };
     users = [...users.filter(u => u.name !== mine.name), mine];
-    const bonusOf = (name: string) => (name === mine.name ? bonusTotal() : sc?.users.find(x => x.name === name)?.bonus ?? 0);
+    // the daily bonus of this mode's puzzles, shown with the points (not with PixELO)
+    const bonusOf = (name: string) => scoreSort !== 'points' ? 0 : name === mine.name ? bonusTotal(mode) : (sc?.users.find(x => x.name === name)?.modes?.[mode] as { bonus?: number } | undefined)?.bonus ?? 0;
     const elo = (u: Row) => (u.rated ? u.elo ?? 1000 : -1);
     const key = (u: Row) => scoreSort === 'points' ? [u.points ?? 0, u.solved] : [elo(u), u.rated ?? 0, u.points ?? 0];
     users.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
@@ -97,7 +98,7 @@ export async function scoresScreen() {
     // one list, sorted by PixELO or points: a switch, not two pages
     const sortName = (v: 'elo' | 'points') => (v === 'elo' ? 'PixELO' : t('pointsTab'));
     body.append(h('div', { class: 'score-switches' },
-      modeSwitchButton(mode, next => { scoreMode = next; draw(); }),
+      modeSwitchButton(mode, next => { setMode(next); draw(); }),
       h('button', { class: 'btn sort-switch', title: t('sortBy'), onClick: () => { scoreSort = scoreSort === 'elo' ? 'points' : 'elo'; draw(); } },
         h('small', {}, t('sortBy')), h('b', {}, sortName(scoreSort)), h('span', { class: 'sw-icon', 'aria-hidden': 'true' }, '⇅'))));
     if (!users.some(u => u.solved)) { body.append(h('p', { class: 'fine' }, t('noScores'))); if (note) body.append(h('p', { class: 'fine' }, note)); return; }

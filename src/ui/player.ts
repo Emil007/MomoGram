@@ -68,7 +68,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     if (settings.blind) { body.append(h('p', { class: 'fine' }, t('blindHelp'))); return; }
 
     const totalLine = () => {
-      const bonus = self ? bonusTotal() : u?.bonus ?? 0;
+      const bonus = self ? bonusTotal(m) : (u?.modes?.[m] as { bonus?: number } | undefined)?.bonus ?? 0;
       const total = self ? (['normal', 'mega', 'color', 'torus'] as Mode[]).reduce((a, k) => a + localStats(k).points, 0) + bonus : u?.total;
       return [total !== undefined ? t('pointsTotal', { n: total }) : '', bonus ? t('bonusLine', { n: bonus }) : ''].filter(Boolean).join(' · ');
     };
