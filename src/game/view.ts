@@ -110,7 +110,12 @@ export class BoardView {
    */
   rollX = 0;
   rollY = 0;
-  private rolling: null | { axis: 'x' | 'y'; start: number; from: number; pointer: number; moved: boolean } = null;
+  /** where a torus puzzle starts (and a double tap rolls back to): shifted, so the picture's own position isn't given away */
+  private startX = 0;
+  private startY = 0;
+  private rolling: null | { axis: 'x' | 'y' | 'xy'; start: number; from: number; pointer: number; moved: boolean; sy?: number; fromY?: number } = null;
+  /** beside the grid: a tap switches the tool; held a moment and dragged, it rolls a torus board */
+  private hold: null | { pointer: number; x: number; y: number; timer: number } = null;
   private lastRollTap = 0;
   private get tor() { return this.board.torus; }
   /** shown column / row → board column / row, and back */
@@ -128,7 +133,25 @@ export class BoardView {
     this.dirty = true;
     this.ev.onRoll?.();
   }
-  resetRoll() { if (this.rollX || this.rollY) { this.rollX = this.rollY = 0; this.board.rec?.('o', 0, 0); this.dirty = true; this.ev.onRoll?.(); } }
+  resetRoll() {
+    if (this.rollX === this.startX && this.rollY === this.startY) return;
+    this.rollX = this.startX; this.rollY = this.startY;
+    this.board.rec?.('o', this.rollX, this.rollY); this.dirty = true; this.ev.onRoll?.();
+  }
+  /**
+   * A torus puzzle's start: rolled by an amount from `seed` (the puzzle's id), the same for every player but different
+   * for every puzzle, never 0 (the picture's own position would show where the edges are).
+   */
+  startRoll(seed: string) {
+    if (!this.tor) return;
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    h >>>= 0;
+    const b = this.board;
+    this.startX = this.rollX = b.w > 1 ? 1 + (h % (b.w - 1)) : 0;
+    this.startY = this.rollY = b.h > 1 ? 1 + ((h >>> 12) % (b.h - 1)) : 0;
+    this.dirty = true;
+  }
   /** Torus: the strips beside the grid (right, below) that show the cells on the other side of the edge */
   private get ghost() { return this.tor && !this.zoomed ? Math.max(5, Math.round(this.cell * 0.32)) : 0; }
 
@@ -368,6 +391,13 @@ export class BoardView {
     this.clampScroll();
   }
 
+  /** a tap just beside the grid's right or bottom edge (within half a cell): the edge cell */
+  private edgeCell(px: number, py: number): { x: number; y: number } | null {
+    if (this.zoomed) return null;
+    const gx = px - this.padX - this.clueW, gy = py - this.padY - this.clueH, b = this.board, lim = this.cell * 0.5;
+    if (gx < 0 || gy < 0 || gx > b.w * this.cell + lim || gy > b.h * this.cell + lim) return null;
+    return { x: Math.min(b.w - 1, Math.floor(gx / this.cell)), y: Math.min(b.h - 1, Math.floor(gy / this.cell)) };
+  }
   private cellAt(px: number, py: number): { x: number; y: number } | null {
     px -= this.padX; py -= this.padY;
     const gx = px - this.clueW + this.scrollX, gy = py - this.clueH + this.scrollY;
@@ -412,12 +442,26 @@ export class BoardView {
     }
     // middle mouse: pan
     if (e.button === 1) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
-    // beside the puzzle: a free tap (quick tool switch)
-    if (!this.zoomed && this.ev.onFree && e.button === 0) {
-      const bx = p.x - this.padX, by = p.y - this.padY;
-      if (bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell || by > this.clueH + this.board.h * this.cell) { this.ev.onFree(); return; }
+    // beside the puzzle: a free tap (quick tool switch). A tap up to half a cell beside the grid's edge still means the
+    // edge cell (a slightly missed tap must not switch the tool). On a torus board, holding there and dragging rolls it.
+    const bx = p.x - this.padX, by = p.y - this.padY, slack = this.cell * 0.5;
+    const beside = bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell + slack || by > this.clueH + this.board.h * this.cell + slack;
+    if (!this.zoomed && beside && (e.button === 0 || e.pointerType !== 'mouse')) {
+      if (this.tor) {
+        const pointer = e.pointerId;
+        this.hold = { pointer, x: p.x, y: p.y, timer: window.setTimeout(() => {
+          if (this.hold?.pointer !== pointer) return;
+          // held: from now on the finger rolls the board both ways
+          this.rolling = { axis: 'xy', start: this.hold.x, sy: this.hold.y, from: this.rollX, fromY: this.rollY, pointer, moved: false };
+          this.hold = null;
+          this.canvas.style.cursor = 'grabbing';
+          navigator.vibrate?.(12);
+        }, 280) };
+        return;
+      }
+      if (this.ev.onFree) { this.ev.onFree(); return; }
     }
-    const c = this.cellAt(p.x, p.y);
+    const c = this.cellAt(p.x, p.y) ?? this.edgeCell(p.x, p.y);
     // zoomed in: dragging on the clues or beside the grid moves the view (one finger / left mouse button)
     if (!c) { if (this.zoomed) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; } return; }
     this.showCursor = false;
@@ -440,7 +484,17 @@ export class BoardView {
   private move(e: PointerEvent) {
     const p = this.local(e);
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
+    const hd = this.hold;
+    // moved before the hold took: neither a tap nor a roll
+    if (hd && hd.pointer === e.pointerId && Math.hypot(p.x - hd.x, p.y - hd.y) > 10) { clearTimeout(hd.timer); this.hold = null; return; }
     const rl = this.rolling;
+    if (rl && rl.pointer === e.pointerId && rl.axis === 'xy') {
+      const b = this.board, dx = Math.round((p.x - rl.start) / this.cell), dy = Math.round((p.y - rl.sy!) / this.cell);
+      if (dx || dy) rl.moved = true;
+      const vx = ((rl.from - dx) % b.w + b.w) % b.w, vy = ((rl.fromY! - dy) % b.h + b.h) % b.h;
+      if (vx !== this.rollX || vy !== this.rollY) { this.rollX = vx; this.rollY = vy; this.dirty = true; this.ev.onRoll?.(); }
+      return;
+    }
     if (rl && rl.pointer === e.pointerId) {
       const n = rl.axis === 'x' ? this.board.w : this.board.h;
       const d = Math.round(((rl.axis === 'x' ? p.x : p.y) - rl.start) / this.cell);
@@ -511,10 +565,19 @@ export class BoardView {
   }
 
   private up(e: PointerEvent) {
+    const hd = this.hold;
+    if (hd && hd.pointer === e.pointerId) {
+      // a short tap beside the grid: the quick tool switch
+      clearTimeout(hd.timer); this.hold = null; this.pointers.delete(e.pointerId);
+      if (e.type !== 'pointercancel') this.ev.onFree?.();
+      return;
+    }
     const rl = this.rolling;
     if (rl && rl.pointer === e.pointerId) {
       this.rolling = null;
       this.pointers.delete(e.pointerId);
+      this.canvas.style.cursor = '';
+      if (rl.axis === 'xy') { if (rl.moved) this.board.rec?.('o', this.rollX, this.rollY); return; }
       if (rl.moved) this.board.rec?.('o', this.rollX, this.rollY);
       else {
         // a double tap on the numbers rolls back to how the puzzle is drawn

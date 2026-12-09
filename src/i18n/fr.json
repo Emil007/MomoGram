@@ -541,5 +541,13 @@
  "torusBroken": "Cette grille Torus n’a pas une seule solution claire. Elle a été écartée.",
  "torusByMomo": "Version Torus par MomoGram",
  "torusByMomoHelp": "L’image du jeu sur une grille sans bords, vérifiée par MomoGram : les nombres y mènent sans deviner.",
- "torusTry": "Essayer Torus"
+ "torusTry": "Essayer Torus",
+ "nextOpen": "Prochain non résolu",
+ "bonusShort": "bonus",
+ "bonusOffer": "+{n} % de bonus",
+ "bonusGot": "+{n} de bonus aujourd’hui",
+ "bonusLine": "+{n} bonus du jour",
+ "pointsTotal": "{n} au total",
+ "dailyBonusHelp": "Une grille du jour résolue le jour même rapporte la moitié de ses points en plus, sur un compte bonus à part : il compte dans ton total, pas dans les classements des modes. Une fois par grille et par jour.",
+ "recordNo": "Non merci"
 }

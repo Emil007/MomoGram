@@ -1,7 +1,7 @@
 // High scores: the fastest times on a puzzle, the ranking and the players' cards.
 import { formatTime } from '../game/board';
 import { t } from '../i18n';
-import { Medal, Mode, activeProfile, getProgress, localStats, practiceBests, settings } from '../store';
+import { Medal, Mode, activeProfile, bonusTotal, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
 import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeSwitchButton, rulesName, screen, setRoute } from '../app';
@@ -89,6 +89,7 @@ export async function scoresScreen() {
     // this profile's own numbers come from this device: they may be newer than the server's
     const mine: Row = { ...(users.find(u => u.name === me) ?? { medals: {}, packs: {}, time: 0 }), ...localStats(mode), name: me ?? activeProfile().name };
     users = [...users.filter(u => u.name !== mine.name), mine];
+    const bonusOf = (name: string) => (name === mine.name ? bonusTotal() : sc?.users.find(x => x.name === name)?.bonus ?? 0);
     const elo = (u: Row) => (u.rated ? u.elo ?? 1000 : -1);
     const key = (u: Row) => scoreSort === 'points' ? [u.points ?? 0, u.solved] : [elo(u), u.rated ?? 0, u.points ?? 0];
     users.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
@@ -119,7 +120,9 @@ export async function scoresScreen() {
         other(u) ? h('span', {}, other(u)) : null,
         h('span', {}, t('solvedTab') + ' ' + u.solved),
         u.week ? h('span', {}, t('thisWeek', { n: u.week })) : null,
-        u.records ? h('span', {}, t('recordsN', { n: u.records })) : null),
+        u.records ? h('span', {}, t('recordsN', { n: u.records })) : null,
+        // the daily bonus account (apart from the mode's points, only in the player's total)
+        bonusOf(u.name) ? h('span', { class: 'bonus-chip', title: t('dailyBonusHelp') }, t('bonusLine', { n: bonusOf(u.name) })) : null),
       h('div', { class: 'rank-medals' },
         medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze)))));
     body.append(ranking);

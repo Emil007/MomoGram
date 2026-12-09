@@ -14,7 +14,7 @@ import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack } from './packs/importers/index';
 import { torusState, TORUS_GEN } from './game/torus-check';
 import { torusCheck } from './game/torus';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, setDailyBonus, modeOf, nowIso } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso } from './store';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -37,7 +37,7 @@ import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
 import { newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
-import { libEdit, toggleLibEdit, libraryPacks, libPrefs, megaOrbLevels, progressText, renderLibrary } from './ui/library';
+import { libEdit, toggleLibEdit, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
 const TIME_LIMIT = 60 * 60_000;
 
@@ -225,25 +225,52 @@ export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   });
 }
 
+/**
+ * The logo's grid in every mode: a 7×7 window onto a 14×14 track of the hourglass (two copies each way), so Torus mode
+ * can roll it around (sideways, and downwards at half the speed). Leaving Torus mode it snaps back into place from
+ * where it was; any other change of mode lets the cells come in as a wave.
+ */
+let logoMode = '';
+let logoRoll: [number, number] | null = null;
+/** where the rolling Torus logo is right now (taken when Torus mode is left) */
+function takeLogoRoll() {
+  const tr = document.querySelector<HTMLElement>('.logo .tr-track'), ty = document.querySelector<HTMLElement>('.logo .tr-y');
+  if (!tr || !ty) { logoRoll = null; return; }
+  logoRoll = [new DOMMatrix(getComputedStyle(tr).transform).m41, new DOMMatrix(getComputedStyle(ty).transform).m42];
+}
 function logo(): HTMLElement {
   // original MomoGram mark: an hourglass drawn in grid cells
   const rows = ['#######', '.#####.', '..###..', '...#...', '..#.#..', '.#...#.', '#######'];
-  const m = curMode();
+  const m = curMode(), prev = logoMode;
+  logoMode = m;
   const g = h('div', { class: 'logo-grid', 'aria-hidden': 'true' });
-  if (m === 'torus') {
-    // Torus mode: the hourglass rolls around in its frame, two copies side by side, one step at a time
-    const track = h('div', { class: 'tr-track' });
-    rows.forEach((r, y) => [...r + r].forEach((c, x) => track.append(h('i', { class: c === '#' ? 'on' + ((x % 7 + y) % 4 === 0 ? ' tr-b' : '') : '' }))));
-    g.classList.add('torus-roll'); g.append(h('div', { class: 'tr-win' }, track));
-  } else rows.forEach((r, y) => [...r].forEach((c, x) => g.append(h('i', { class: c === '#' ? 'on' : '', style: c === '#' && m === 'color' ? `--k:${(x + y * 3) % 6}` : undefined }))));
+  const track = h('div', { class: 'tr-track' }), ty = h('div', { class: 'tr-y' }, track);
+  for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
+    const X = x % 7, Y = y % 7, on = rows[Y][X] === '#';
+    const cls = on ? 'on' + ((X + Y * 7 + 1) % 3 === 0 ? ' mg' : '') + ((X + Y) % 4 === 0 ? ' tr-b' : '') : '';
+    track.append(h('i', { class: cls, style: `--d:${X + Y}` + (on && m === 'color' ? `;--k:${(X + Y * 3) % 6}` : '') }));
+  }
+  g.append(h('div', { class: 'tr-win' }, ty));
+  if (m === 'torus') g.classList.add('torus-roll');
+  else if (prev === 'torus' && logoRoll && logoRoll.some(v => v)) {
+    // back from Torus: from where it had rolled to, into place
+    const [rx, ry] = logoRoll;
+    track.style.transform = `translateX(${rx}px)`; ty.style.transform = `translateY(${ry}px)`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { track.classList.add('snap'); ty.classList.add('snap'); track.style.transform = ''; ty.style.transform = ''; }));
+  } else if (prev && prev !== m) g.classList.add('wave');
+  logoRoll = null;
+  const stamp = m === 'mega' ? h('span', { class: 'logo-mega', 'aria-label': 'Mega' }, 'MEGA')
+    : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR',
+      // a few drops of colour that run together into the stamp
+      ...[[-26, -14], [30, -12], [-20, 16], [26, 14], [0, -22]].map(([x, y], k) => h('i', { class: 'blob', style: `--bx:${x}px;--by:${y}px;--k:${k + 1}`, 'aria-hidden': 'true' })))
+    : m === 'torus' ? h('span', { class: 'logo-mega logo-torus', 'aria-label': 'Torus' }, 'TORUS') : null;
   // Color mode: every letter of the name in its own colour
   const name = m === 'color' ? h('div', { class: 'logo-name rainbow' }, ...[...'MomoGram'].map((ch, i) => h('span', { style: `--k:${i % 6}` }, ch))) : h('div', { class: 'logo-name' }, 'MomoGram');
   // a tap on the logo opens your own page (statistics) for this mode
   return h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('myStats'), 'aria-label': t('myStats'), onClick: () => playerScreen(Sync.account()?.name ?? activeProfile().name, m, true) }, g, h('div', {},
     // "MEGA" / "COLOR" is a stamp over the name: the logo keeps its size and place in every mode
     h('div', { class: 'logo-text' },
-      m === 'mega' ? h('span', { class: 'logo-mega', 'aria-label': 'Mega' }, 'MEGA') : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR')
-        : m === 'torus' ? h('span', { class: 'logo-mega logo-torus', 'aria-label': 'Torus' }, 'TORUS') : null,
+      stamp,
       name,
       h('div', { class: 'tagline' }, t('tagline')))));
 }
@@ -449,6 +476,7 @@ function megaSwitch(): HTMLElement {
   const btn = modeSwitchButton(curMode(), next => {
     if (switching) return;
     switching = true;
+    if (curMode() === 'torus') takeLogoRoll();
     const shown = modeSwitchButton(next, () => {});
     shown.classList.add('busy');
     btn.replaceWith(shown);
@@ -512,14 +540,21 @@ const extrasFor = new Map<string, Pack>();
  *  games imported before come with it when they are updated from the server */
 function enterTorus() { offerTutorial('torus'); }
 
-/** Torus mode's games: a game with fewer than ten Torus puzzles goes into one "Torus mix", where each such game is a level */
+/**
+ * Torus mode's games. A game with fewer than ten Torus puzzles that stands alone in the library (no other game of
+ * its folder, by the library's grouping, has Torus puzzles) goes into one "Torus mix", where each such game is a
+ * level; in a folder it stays there. A game whose Torus levels hold fewer than three puzzles on average is shown
+ * as one list.
+ */
 const MIX_MIN = 10;
 function torusPacks(ps: Pack[]): Pack[] {
+  const views = ps.map(p => ({ p, v: flatTorus(torusView(p)) })).filter(x => x.v.levels.length);
+  const perFolder = new Map<string, number>();
+  for (const { p } of views) { const k = libGroupKey(p); if (k) perFolder.set(k, (perFolder.get(k) ?? 0) + 1); }
   const out: Pack[] = [], mix: PackLevel[] = [];
-  for (const p of ps) {
-    const v = torusView(p), n = v.levels.reduce((a, l) => a + l.puzzles.length, 0);
-    if (!n) continue;
-    if (n >= MIX_MIN) { out.push(v); continue; }
+  for (const { p, v } of views) {
+    const n = v.levels.reduce((a, l) => a + l.puzzles.length, 0), k = libGroupKey(p);
+    if (n >= MIX_MIN || (k && (perFolder.get(k) ?? 0) > 1)) { out.push(v); continue; }
     mix.push({ id: 'mix-' + p.id, title: p.title, rules: v.levels[0].rules, puzzles: v.levels.flatMap(l => l.puzzles.map(z => ({
       // played under its own game: progress, scores and the picture stay there
       ...z, id: p.id + ':' + z.id, origin: z.origin ?? p.id + '/' + z.id, from: pickAny(p.title, packLang()) }))) });
@@ -527,6 +562,19 @@ function torusPacks(ps: Pack[]): Pack[] {
   if (mix.length) out.push({ format: 'momogram-pack', version: 1, id: 'torus-mix', title: { en: 'Torus mix', de: 'Torus-Mix', fr: 'Mix Torus', it: 'Mix Torus', es: 'Mezcla Torus', ja: 'トーラス・ミックス' },
     source: { game: 'MomoGram', platform: 'MomoGram' }, levels: mix } as Pack);
   return out;
+}
+/** a game's Torus levels as one list when they hold fewer than three puzzles on average */
+const flatViews = new WeakMap<Pack, Pack>();
+function flatTorus(v: Pack): Pack {
+  if (v.levels.length < 2) return v;
+  const n = v.levels.reduce((a, l) => a + l.puzzles.length, 0);
+  if (n / v.levels.length >= 3) return v;
+  let f = flatViews.get(v);
+  if (!f) {
+    f = { ...v, levels: [{ ...v.levels[0], id: v.levels[0].id, title: v.title, puzzles: v.levels.flatMap(l => l.puzzles) }] };
+    flatViews.set(v, f); originals.set(f, originals.get(v) ?? v);
+  }
+  return f;
 }
 export function packsChanged() {
   // an updated or removed pack: its cached solved-picture animations are of the old version, load them again
@@ -571,7 +619,7 @@ export function home() {
 
   const quick = h('div', { class: 'menu quick' },
     qPack ? h('button', { class: 'btn primary big', onClick: () => resumeQuick() }, h('b', {}, '▶ ' + t('continue')), h('small', {}, pickAny(qPack.title, packLang()))) : null,
-    h('button', { class: 'btn big mode daily', onClick: () => daily() }, h('b', {}, t('daily'))),
+    h('button', { class: 'btn big mode daily', onClick: () => daily() }, h('b', {}, t('daily')), dailyBonusChip()),
     h('button', { class: 'btn big mode random', onClick: () => randomPuzzle() }, h('b', {}, t('random'))),
     h('button', { class: 'btn big mode practice', onClick: () => practiceScreen() }, h('b', {}, t('practice'))));
 
@@ -589,6 +637,22 @@ export function home() {
       h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options'))),
     nowPlaying()));
   showNews();
+  if (!newsOpen) setTimeout(askRecording, 800);
+}
+
+/**
+ * The play recordings (game/recorder.ts): every player connected to a server is asked once whether to help, unless
+ * they turned them on already. On the home screen when nothing else is open, and right after logging in.
+ */
+let recordAsking = false;
+function askRecording() {
+  if (recordAsking || !Sync.account() || settings.telemetry || settings.telemetryAsked || document.querySelector('.modal')) return;
+  recordAsking = true;
+  settings.telemetryAsked = true; saveSettings();
+  void choose('🎯 ' + t('recordOpt'), [
+    [t('recordYes'), () => { settings.telemetry = true; saveSettings(); void message(t('recordThanks')); }],
+    [t('recordNo'), () => {}],
+  ], t('recordHelp')).finally(() => { recordAsking = false; });
 }
 
 /** what's new after an update: once per player (the setting is synced), newest first, at most the last three */
@@ -697,6 +761,8 @@ function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => vo
   screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), list, back === packBack ? packFooter(pack, self) : null);
 }
 
+/** the puzzle played last (pack/level/puzzle): its list shows it where it was, not from the top */
+let lastPlayed = '';
 function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
   setRoute('game/' + encodeURIComponent(pack.id)); // also when coming back from a puzzle
   usePack(pack, 'menu');
@@ -738,6 +804,7 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
     if (pr.medal) tile.append(medalEl(pr.medal));
     else if (pr.underLimit) tile.append(h('span', { class: 'star', title: '< 60:00' }, '★'));
     grid.append(tile);
+    if (lastPlayed === `${pack.id}/${lv.id}/${p.id}`) requestAnimationFrame(() => { tile.scrollIntoView({ block: 'center' }); tile.focus({ preventScroll: true }); });
   });
   // level tabs for quick switching within the same mode
   const sib = lv.group ? pack.levels.filter(l => l.group === lv.group) : [];
@@ -1196,13 +1263,13 @@ function megaBadge(pz: PackPuzzle): HTMLElement | null {
   if (!pz.id.endsWith(MEGA)) return null;
   const own = !!pz.mega, none = !own && !megaPairsOf(pz);
   return h('p', { class: 'mega-src ' + (own ? 'src-game' : 'src-momo'), title: own ? t('megaFromGameHelp') : t('megaByMomoHelp') },
-    own ? '🎮 ' + t('megaFromGame') : none ? t('megaNone') : '✨ ' + t('megaByMomo'));
+    own ? megaDot() : null, own ? ' ' + t('megaFromGame') : none ? t('megaNone') : '✨ ' + t('megaByMomo'));
 }
 function megaLevelBadge(lv: PackLevel): HTMLElement | null {
   if (!lv.puzzles[0]?.id.endsWith(MEGA)) return null;
   const own = lv.puzzles.filter(z => z.mega).length;
   const k = own === lv.puzzles.length ? 'game' : own ? 'mixed' : 'momo';
-  return h('span', { class: 'mega-src small src-' + k }, k === 'game' ? '🎮 ' + t('megaFromGame') : k === 'momo' ? '✨ ' + t('megaByMomo') : `🎮 ${own} · ✨ ${lv.puzzles.length - own}`);
+  return h('span', { class: 'mega-src small src-' + k }, ...(k === 'game' ? [megaDot(), ' ' + t('megaFromGame')] : k === 'momo' ? ['✨ ' + t('megaByMomo')] : [megaDot(), ` ${own} · ✨ ${lv.puzzles.length - own}`]));
 }
 
 /** the pairs a puzzle is played with in Mega mode: the game's own, else MomoGram's (kept on this device) */
@@ -1515,7 +1582,8 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 /** daily puzzles whose game isn't on this device: puzzle id → the server pack it is in */
 const dailyNeeds = new Map<string, { pack: string; title: string }>();
 /** extra points for a daily puzzle solved on its day, by size */
-const DAILY_BONUS: Record<string, number> = { s5: 5, s10: 10, s15: 20, big: 40 };
+/** a daily puzzle solved on its day: this share of its points once more, on the bonus account */
+export const DAILY_BONUS = 0.5;
 
 /**
  * 20 puzzles a day, 5 per size (5×5 / 10×10 / 15×15 / Big). With a server: the server's draw from its packs, the
@@ -1523,6 +1591,13 @@ const DAILY_BONUS: Record<string, number> = { s5: 5, s10: 10, s15: 20, big: 40 }
  * Daily always uses Normal/Silver rules and plain (non-Mega, non-Color) pictures — document that for players.
  * Clears score once on the original puzzle via `origin` (see progressOf / solved); on its day with a bonus.
  */
+/** on the daily button: the bonus there is to win, or what today's daily puzzles brought so far */
+function dailyBonusChip(): HTMLElement {
+  const today = dayKey(new Date()) + '|';
+  let got = 0;
+  for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today)) got += v;
+  return h('small', { class: 'bonus-chip', title: t('dailyBonusHelp') }, got ? t('bonusGot', { n: got }) : t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));
+}
 async function daily(date = dayKey(new Date())) {
   const seed = Number(date.replace(/-/g, ''));
   const sizeName = (b: number) => b ? 's' + b : 'big';
@@ -1603,6 +1678,7 @@ function randomPuzzle() {
 
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
   const pz = lv.puzzles[index];
+  lastPlayed = `${pack.id}/${lv.id}/${pz.id}`;
   // a Torus puzzle is checked again when it is opened (a few ms): a pack from elsewhere must not bring one that
   // has no single solution
   if (pz.id.endsWith(TORUS) && !torusCheck(pz.rows).ok) { void message(t('torusBroken')); back(); return; }
@@ -1770,6 +1846,8 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     // quick tool switch (Options): a tap beside the puzzle
     onFree: () => { board.rec?.('q'); if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
   });
+  // a Torus puzzle starts rolled, by an amount of its own (the same for every player)
+  view.startRoll(pz.origin ?? pz.id);
 
   view.setTheme(colors ? colors.board : null);
   // a rolled design from another game: its board graphics may still have to be loaded
@@ -2047,13 +2125,14 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
         touch: navigator.maxTouchPoints || 0, screen: `${innerWidth}x${innerHeight}`, ev: recorder.ev,
       }).catch(() => { /* kept for the next one */ });
     }
-    // a daily puzzle solved on its day: a little extra
+    // a daily puzzle solved on its day: half its points once more, on the bonus account (store.ts addDailyBonus)
     const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{8})-(s5|s10|s15|big)$/) : null;
-    if (dm && dm[1] === dayKey(new Date()).replace(/-/g, '')) setDailyBonus(target[0], target[1], DAILY_BONUS[dm[2]] ?? 0);
+    const today = dayKey(new Date());
+    const bonus = dm && dm[1] === today.replace(/-/g, '') ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
     const after = localStats(mode);
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();
-    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo });
+    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus });
   }
 }
 
@@ -2062,12 +2141,17 @@ export function medalEl(m: Medal, big = false) {
 }
 
 function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, under: boolean, pck: PckGetter | null, back: () => void, medal?: Medal, newMedal = false,
-  score?: { elo: number; rated: boolean; points: number; total: number; now: number }) {
+  score?: { elo: number; rated: boolean; points: number; total: number; now: number; bonus?: number }) {
   const pz = lv.puzzles[index];
   const cv = h('canvas', { class: 'solved-pic' });
   const anim = new PictureAnimator(pz as any, pck, pack.id);
   const best = progressOf(pack, pz).best;
-  const next = index + 1 < lv.puzzles.length ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, index + 1, back); } }, t('next') + ' ›') : null;
+  // the next one is solved already: a ✓ on the button, and a way on to the next one not solved yet
+  const nextPr = index + 1 < lv.puzzles.length ? progressOf(pack, lv.puzzles[index + 1]) : null;
+  const open = lv.puzzles.findIndex((z, k) => k > index && !progressOf(pack, z).cleared);
+  const next = nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); play(pack, lv, index + 1, back); } },
+    t('next') + (nextPr.cleared ? ' ✓' : '') + ' ›') : null;
+  const nextOpen = nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
   screen(h('div', { class: 'solved' },
     h('div', { class: 'stamp' }, t('cleared')),
     medal ? h('div', { class: 'medal-row' + (newMedal ? ' new' : '') }, medalEl(medal, true)) : null,
@@ -2079,10 +2163,11 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
       best !== undefined ? h('div', {}, t('best'), h('b', {}, formatTime(best))) : null),
     score && !blind() ? h('div', { class: 'score-gain' },
       h('span', { class: 'pts' + (score.points ? ' up' : '') }, (score.points ? '+' + score.points : '±0') + ' ' + t('pointsShort')),
+      score.bonus ? h('span', { class: 'pts bonus up', title: t('dailyBonusHelp') }, '+' + score.bonus + ' ' + t('bonusShort')) : null,
       h('span', { class: 'elo' + (score.elo > 0 ? ' up' : score.elo < 0 ? ' down' : '') }, score.rated ? `${score.elo >= 0 ? '+' : ''}${score.elo} PixELO · ${score.now}` : t('unratedReplay'))) : null,
     fastestOf(pack, pz),
     // .back: the phone's/browser's back key and gamepad B go to the list instead of leaving the app
-    h('div', { class: 'row' }, h('button', { class: 'btn back', onClick: () => { stop(); back(); } }, t('toList')), next)));
+    h('div', { class: 'row' }, h('button', { class: 'btn back', onClick: () => { stop(); back(); } }, t('toList')), next, nextOpen)));
   // menu music after the clear jingle; cancelled when the player moves on before (it would stop the next puzzle's song)
   const musicTimer = setTimeout(() => { Snd.stop(); usePack(pack, 'menu'); }, roleSongs(pack.theme, 'clear').length ? 4500 : 1500);
   let raf = 0, last = performance.now();
@@ -2248,6 +2333,7 @@ function serverSection(): HTMLElement {
           Sync.setServerUrl(url.value);
           await Sync.signIn(name.value.trim(), pass.value, register ? invite.value.trim() : undefined, ask);
           optionsScreen();
+          askRecording();
         } catch (e) { say(serverError(e), true); }
       };
       box.append(

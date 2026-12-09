@@ -241,6 +241,7 @@ function practiceRun(game: PracticeGame, back: () => void) {
     const canvas = h('canvas', {}) as HTMLCanvasElement;
     wrap.replaceChildren(canvas);
     view = new BoardView(canvas, board, { onChange: r => changed(r) });
+    view.startRoll(e.pz.id);
     if (/[?&]debug/.test(location.search)) (window as any).__practice = { board, wanted, view };
     view.tool = tool; color = 0; view.color = 0; view.focus = focus;
     drawPalette();

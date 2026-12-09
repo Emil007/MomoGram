@@ -423,7 +423,13 @@ switch ($a) {
         // best results of the practice games ("sprint@mega" → number)
         $pr = [];
         foreach ((is_array($s['practice'] ?? null) ? $s['practice'] : []) as $k => $v) if (is_numeric($v) && abs((float)$v) <= 10000000 && preg_match('/^[a-z]{1,12}(@[a-z]{1,8})?$/', (string)$k)) $pr[(string)$k] = 0 + $v;
-        $users[] = ['name' => $r['name']] + array_diff_key($m['normal'], ['hist' => 1]) + ['modes' => $m, 'practice' => (object)$pr];
+        // the daily bonus account ("2026-12-09|pack/puzzle" → points, store.ts BonusLog): apart from the puzzles' points,
+        // it only adds to the player's total
+        $bonus = 0;
+        foreach ((is_array($s['bonus'] ?? null) ? $s['bonus'] : []) as $k => $v) if (is_numeric($v) && $v > 0 && $v <= 5000 && preg_match('/^\d{4}-\d{2}-\d{2}\|/', (string)$k)) $bonus += (int)$v;
+        $total = $bonus;
+        foreach ($m as $x) $total += $x['points'];
+        $users[] = ['name' => $r['name']] + array_diff_key($m['normal'], ['hist' => 1]) + ['modes' => $m, 'practice' => (object)$pr, 'bonus' => $bonus, 'total' => $total];
         foreach ($mine as $key => $e) $best[$key][] = $e;
       } catch (Throwable $e) { unset($x); error_log('momogram: scores skip ' . $r['name'] . ': ' . $e->getMessage()); }
     }

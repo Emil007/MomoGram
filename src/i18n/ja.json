@@ -541,5 +541,13 @@
  "torusBroken": "このトーラスパズルには一つに決まる解がありません。除外しました。",
  "torusByMomo": "MomoGramのトーラス版",
  "torusByMomoHelp": "ゲームの絵を端のない盤面にしたもの。MomoGramが確認済みで、推測なしで解けます。",
- "torusTry": "トーラスを試す"
+ "torusTry": "トーラスを試す",
+ "nextOpen": "次の未解決",
+ "bonusShort": "ボーナス",
+ "bonusOffer": "+{n}%ボーナス",
+ "bonusGot": "今日のボーナス +{n}",
+ "bonusLine": "デイリーボーナス +{n}",
+ "pointsTotal": "合計 {n}",
+ "dailyBonusHelp": "デイリーパズルをその日に解くと、ポイントの半分が別のボーナス口座に入ります。合計ポイントには加算されますが、各モードのランキングには影響しません。パズルごとに1日1回。",
+ "recordNo": "いいえ"
 }

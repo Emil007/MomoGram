@@ -52,7 +52,14 @@ body { background: var(--surface); }
 button.logo { background: none; border: 0; padding: 0; margin: 0 auto; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
 button.logo:hover .logo-grid, button.logo:focus-visible .logo-grid { border-color: var(--accent); }
 button.logo:active { transform: scale(.98); }
-.logo-grid { display: grid; grid-template-columns: repeat(7, 9px); gap: 2px; padding: 6px; background: var(--surface); border: 2px solid var(--line); border-radius: 8px; }
+.logo-grid { display: block; flex: none; padding: 6px; background: var(--surface); border: 2px solid var(--line); border-radius: 8px; }
+/* a 7×7 window onto a 14×14 track (two copies each way): Torus mode rolls it */
+.logo-grid .tr-win { width: 75px; height: 75px; overflow: hidden; }
+.logo-grid .tr-track { display: grid; grid-template-columns: repeat(14, 9px); gap: 2px; width: 152px; }
+.logo-grid .tr-track.snap, .logo-grid .tr-y.snap { transition: transform .55s cubic-bezier(.3, 1.45, .5, 1); }
+/* another mode: the cells come in as a wave from the top left */
+.logo-grid.wave i.on { animation: cell-wave .42s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--d) * 30ms); }
+@keyframes cell-wave { from { transform: scale(.15); opacity: .2; } }
 .logo-grid i { width: 9px; height: 9px; background: #dff3fd; }
 .logo-grid i.on { background: var(--accent); }
 .logo-name { font-size: 2.2rem; font-weight: 900; letter-spacing: .01em; color: var(--ink); text-shadow: 2px 2px 0 var(--top); }
@@ -64,7 +71,7 @@ button.logo:active { transform: scale(.98); }
   border: 2px solid var(--line); border-radius: 7px; box-shadow: 2px 2px 0 var(--line); text-shadow: 1px 1px 0 rgba(0,0,0,.35);
   animation: mega-in .35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes mega-in { from { transform: rotate(-30deg) scale(2.2); opacity: 0; } to { transform: rotate(-9deg) scale(1); opacity: 1; } }
-.logo.mega .logo-grid i.on:nth-child(3n) { background: #ff7a1a; }
+.logo.mega .logo-grid i.on.mg { background: #ff7a1a; }
 /* Colour mode: a rainbow logo */
 .logo.color .logo-grid i.on { background: var(--c); }
 .logo-grid i, .rainbow span { --c: #e8433a; }
@@ -900,14 +907,27 @@ body.dark .player-card { border-color: #4a5563; }
 .chart-tip .down { color: #d6453d; font-weight: 800; }
 .chart-tip .peak-note { color: var(--accent2, #c98a00); }
 
-/* Torus mode: the logo's hourglass rolls around in its frame (what goes out on the right comes in on the left),
-   a teal stamp over the name, and a teal-violet mode button */
-.logo-grid.torus-roll { display: block; flex: none; }
-.logo-grid.torus-roll .tr-win { width: calc(7 * 9px + 6 * 2px); overflow: hidden; }
-.logo-grid.torus-roll .tr-track { display: grid; grid-template-columns: repeat(14, 9px); gap: 2px; width: calc(14 * 11px);
-  animation: torus-roll 7s steps(7) infinite; }
+/* Torus mode: the logo's hourglass rolls around in its frame (sideways, and down at half the speed: what goes out on
+   one side comes in on the other); the stamp slides in, teal-violet */
+.logo-grid.torus-roll .tr-track { animation: torus-roll 7s steps(7) infinite; }
+.logo-grid.torus-roll .tr-y { animation: torus-roll-y 14s steps(7) infinite; }
 @keyframes torus-roll { from { transform: translateX(0); } to { transform: translateX(-77px); } }
-@media (prefers-reduced-motion: reduce) { .logo-grid.torus-roll .tr-track { animation: none; } }
+@keyframes torus-roll-y { from { transform: translateY(0); } to { transform: translateY(-77px); } }
+.logo-mega.logo-torus { animation: torus-in .7s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes torus-in { 0% { transform: rotate(-9deg) translateX(-180%); opacity: 0; } 35% { opacity: 1; } 100% { transform: rotate(-9deg) translateX(0); } }
+/* Colour mode: drops of colour run together into the stamp */
+.logo-mega.logo-color { animation: color-in .75s ease-out both; }
+@keyframes color-in { 0%, 30% { opacity: 0; transform: rotate(-9deg) scale(.5); filter: blur(3px); } 70% { opacity: 1; filter: blur(0); } 100% { transform: rotate(-9deg) scale(1); } }
+.logo-color .blob { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--c);
+  animation: blob .75s ease-in both; pointer-events: none; }
+@keyframes blob { 0% { transform: translate(var(--bx), var(--by)) scale(0); opacity: 1; } 35% { transform: translate(var(--bx), var(--by)) scale(1.25); } 100% { transform: translate(0, 0) scale(.3); opacity: 0; } }
+.logo-color .blob[style*="--k:1"] { --c: #e8433a; } .logo-color .blob[style*="--k:2"] { --c: #e8c21a; } .logo-color .blob[style*="--k:3"] { --c: #3cb557; }
+.logo-color .blob[style*="--k:4"] { --c: #1f9be0; } .logo-color .blob[style*="--k:5"] { --c: #8a52c8; }
+@media (prefers-reduced-motion: reduce) {
+  .logo-grid.torus-roll .tr-track, .logo-grid.torus-roll .tr-y, .logo-grid.wave i.on, .logo-mega, .logo-color .blob { animation: none !important; }
+  .logo-color .blob { display: none; }
+  .logo-grid .tr-track.snap, .logo-grid .tr-y.snap { transition: none; }
+}
 .logo.torus .logo-grid i.on { background: #17a891; }
 .logo.torus .logo-grid i.on.tr-b { background: #5a4fcf; }
 .logo-mega.logo-torus { background: linear-gradient(135deg, #17b39a, #5a4fcf); }
@@ -916,3 +936,7 @@ body.dark .player-card { border-color: #4a5563; }
 .mode-switch.busy { cursor: progress; }
 .mode-switch.busy .ms-icon { animation: ms-spin .8s linear infinite; }
 @keyframes ms-spin { to { transform: rotate(360deg); } }
+.bonus-chip { display: inline-block; margin-left: .5em; padding: .05em .5em; border-radius: 999px; background: #ffe7a3; color: #7a5200; font-size: .72em; font-weight: 700; vertical-align: .15em; }
+body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
+.score-gain .pts.bonus { color: #b07800; }
+.btn.daily .bonus-chip { display: block; width: fit-content; margin: .3em auto 0; background: #fff; color: #c25a00; box-shadow: 0 1px 0 rgba(0,0,0,.15); }

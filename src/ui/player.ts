@@ -5,7 +5,7 @@ import { formatTime } from '../game/board';
 import { t } from '../i18n';
 import { pickAny, pickText, Pack } from '../packs/format';
 import { shortId } from '../packs/short-id';
-import { Medal, MEDALS, Mode, activeProfile, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
+import { Medal, MEDALS, Mode, activeProfile, bonusTotal, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
 import { PRACTICE_GAMES, practiceScoreText } from './practice';
 import * as Sync from '../sync';
 import { RULES_OF, findPuzzle, h, header, home, medalEl, modeSwitchButton, packLang, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks, viewOf } from '../app';
@@ -67,11 +67,17 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     body.append(h('div', { class: 'score-switches' }, modeSwitchButton(m, next => { m = next; shown = 200; draw(); })));
     if (settings.blind) { body.append(h('p', { class: 'fine' }, t('blindHelp'))); return; }
 
+    const totalLine = () => {
+      const bonus = self ? bonusTotal() : u?.bonus ?? 0;
+      const total = self ? (['normal', 'mega', 'color', 'torus'] as Mode[]).reduce((a, k) => a + localStats(k).points, 0) + bonus : u?.total;
+      return [total !== undefined ? t('pointsTotal', { n: total }) : '', bonus ? t('bonusLine', { n: bonus }) : ''].filter(Boolean).join(' · ');
+    };
     // ---- the numbers
     const big = (label: string, value: string, sub?: string) => h('div', { class: 'stat-box' }, h('small', {}, label), h('b', {}, value), sub ? h('small', { class: 'sub' }, sub) : null);
     body.append(h('div', { class: 'stat-grid' },
       big('PixELO', st.rated ? String(st.elo) + (st.rated < 15 ? '?' : '') : '–', st.rated ? t('statPeak', { n: st.peak }) + ' · ' + t('statRated', { n: st.rated }) : ''),
-      big(t('pointsTab'), String(st.points ?? 0)),
+      // the mode's points; under them the player's total over all modes with the daily bonus account
+      big(t('pointsTab'), String(st.points ?? 0), totalLine()),
       big(t('solvedTab'), String(st.solved), st.week ? t('thisWeek', { n: st.week }) : ''),
       big(t('statTime'), playTime(st.time ?? 0), st.records ? t('recordsN', { n: st.records }) : '')));
 

@@ -541,5 +541,13 @@
  "torusBroken": "Questo puzzle Torus non ha un’unica soluzione chiara. È stato escluso.",
  "torusByMomo": "Versione Torus di MomoGram",
  "torusByMomoHelp": "L’immagine del gioco su una griglia senza bordi, controllata da MomoGram: i numeri ci portano senza indovinare.",
- "torusTry": "Prova Torus"
+ "torusTry": "Prova Torus",
+ "nextOpen": "Prossimo non risolto",
+ "bonusShort": "bonus",
+ "bonusOffer": "+{n}% bonus",
+ "bonusGot": "+{n} bonus oggi",
+ "bonusLine": "+{n} bonus giornaliero",
+ "pointsTotal": "{n} in totale",
+ "dailyBonusHelp": "Un puzzle del giorno risolto nel suo giorno vale metà dei suoi punti in più, su un conto bonus a parte: conta nel tuo totale, non nelle classifiche delle modalità. Una volta per puzzle e giorno.",
+ "recordNo": "No, grazie"
 }

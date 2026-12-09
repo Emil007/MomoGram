@@ -541,5 +541,13 @@
  "torusBroken": "This Torus puzzle doesn’t have one clear solution here. It was left out.",
  "torusByMomo": "Torus version by MomoGram",
  "torusByMomoHelp": "The game’s picture on a board without edges, checked by MomoGram: the numbers lead to it without guessing.",
- "torusTry": "Try Torus"
+ "torusTry": "Try Torus",
+ "nextOpen": "Next unsolved",
+ "bonusShort": "bonus",
+ "bonusOffer": "+{n}% bonus",
+ "bonusGot": "+{n} bonus today",
+ "bonusLine": "+{n} daily bonus",
+ "pointsTotal": "{n} in total",
+ "dailyBonusHelp": "A daily puzzle solved on its day earns half its points once more, on a bonus account of its own: it adds to your total, not to the rankings of the modes. Once per puzzle and day.",
+ "recordNo": "No, thanks"
 }

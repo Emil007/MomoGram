@@ -541,5 +541,13 @@
  "torusBroken": "Este puzle Torus no tiene una única solución clara. Se ha omitido.",
  "torusByMomo": "Versión Torus de MomoGram",
  "torusByMomoHelp": "La imagen del juego en un tablero sin bordes, comprobada por MomoGram: los números llevan a ella sin adivinar.",
- "torusTry": "Probar Torus"
+ "torusTry": "Probar Torus",
+ "nextOpen": "Siguiente sin resolver",
+ "bonusShort": "bonus",
+ "bonusOffer": "+{n} % de bonus",
+ "bonusGot": "+{n} de bonus hoy",
+ "bonusLine": "+{n} bonus diario",
+ "pointsTotal": "{n} en total",
+ "dailyBonusHelp": "Un puzle diario resuelto en su día da la mitad de sus puntos otra vez, en una cuenta de bonus aparte: suma a tu total, no a las clasificaciones de los modos. Una vez por puzle y día.",
+ "recordNo": "No, gracias"
 }

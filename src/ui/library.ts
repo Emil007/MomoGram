@@ -18,6 +18,8 @@ export let libEdit = false;
 /** arranging on or off (the home screen's button) */
 export function toggleLibEdit(): boolean { libEdit = !libEdit; return libEdit; }
 
+/** the folder a game is shown in with the library's grouping ('' : none) */
+export const libGroupKey = (p: Pack) => groupKey(p, libPrefs().group);
 const groupKey = (p: Pack, mode: LibPrefs['group']) => p.id === 'momogram-starter' ? '' : mode === 'system' ? p.source.platform : mode === 'series' ? seriesOf(p) : '';
 
 /** visible games in the player's order (hidden ones only while arranging). Pass `from` to reuse one allPacks() result. */
@@ -30,11 +32,14 @@ export function libraryPacks(includeHidden = false, from?: Pack[]): Pack[] {
 
 function megaOrb(packs: Pack[]): HTMLElement | null {
   if (curMode() !== 'mega' || settings.megaMark !== 'mark' || !packs.some(packHasGameMega)) return null;
-  return h('span', { class: 'mega-orb', title: t('megaFromGameHelp'), 'aria-label': t('megaFromGame') });
+  return megaDot();
 }
-/** the same dot on a game's modes and levels, so the way to its own Mega puzzles is marked all along */
+/** the one mark for Mega puzzles that come from the game (lists, folders, levels, badges) */
+export const megaDot = () => h('span', { class: 'mega-orb', title: t('megaFromGameHelp'), 'aria-label': t('megaFromGame') });
+/** the same dot on a game's modes and levels, so the way to its own Mega puzzles is marked all along (only where they are) */
 export function megaOrbLevels(lvs: PackLevel[]): HTMLElement | null {
-  return megaOrb([{ levels: lvs } as Pack]);
+  if (curMode() !== 'mega' || settings.megaMark !== 'mark' || !lvs.some(l => l.puzzles.some(z => z.mega))) return null;
+  return megaDot();
 }
 
 /** a newer version of this game is on the server (someone imported it again) */

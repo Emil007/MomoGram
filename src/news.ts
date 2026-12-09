@@ -12,6 +12,19 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.61.0',
+    en: [
+      'Daily nonogram: solved on its day, a puzzle now earns half its points once more, on a bonus account that adds to your total (the modes\' rankings stay as they are). Every day anew.',
+      'Torus puzzles start rolled, so the picture\'s position isn\'t given away. Hold beside the grid and drag to roll it too. Small Torus games stay in their folder.',
+      'The 250 minis come in five levels, the list keeps your place after a puzzle, the solved screen shows when the next one is solved already, and the logo moves between the modes.',
+    ],
+    de: [
+      'Nonogramm des Tages: An seinem Tag gelöst bringt ein Rätsel jetzt die Hälfte seiner Punkte noch einmal, auf ein Bonuskonto, das zu deiner Gesamtpunktzahl zählt (die Wertungen der Modi bleiben, wie sie sind). Jeden Tag aufs Neue.',
+      'Torus-Rätsel starten verschoben, damit die Lage des Bildes nicht verraten wird. Halten und ziehen neben dem Feld rollt es auch. Kleine Torus-Spiele bleiben in ihrem Ordner.',
+      'Die 250 Minis kommen in fünf Kategorien, die Liste bleibt nach einem Rätsel an ihrer Stelle, der Gelöst-Bildschirm zeigt, wenn das nächste schon gelöst ist, und das Logo bewegt sich zwischen den Modi.',
+    ],
+  },
+  {
     v: '0.60.0',
     action: 'torus',
     en: [
@@ -37,19 +50,6 @@ export const NEWS: News[] = [
       'Hilf mit, PixELO fairer zu machen: Mit „Bei der Schwierigkeit helfen“ schickt jedes gelöste Rätsel deine Züge an deinen Server (nur dorthin, nur wenn du eingeloggt bist). Aus ein paar hundert Lösungen lernt MomoGram, wie lange Menschen für welchen Schritt wirklich brauchen, und Par-Zeiten und Rätsel-Reihenfolge kommen näher an echtes Spielen. Nebenbei zeigt es, wo die Bedienung stolpern lässt. Standardmäßig aus, und in den Optionen jederzeit wieder abschaltbar.',
       'Feld-Grafiken, die nicht mittig im Feld saßen (My Nintendo Picross: Zelda), sind jetzt zentriert.',
       'Für Server-Admins: Konten anlegen, sperren und löschen unter Optionen → Server → Konten, und das Annehmen von Aufzeichnungen jederzeit pausieren.',
-    ],
-  },
-  {
-    v: '0.58.0',
-    en: [
-      'Player pages: tap a name in the high scores, or the MomoGram logo for your own. PixELO over time, solved by size, medals, every solved puzzle with its time (tap ▶ to play against it) and each game compared with you.',
-      'The high scores sort by PixELO or points with one switch, on the same page.',
-      'This message: what is new, once after each update.',
-    ],
-    de: [
-      'Spielerseiten: Tipp in der Bestenliste auf einen Namen, oder auf das MomoGram-Logo für deine eigene. PixELO-Verlauf, Gelöstes nach Größe, Medaillen, alle gelösten Rätsel mit Zeit (▶ spielt gegen diese Zeit) und jedes Spiel im Vergleich mit dir.',
-      'Die Bestenliste sortiert per Schalter nach PixELO oder Punkten, auf derselben Seite.',
-      'Diese Meldung: was neu ist, einmal nach jedem Update.',
     ],
   }
 ];

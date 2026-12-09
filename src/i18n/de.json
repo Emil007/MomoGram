@@ -541,5 +541,13 @@
  "torusBroken": "Dieses Torus-Rätsel hat hier keine eindeutige Lösung. Es wurde ausgelassen.",
  "torusByMomo": "Torus-Fassung von MomoGram",
  "torusByMomoHelp": "Das Bild des Spiels auf einem Feld ohne Ränder, von MomoGram geprüft: Die Zahlen führen ohne Raten hin.",
- "torusTry": "Torus ausprobieren"
+ "torusTry": "Torus ausprobieren",
+ "nextOpen": "Nächstes ungelöstes",
+ "bonusShort": "Bonus",
+ "bonusOffer": "+{n} % Bonus",
+ "bonusGot": "+{n} Bonus heute",
+ "bonusLine": "+{n} Daily-Bonus",
+ "pointsTotal": "{n} gesamt",
+ "dailyBonusHelp": "Ein Daily-Rätsel, an seinem Tag gelöst, bringt die Hälfte seiner Punkte noch einmal, auf ein eigenes Bonuskonto: Es zählt zu deiner Gesamtpunktzahl, nicht zu den Wertungen der Modi. Einmal pro Rätsel und Tag.",
+ "recordNo": "Nein, danke"
 }

@@ -218,6 +218,8 @@ export interface Settings {
   newsSeen?: string;
   /** opt-in: send every move of a solve to the server (game/recorder.ts, server/telemetry.php) to tune the par times */
   telemetry?: boolean;
+  /** the question about the play recordings was asked (once per player, synced: not again on another device) */
+  telemetryAsked?: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -640,6 +642,35 @@ export interface SaveFile {
   librarySaved?: string;
   songs?: Record<string, SongMark>;
   songsSaved?: string;
+  bonus?: BonusLog; // the daily bonus account
+}
+
+// ---- the daily bonus: a daily puzzle solved on its day earns half its points once more, on an account of its own ----
+// Kept apart from the puzzles' points (they stay what the formula gives, for every mode's ranking and the rating
+// calibration); it only adds to a player's total. One entry per day and puzzle: "2026-12-09|pack/puzzle" → points.
+export type BonusLog = Record<string, number>;
+const bonusKey = () => 'momogram.bonus.' + activeProfile().id;
+export function bonusLog(): BonusLog { try { return JSON.parse(localStorage.getItem(bonusKey()) || '{}'); } catch { return {}; } }
+/** the bonus for a daily puzzle solved on its day; once per day and puzzle (a better result that day raises it) */
+export function addDailyBonus(day: string, packId: string, puzzleId: string, n: number): number {
+  const b = bonusLog(), k = `${day}|${packId}/${puzzleId}`;
+  const add = Math.max(0, Math.round(n) - (b[k] ?? 0));
+  if (!add) return 0;
+  b[k] = Math.round(n);
+  try { localStorage.setItem(bonusKey(), JSON.stringify(b)); } catch { /* full */ }
+  changed();
+  return add;
+}
+export const bonusTotal = () => Object.values(bonusLog()).reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
+/** whether today's bonus for a puzzle is taken (and how much) */
+export const bonusToday = (day: string, packId: string, puzzleId: string) => bonusLog()[`${day}|${packId}/${puzzleId}`];
+function mergeBonus(other: BonusLog | undefined): boolean {
+  if (!other || typeof other !== 'object') return false;
+  const b = bonusLog();
+  let any = false;
+  for (const [k, v] of Object.entries(other)) if (typeof v === 'number' && isFinite(v) && v > (b[k] ?? 0)) { b[k] = v; any = true; }
+  if (any) try { localStorage.setItem(bonusKey(), JSON.stringify(b)); } catch { /* full */ }
+  return any;
 }
 
 // ---- practice: the best result per game and mode ("sprint@mega"), kept with the profile and synced ----
@@ -698,7 +729,7 @@ export function makeSave(): SaveFile {
   return {
     format: 'momogram-save', version: 2, profile: { id: me.id, name: me.name }, saved: nowIso(), packs: packsOf(progress), quick: getQuickSave(), boards: loadBoards(),
     settings: sharedSettings(), quickSaved: latestBoard(loadBoards())?.saved, settingsSaved: localStorage.getItem('momogram.settingstime') ?? undefined,
-    practice: practiceBests(),
+    practice: practiceBests(), bonus: bonusLog(),
     library: libPrefs(), librarySaved: localStorage.getItem(pk('librarytime')) ?? undefined,
     songs: songMap(), songsSaved: localStorage.getItem(pk('songstime')) ?? undefined,
   };
@@ -776,6 +807,7 @@ export function mergeSave(s: SaveFile): boolean {
   }
   if (any) { localStorage.setItem(pk('resets'), JSON.stringify(resetTimes)); persist(); packProgressChanged(null); }
   any = mergePractice(s.practice) || any;
+  any = mergeBonus(s.bonus) || any;
   if (s.boards) any = mergeBoards(s.boards) || any;
   else if (s.quick && s.quickSaved) any = mergeBoards({ [bkey(s.quick.packId, s.quick.levelId, s.quick.puzzleId)]: { q: s.quick, saved: s.quickSaved } }) || any;
   any = mergeLibrary(s) || any;
