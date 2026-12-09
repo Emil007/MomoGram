@@ -11,7 +11,7 @@ import { PlayRecorder } from './game/recorder';
 import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/picture';
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
-import { upgradeStoredPack } from './packs/importers/index';
+import { upgradeStoredPack, replacedPackIds } from './packs/importers/index';
 import { torusState, TORUS_GEN } from './game/torus-check';
 import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso } from './store';
@@ -1617,15 +1617,24 @@ async function daily(date = dayKey(new Date())) {
     try {
       const d = await Sync.daily(date, mode);
       const plain = new Map([STARTER, ...ctx.packs].map(plainView).map(p => [p.id, p] as const));
+      // a game the server still has under an older id (an importer now makes it under a new one, see
+      // Importer.replaces): the puzzle is played from the new game, found by its picture
+      const replaced = replacedPackIds();
       levels = d.sizes.map(sz => level(sz.size, sz.puzzles.map(e => {
         const id = `daily-${seed}-${patternId(e.rows)}` + sfx;
-        const mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
+        let packId = e.pack, puzzleId = e.puzzle;
+        let mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
+        const now = replaced[e.pack];
+        if (!z && now && plain.get(now)) {
+          const np = plain.get(now)!, key = e.rows.join('/');
+          for (const l of np.levels) { const q = l.puzzles.find(x => x.rows.join('/') === key); if (q) { mine = np; lv = l; z = q; packId = np.id; puzzleId = q.id; break; } }
+        }
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
-        if (!mine) dailyNeeds.set(id, { pack: e.pack, title }); else dailyNeeds.delete(id);
+        if (!mine) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
         const w = Math.max(...e.rows.map(r => r.length));
         return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}),
           id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
-          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${e.pack}/${e.puzzle}` + sfx } as PackPuzzle;
+          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
       }).filter(playable).slice(0, 5))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
