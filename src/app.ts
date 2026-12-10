@@ -885,13 +885,17 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   const pic = pr.cleared ? thumbnail(pz, pck, 160, pack.id) : h('div', { class: 'qbig', style: `aspect-ratio:${pz.width}/${pz.height}` }, '?');
   const saved = getBoard(pack.id, lv.id, pz.id);
   const go = () => play(pack, lv, i, back);
-  const nav = (d: number) => { const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back); };
+  const rnd = inRandomRun(pack, lv, i);
+  const nav = (d: number) => {
+    if (rnd) { if (d > 0) void randomNext(randomRun!.bucket, pz.rows); return; }
+    const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back);
+  };
   const stat = (label: string, value: Node | string) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value));
   screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart' },
     h('div', { class: 'pstart-pic' },
-      h('button', { class: 'rbtn ghost', disabled: i === 0 ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
+      h('button', { class: 'rbtn ghost', disabled: i === 0 || rnd ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
       h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),
-      h('button', { class: 'rbtn ghost', disabled: i + 1 >= lv.puzzles.length ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
+      h('button', { class: 'rbtn ghost', disabled: i + 1 >= lv.puzzles.length && !rnd ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
     h('h2', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
     h('p', { class: 'pstart-from' }, (pz.from ?? `${pickAny(pack.title, packLang())} · ${pickAny(lv.title, packLang())}`) + (pz.exclusive ? ' · ' + t('exclusive', { r: pz.exclusive }) : '')),
     h('div', { class: 'stats' },
@@ -1685,13 +1689,21 @@ async function needPack(pz: PackPuzzle): Promise<boolean> {
 }
 
 /** "Surprise me": pick a size (the daily puzzles' four), then a random puzzle of it from the whole library */
+type Bucket = 5 | 10 | 15 | 0;
+/** a run of "Surprise me" puzzles: "next" draws another one of the same size instead of the next in its game */
+let randomRun: { bucket: Bucket; key: string } | null = null;
+const runKey = (pack: Pack, lv: PackLevel, i: number) => `${pack.id}/${lv.id}/${lv.puzzles[i]?.id}`;
+const inRandomRun = (pack: Pack, lv: PackLevel, i: number) => randomRun?.key === runKey(pack, lv, i);
+async function randomNext(bucket: Bucket, after?: string[]) {
+  const [e] = drawBySize(Math.random, bucket, 1, new Set(after ? [after.join('/')] : []));
+  if (!e) return;
+  await loadExtras(e.pack);
+  randomRun = { bucket, key: runKey(e.pack, e.lv, e.i) };
+  puzzleStart(e.pack, e.lv, e.i, home);
+}
+
 function randomPuzzle() {
-  const go = async (bucket: 5 | 10 | 15 | 0) => {
-    const [e] = drawBySize(Math.random, bucket, 1);
-    if (!e) return;
-    await loadExtras(e.pack);
-    puzzleStart(e.pack, e.lv, e.i, home);
-  };
+  const go = (bucket: Bucket) => randomNext(bucket);
   choose(t('randomFrom'), [['5×5', () => go(5)], ['10×10', () => go(10)], ['15×15', () => go(15)], [t('sizeBig'), () => go(0)], [t('back'), () => {}]]);
 }
 
@@ -2170,9 +2182,11 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
   // the next one is solved already: a ✓ on the button, and a way on to the next one not solved yet
   const nextPr = index + 1 < lv.puzzles.length ? progressOf(pack, lv.puzzles[index + 1]) : null;
   const open = lv.puzzles.findIndex((z, k) => k > index && !progressOf(pack, z).cleared);
-  const next = nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); play(pack, lv, index + 1, back); } },
+  const rnd = inRandomRun(pack, lv, index);
+  const next = rnd ? h('button', { class: 'btn primary', onClick: () => { stop(); void randomNext(randomRun!.bucket, pz.rows); } }, '🎲 ' + t('next') + ' ›')
+    : nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); play(pack, lv, index + 1, back); } },
     t('next') + (nextPr.cleared ? ' ✓' : '') + ' ›') : null;
-  const nextOpen = nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
+  const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
   screen(h('div', { class: 'solved' },
     h('div', { class: 'stamp' }, t('cleared')),
     medal ? h('div', { class: 'medal-row' + (newMedal ? ' new' : '') }, medalEl(medal, true)) : null,
