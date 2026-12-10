@@ -721,7 +721,9 @@ function packLevels(pack: Pack, back: () => void = home) {
   if (groups.length === 1) return groupLevels(pack, groups[0], back, back);
   const self = () => packLevels(pack, back);
   const list = h('div', { class: 'levels' });
+  // levels outside any folder stand on their own between the folders (in the game's order)
   for (const g of groups) {
+    if (!g) { for (const lv of pack.levels.filter(l => !l.group)) list.append(levelButton(pack, lv, self)); continue; }
     const lvs = pack.levels.filter(l => (l.group ?? '') === g);
     // a mode with a single level opens its puzzles directly
     const open = () => lvs.length === 1 ? puzzleList(pack, lvs[0], self) : groupLevels(pack, g, self, back);
@@ -744,24 +746,26 @@ function groupTitle(pack: Pack, g: string) {
   return lv?.groupTitle ? pickAny(lv.groupTitle, packLang()) : g ? g[0].toUpperCase() + g.slice(1) : pickAny(pack.title, packLang());
 }
 
+function levelButton(pack: Pack, lv: PackLevel, self: () => void): HTMLElement {
+    const open = levelUnlocked(pack, lv);
+    const done = lv.puzzles.filter(p => progressOf(pack, p).cleared).length;
+    const sizes = [...new Set(lv.puzzles.map(p => `${p.width}×${p.height}`))];
+    const sz = sizes.length === 1 ? sizes[0] : `${sizes[0]}–${sizes[sizes.length - 1]}`;
+    const hint = lv.extra ? t('extraHint') : t('unlockHint', { n: lv.unlockAfter ?? 0 });
+    return h('button', {
+      class: 'btn level' + (open ? '' : ' locked') + (done === lv.puzzles.length ? ' complete' : ''),
+      disabled: open ? undefined : true, title: open ? '' : hint,
+      onClick: () => puzzleList(pack, lv, self),
+    }, h('b', {}, pickAny(lv.title, packLang()), megaOrbLevels([lv])), h('small', {}, open ? `${sz} · ${done}/${lv.puzzles.length}` : '🔒 ' + hint));
+}
+
 function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => void) {
   setRoute('game/' + encodeURIComponent(pack.id));
   usePack(pack, 'menu');
   const self = () => groupLevels(pack, g, back, packBack);
   const levels = pack.levels.filter(l => (l.group ?? '') === g);
   const list = h('div', { class: 'levels' });
-  for (const lv of levels) {
-    const open = levelUnlocked(pack, lv);
-    const done = lv.puzzles.filter(p => progressOf(pack, p).cleared).length;
-    const sizes = [...new Set(lv.puzzles.map(p => `${p.width}×${p.height}`))];
-    const sz = sizes.length === 1 ? sizes[0] : `${sizes[0]}–${sizes[sizes.length - 1]}`;
-    const hint = lv.extra ? t('extraHint') : t('unlockHint', { n: lv.unlockAfter ?? 0 });
-    list.append(h('button', {
-      class: 'btn level' + (open ? '' : ' locked') + (done === lv.puzzles.length ? ' complete' : ''),
-      disabled: open ? undefined : true, title: open ? '' : hint,
-      onClick: () => puzzleList(pack, lv, self),
-    }, h('b', {}, pickAny(lv.title, packLang()), megaOrbLevels([lv])), h('small', {}, open ? `${sz} · ${done}/${lv.puzzles.length}` : '🔒 ' + hint)));
-  }
+  for (const lv of levels) list.append(levelButton(pack, lv, self));
   const title = g ? `${pickAny(pack.title, packLang())} · ${groupTitle(pack, g)}` : pickAny(pack.title, packLang());
   screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), list, back === packBack ? packFooter(pack, self) : null);
 }
