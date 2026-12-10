@@ -8,7 +8,7 @@ export const STARTER: Pack = {
   title: {"en": "MomoGram puzzles", "de": "MomoGram-Rätsel"},
   source: {"game": "MomoGram", "platform": "MomoGram", "developer": "MomoGram contributors"},
   levels: [
-    {"id": "mini", "title": {"en": "Mini 1", "de": "Mini 1"}, "rules": "normal", "group": "easy", "groupTitle": {"en": "Easy", "de": "Leicht"}, "puzzles": [
+    {"id": "mini", "title": {"en": "Mini 1", "de": "Mini 1"}, "rules": "normal", "group": "mini", "groupTitle": {"en": "Mini", "de": "Mini"}, "puzzles": [
       { "id": "m-neutral", "width": 5, "height": 5, "rows": [".....", ".#.#.", ".....", ".###.", "....."], "name": {"en": ":I", "de": ":I"}, "torus": "1+1fyl5ju" },
       { "id": "m-sleepy", "width": 5, "height": 5, "rows": ["##.##", ".....", ".....", ".###.", "....."], "name": {"en": "-_-", "de": "-_-"}, "torus": "1+raub0a" },
       { "id": "m-loading5", "width": 5, "height": 5, "rows": ["#.#.#", ".....", "#...#", ".....", "#.#.#"], "name": {"en": "Loading", "de": "Lädt"}, "torus": "1+8s4as1" },
@@ -60,7 +60,7 @@ export const STARTER: Pack = {
       { "id": "m-coin5", "width": 5, "height": 5, "rows": [".###.", "#.#.#", "#.#.#", "#.#.#", ".###."], "name": {"en": "Coin", "de": "Münze"}, "torus": "1-1dhk78u" },
       { "id": "m-crossmark", "width": 5, "height": 5, "rows": ["##.##", ".###.", "..#..", ".###.", "##.##"], "name": {"en": "Wrong", "de": "Falsch"}, "torus": "1-zy28fy" }
     ] },
-    {"id": "mini2", "title": {"en": "Mini 2", "de": "Mini 2"}, "rules": "normal", "group": "easy", "groupTitle": {"en": "Easy", "de": "Leicht"}, "puzzles": [
+    {"id": "mini2", "title": {"en": "Mini 2", "de": "Mini 2"}, "rules": "normal", "group": "mini", "groupTitle": {"en": "Mini", "de": "Mini"}, "puzzles": [
       { "id": "m-dog5", "width": 5, "height": 5, "rows": ["##.##", "#####", ".#.#.", ".###.", "..#.."], "name": {"en": "Dog", "de": "Hund"}, "torus": "1-ge7u1i" },
       { "id": "m-flag5", "width": 5, "height": 5, "rows": ["####.", "#####", "####.", "#....", "#...."], "name": {"en": "Flag", "de": "Fahne"}, "torus": "1+cghmj2" },
       { "id": "m-frog5", "width": 5, "height": 5, "rows": ["#...#", ".###.", "#####", "#...#", ".###."], "name": {"en": "Frog", "de": "Frosch"}, "torus": "1-7l4z9i" },
@@ -112,7 +112,7 @@ export const STARTER: Pack = {
       { "id": "m-bear5", "width": 5, "height": 5, "rows": ["##.##", "#####", "#.#.#", "#####", ".###."], "name": {"en": "Bear", "de": "Bär"}, "torus": "1-1xygpgt" },
       { "id": "m-dice4", "width": 5, "height": 5, "rows": ["#####", "##.##", "#...#", "##.##", "#####"], "name": {"en": "Dice: four", "de": "Würfel: vier"}, "torus": "1+3cs2e1" }
     ] },
-    {"id": "mini3", "title": {"en": "Mini 3", "de": "Mini 3"}, "rules": "normal", "group": "easy", "groupTitle": {"en": "Easy", "de": "Leicht"}, "puzzles": [
+    {"id": "mini3", "title": {"en": "Mini 3", "de": "Mini 3"}, "rules": "normal", "group": "mini", "groupTitle": {"en": "Mini", "de": "Mini"}, "puzzles": [
       { "id": "m-fish5m", "width": 5, "height": 5, "rows": [".##.#", "#####", "#.###", "#####", ".##.#"], "name": {"en": "Fish", "de": "Fisch"}, "torus": "1+1j0mbrf" },
       { "id": "m-floppy5", "width": 5, "height": 5, "rows": ["#####", "#.#.#", "#####", "#...#", "#####"], "name": {"en": "Save", "de": "Speichern"}, "torus": "1+pfxzd5" },
       { "id": "m-pause", "width": 5, "height": 5, "rows": ["##.##", "##.##", "##.##", "##.##", "##.##"], "name": {"en": "Pause", "de": "Pause"}, "torus": "1+1kxeb79" },
@@ -164,7 +164,7 @@ export const STARTER: Pack = {
       { "id": "m-pin5", "width": 5, "height": 5, "rows": [".###.", "##.##", ".###.", "..#..", "..#.."], "name": {"en": "Pin", "de": "Stecknadel"}, "torus": "1-1ino8wl" },
       { "id": "m-power5", "width": 5, "height": 5, "rows": ["..#..", "#.#.#", "#.#.#", "#...#", ".###."], "name": {"en": "Power", "de": "Ein/Aus"}, "torus": "1-twyn8p" }
     ] },
-    {"id": "mini4", "title": {"en": "Mini 4", "de": "Mini 4"}, "rules": "normal", "group": "easy", "groupTitle": {"en": "Easy", "de": "Leicht"}, "puzzles": [
+    {"id": "mini4", "title": {"en": "Mini 4", "de": "Mini 4"}, "rules": "normal", "group": "mini", "groupTitle": {"en": "Mini", "de": "Mini"}, "puzzles": [
       { "id": "m-umbrella5", "width": 5, "height": 5, "rows": [".###.", "#####", "..#..", "..#..", ".##.."], "name": {"en": "Umbrella", "de": "Schirm"}, "torus": "1+ipux7j" },
       { "id": "m-balloon5", "width": 5, "height": 5, "rows": [".###.", "#####", ".###.", "..#..", ".#..."], "name": {"en": "Balloon", "de": "Luftballon"}, "torus": "1-l3gno" },
       { "id": "m-bell5", "width": 5, "height": 5, "rows": ["..#..", ".###.", ".###.", "#####", "..#.."], "name": {"en": "Bell", "de": "Glocke"}, "torus": "1+1t0ad06" },
@@ -216,7 +216,7 @@ export const STARTER: Pack = {
       { "id": "m-drum5", "width": 5, "height": 5, "rows": ["#...#", ".###.", "#.#.#", "#####", ".###."], "name": {"en": "Drum", "de": "Trommel"}, "torus": "1-1ulfbbd" },
       { "id": "m-heart5m", "width": 5, "height": 5, "rows": [".#.#.", "#####", "#####", ".###.", "..#.."], "name": {"en": "Heart", "de": "Herz"}, "torus": "1+u68irx" }
     ] },
-    {"id": "mini5", "title": {"en": "Mini 5", "de": "Mini 5"}, "rules": "normal", "group": "easy", "groupTitle": {"en": "Easy", "de": "Leicht"}, "puzzles": [
+    {"id": "mini5", "title": {"en": "Mini 5", "de": "Mini 5"}, "rules": "normal", "group": "mini", "groupTitle": {"en": "Mini", "de": "Mini"}, "puzzles": [
       { "id": "m-lb", "width": 5, "height": 5, "rows": ["####.", "#...#", "####.", "#...#", "####."], "name": {"en": "B", "de": "B"}, "torus": "1-jbtj9" },
       { "id": "m-magnet5", "width": 5, "height": 5, "rows": [".###.", "#####", "#...#", "#...#", "##.##"], "name": {"en": "Magnet", "de": "Magnet"}, "torus": "1+3yxtbh" },
       { "id": "m-robot5", "width": 5, "height": 5, "rows": ["..#..", "#####", "#.#.#", "#####", ".#.#."], "name": {"en": "Robot", "de": "Roboter"}, "torus": "1+1koicsl" },
