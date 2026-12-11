@@ -55,6 +55,8 @@ export interface PackPuzzle {
    * checks of game/mode-check.ts found when the game was imported. Valid while the pack's `modeGen` matches.
    */
   modes?: string;
+  /** the clue variants' data per mode letter (game/variants.ts buildVariant): lines shown plain, hidden numbers, … */
+  mx?: Record<string, string>;
 }
 
 export interface PackLevel {

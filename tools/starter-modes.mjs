@@ -16,11 +16,11 @@ const file = join(root, 'src/packs/starter.ts');
 const count = {};
 // one puzzle per line, written as JSON: { "id": …, "rows": […], … }. Torus mark and mode letters go at its end, the
 // rest of the line stays as it is.
-let text = readFileSync(file, 'utf8').replace(/^(\s*)(\{ "id": .*?)(, "torus": "[^"]*")?(, "modes": "[^"]*")? \}(,?)$/gm, (line, ind, body, _t, _m, comma) => {
+let text = readFileSync(file, 'utf8').replace(/^(\s*)(\{ "id": .*?)(, "torus": "[^"]*")?(, "modes": "[^"]*")?(, "mx": \{[^}]*\})? \}(,?)$/gm, (line, ind, body, _t, _m, _x, comma) => {
   const z = JSON.parse(body + ' }');
-  const m = puzzleModes({ ...z, torus: undefined });
+  const { modes: m, mx } = puzzleModes({ ...z, torus: undefined });
   for (const k of m) count[k] = (count[k] ?? 0) + 1;
-  return `${ind}${body}${torusCandidate(z) ? `, "torus": "${torusMark(z.rows, m.includes('t'))}"` : ''}${m ? `, "modes": "${m}"` : ''} }${comma}`;
+  return `${ind}${body}${torusCandidate(z) ? `, "torus": "${torusMark(z.rows, m.includes('t'))}"` : ''}${m ? `, "modes": "${m}"` : ''}${mx ? `, "mx": ${JSON.stringify(mx).replace(/":/g, '": ').replace(/,"/g, ', "')}` : ''} }${comma}`;
 });
 const gen = `  modeGen: ${JSON.stringify(modeGens())},\n`;
 text = /^  modeGen: .*\n/m.test(text) ? text.replace(/^  modeGen: .*\n/m, gen) : text.replace(/^(  source: .*\n)/m, `$1${gen}`);

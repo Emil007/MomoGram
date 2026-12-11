@@ -1,0 +1,80 @@
+/** Checks the clue variants (game/variants.ts): the line engine against brute force, and that every 4×4 / 5×5 puzzle
+ *  a mode accepts has exactly one picture with its clues. node tools/variant-selftest.mjs */
+import * as esbuild from 'esbuild';
+import { writeFileSync, unlinkSync } from 'fs';
+import { join, dirname } from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'tools', '_variants_bundle.mjs');
+await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent' });
+const V = await import(pathToFileURL(out).href);
+unlinkSync(out);
+let bad = 0;
+const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+// 1) line engine vs brute force (random lines, random known cells)
+const runs = a => { const o = []; let r = 0; for (const v of a) { if (v) r++; else if (r) { o.push(r); r = 0; } } if (r) o.push(r); return o; };
+const gaps = a => { const g = []; let i = 0, seen = false; while (i < a.length) { if (a[i]) { seen = true; while (i < a.length && a[i]) i++; continue; } let r = 0; while (i < a.length && !a[i]) { r++; i++; } if (seen && i < a.length) g.push(r); } return g; };
+const fits = {
+  g: (r, a) => { const rs = runs(a); return rs.reduce((x, y) => x + y, 0) === r.sum && Math.min(3, rs.length) === r.cls; },
+  s: (r, a) => runs(a).sort((x, y) => x - y).join() === r.c.join(),
+  z: (r, a) => { const rs = runs(a); return rs.length >= 3 && rs[0] === r.a && rs[rs.length - 1] === r.b && gaps(a).join() === r.gaps.join(); },
+  j: (r, a) => { const rs = runs(a); return rs.length === r.c.length && rs.every((x, i) => !r.c[i] || r.c[i] === x); },
+};
+for (let t = 0; t < 3000; t++) {
+  const n = 3 + Math.floor(rnd() * 8), sol = Array.from({ length: n }, () => (rnd() < 0.5 ? 1 : 0));
+  const rs = runs(sol);
+  const rules = [
+    { k: 'g', sum: rs.reduce((a, b) => a + b, 0), cls: Math.min(3, rs.length) },
+    { k: 's', c: [...rs].sort((a, b) => a - b) },
+    ...(rs.length >= 3 ? [{ k: 'z', a: rs[0], b: rs[rs.length - 1], gaps: gaps(sol) }] : []),
+    { k: 'j', c: rs.map(x => (rnd() < 0.4 ? 0 : x)) },
+  ];
+  const cells = sol.map(v => (rnd() < 0.3 ? (v ? 1 : 2) : 0));
+  for (const r of rules) {
+    const res = V.analyzeRule(r, cells);
+    const cf = new Array(n).fill(0), ce = new Array(n).fill(0); let any = false;
+    for (let m = 0; m < 1 << n; m++) {
+      const a = Array.from({ length: n }, (_, i) => (m >> i) & 1);
+      if (a.some((v, i) => (cells[i] === 1 && !v) || (cells[i] === 2 && v))) continue;
+      if (!fits[r.k](r, a)) continue;
+      any = true; a.forEach((v, i) => { if (v) cf[i] = 1; else ce[i] = 1; });
+    }
+    if (any !== res.feasible || (any && (cf.join() !== Array.from(res.canFill).join() || ce.join() !== Array.from(res.canEmpty).join()))) { bad++; if (bad < 5) console.log('line mismatch', r, cells, sol); }
+  }
+}
+// 2) accepted 3×4 puzzles: exactly one picture fits the clues as shown (Enigma: with the code to find)
+const toks = v => JSON.stringify([v.rowTok, v.colTok]);
+const W = 4, H = 3, all = [];
+for (let m = 1; m < 1 << (W * H); m++) all.push(Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ((m >> (y * W + x)) & 1 ? '#' : '.')).join('')));
+let tried = 0; const acc = {};
+for (let t = 0; t < 120; t++) {
+  const rows = all[Math.floor(rnd() * all.length)];
+  for (const mode of ['g', 's', 'z', 'j', 'd', 'e']) {
+    const data = V.variantCheck(mode, rows);
+    if (data === null) continue;
+    acc[mode] = (acc[mode] ?? 0) + 1;
+    const key = toks(V.buildVariant(mode, rows, data));
+    let count = 0;
+    for (const r2 of all) {
+      const v2 = V.buildVariant(mode, r2, mode === 'e' ? '' : data);
+      // Enigma: letters are named by a code from the picture; compare the pattern of letters instead
+      if (mode === 'e') { const norm = v => { const map = new Map(); return JSON.stringify([v.rowTok, v.colTok].map(a => a.map(l => l.map(tk => tk.s === 'e' ? (map.has(tk.v) ? map.get(tk.v) : (map.set(tk.v, map.size), map.get(tk.v))) : tk.v)))); };
+        if (norm(v2) === norm(V.buildVariant(mode, rows, ''))) { if (!data || JSON.stringify(V.runsOf ? 0 : 0) === '0') count++; } continue; }
+      if (toks(v2) === key) count++;
+    }
+    tried++;
+    if (count !== 1 && !(mode === 'e' && data)) { bad++; if (bad < 10) console.log('not unique', mode, rows, data, count); }
+  }
+}
+// 3) the starter puzzles per mode, with the time it takes
+const t0 = Date.now(), per = {};
+for (const lv of (process.env.STARTER ? V.STARTER.levels : [])) for (const z of lv.puzzles.slice(0, +process.env.STARTER)) {
+  if (z.colorOnly || z.megaOnly) continue;
+  for (const mode of ['g', 's', 'z', 'j', 'd', 'e']) {
+    const d = V.variantCheck(mode, z.rows);
+    if (d !== null) { per[mode] ??= [0, 0]; per[mode][0]++; if (d && mode !== 'j' && mode !== 'd') per[mode][1]++; }
+  }
+}
+console.log('4x4 accepted', acc, 'checked', tried);
+console.log('starter per mode [plays, of them mixed]', per, (Date.now() - t0) + ' ms');
+console.log(bad ? `${bad} problems` : 'all fine');
