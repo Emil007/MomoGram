@@ -1,6 +1,6 @@
 // Connection to a MomoGram server (server/api.php): accounts, the synced save and the shared pack shelf.
 // The server address is set per device; every profile can log in to its own account.
-import { activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime } from './store';
+import { Mode, activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime } from './store';
 import { sha1 } from './util/files';
 import { replacedPackIds } from './packs/importers/index';
 import { noteCall } from './debug';
@@ -206,7 +206,7 @@ function flush() {
 
 // ---- high scores of everyone on the server (kept for offline use) ----
 export interface ScoreStats { solved: number; week?: number; records?: number; medals: Record<string, number>; packs: Record<string, number>; time: number; points?: number; elo?: number; peak?: number; rated?: number; /** PixELO at the end of each day played (newer servers) */ hist?: Array<[string, number]> }
-export interface Scores { users: Array<ScoreStats & { name: string; modes?: Partial<Record<'normal' | 'mega' | 'color' | 'torus', ScoreStats>>; practice?: Record<string, number>; bonus?: number; total?: number }>; best: Record<string, Array<[string, number, string?, string?, number?]>> }
+export interface Scores { users: Array<ScoreStats & { name: string; modes?: Partial<Record<Mode, ScoreStats>>; practice?: Record<string, number>; bonus?: number; total?: number }>; best: Record<string, Array<[string, number, string?, string?, number?]>> }
 let scoresCache: Scores | null = null, scoresOf = '';
 export function scores(): Scores | null {
   if (!account()) return null;
@@ -230,7 +230,7 @@ export async function deleteUser(name: string) { await call('user_delete', { jso
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
 // ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
-export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any; sure?: boolean }
+export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any; sure?: boolean; mx?: string }
 /** a day's daily puzzles for a mode (each mode has its own) */
 export type DailyDay = { date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> };
 export async function daily(date: string, mode = 'normal'): Promise<DailyDay> {

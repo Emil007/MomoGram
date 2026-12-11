@@ -16,7 +16,8 @@ import { upgradeStoredPack, replacedPackIds } from './packs/importers/index';
 import { torusCandidate, TORUS_GEN } from './game/torus-check';
 import { modesReady, MODE_LETTER, CHECKS } from './game/mode-check';
 import { torusCheck } from './game/torus';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
+import { buildVariant, Variant, VMode } from './game/variants';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
@@ -266,16 +267,19 @@ function logo(): HTMLElement {
     : m === 'color' ? h('span', { class: 'logo-mega logo-color', 'aria-label': 'Color' }, 'COLOR',
       // a few drops of colour that run together into the stamp
       ...[[-26, -14], [30, -12], [-20, 16], [26, 14], [0, -22]].map(([x, y], k) => h('i', { class: 'blob', style: `--bx:${x}px;--by:${y}px;--k:${k + 1}`, 'aria-hidden': 'true' })))
-    : m === 'torus' ? h('span', { class: 'logo-mega logo-torus', 'aria-label': 'Torus' }, 'TORUS') : null;
+    : m === 'torus' ? h('span', { class: 'logo-mega logo-torus', 'aria-label': 'Torus' }, 'TORUS')
+    // the clue-variant modes: their name as the stamp, each with an entrance of its own (style.css)
+    : VARIANT_OF[m] ? h('span', { class: 'logo-mega logo-v logo-' + m, 'aria-label': modeLabel(m) }, ...[...modeLabel(m).toUpperCase()].map((ch, i) => h('i', { style: `--i:${i}` }, ch))) : null;
   // Color mode: every letter of the name in its own colour
   const name = m === 'color' ? h('div', { class: 'logo-name rainbow' }, ...[...'MomoGram'].map((ch, i) => h('span', { style: `--k:${i % 6}` }, ch))) : h('div', { class: 'logo-name' }, 'MomoGram');
-  // a tap on the logo opens your own page (statistics) for this mode
-  return h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('myStats'), 'aria-label': t('myStats'), onClick: () => playerScreen(Sync.account()?.name ?? activeProfile().name, m, true) }, g, h('div', {},
+  // a tap on the logo opens the ring of modes around it
+  const btn: HTMLElement = h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('modePick'), 'aria-label': t('modePick'), onClick: () => modeRing(btn, curMode(), switchTo) }, g, h('div', {},
     // "MEGA" / "COLOR" is a stamp over the name: the logo keeps its size and place in every mode
     h('div', { class: 'logo-text' },
       stamp,
       name,
       h('div', { class: 'tagline' }, t('tagline')))));
+  return btn;
 }
 
 /** points for puzzles solved before points existed (from their medal and times); a little at a time */
@@ -448,13 +452,13 @@ async function backfillPoints() {
 }
 
 /** one switch for the whole game: each tap goes on to the next mode (normal → Mega → Colour → Torus → normal) */
-export const MODES: Mode[] = ['normal', 'mega', 'color', 'torus'];
+export const MODES: Mode[] = ALL_MODES;
 /** a mode's name ("Mega MomoGram" …) */
-export const modeLabel = (v: Mode) => (v === 'mega' ? t('megaOn') : v === 'color' ? t('colorOn') : v === 'torus' ? t('torusOn') : t('megaOff'));
+export const modeLabel = (v: Mode) => (v === 'normal' ? t('megaOff') : t(v + 'On'));
 /** the end of a puzzle id in a mode ("@mega" …) */
-export const modeSuffix = (m: Mode) => (m === 'mega' ? MEGA : m === 'color' ? COLOR : m === 'torus' ? TORUS : '');
+export const modeSuffix = (m: Mode) => (m === 'normal' ? '' : '@' + m);
 /** a game as it is played in a mode */
-export const viewOf = (p: Pack, m: Mode): Pack => (m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : m === 'torus' ? torusView(p) : plainView(p));
+export const viewOf = (p: Pack, m: Mode): Pack => (m === 'mega' ? megaView(p) : m === 'color' ? colorView(p) : m === 'torus' ? torusView(p) : VARIANT_OF[m] ? variantView(p, m) : plainView(p));
 function modeIcon(): Element {
   const box = document.createElement('span');
   box.className = 'ms-icon';
@@ -465,32 +469,77 @@ function modeIcon(): Element {
 }
 /** the home-screen mode button: one tap moves to the next mode. `onPick` receives that next mode. */
 export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLElement {
-  const next = MODES[(MODES.indexOf(m) + 1) % MODES.length];
-  const label = modeLabel;
-  return h('button', { class: 'mode-switch ms-' + m, title: t('megaHelp') + ' → ' + label(next), 'aria-label': label(m) + ' → ' + label(next),
-    onClick: () => onPick(next) },
-    modeIcon(),
-    h('span', { class: 'ms-dots', 'aria-hidden': 'true' }, ...MODES.map(v => h('i', { class: v === m ? 'on' : '' }))));
+  // a tap opens the ring of modes; with a gamepad or the keyboard the ring is gone over with the arrows
+  const b: HTMLElement = h('button', { class: 'mode-switch ms-' + m, title: t('modePick'), 'aria-label': modeLabel(m) + ' · ' + t('modePick'),
+    onClick: () => modeRing(b, m, onPick) },
+    modeIcon(), h('span', { class: 'ms-name' }, modeLabel(m)));
+  return b;
 }
-/** the first switch to a mode sorts every game into it (Colour and Torus check their pictures), which can take a
- *  moment with many games: the button shows the next mode at once and spins, and further taps wait for it */
+/** a mode's sign (tutorial list) */
+export const MODE_GLYPH: Record<Mode, string> = { normal: '▦', mega: 'M', color: '●', torus: '◎', sigma: 'Σ', shuffle: '⇅', zebra: '▥', joker: '?', duo: '⧉', enigma: 'A?' };
+/** a mode's picture for the mode picker: a little board showing what is special about its numbers (48 × 48) */
+const MODE_ART: Record<Mode, string> = (() => {
+  const cell = (x: number, y: number, on: boolean, s = 9) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="1.5" fill="${on ? '#fff' : 'rgba(255,255,255,.22)'}"/>`;
+  const grid = (on: string[], x0 = 13, y0 = 13) => on.map((r, y) => [...r].map((c, x) => cell(x0 + x * 11, y0 + y * 11, c === '#')).join('')).join('');
+  const txt = (x: number, y: number, v: string, size = 10, fill = '#fff', extra = '') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" fill="${fill}" text-anchor="middle" ${extra}>${v}</text>`;
+  return {
+    normal: grid(['#.#', '###', '.#.']) + txt(6, 21, '1') + txt(6, 32, '3') + txt(18, 9, '2') + txt(29, 9, '2') + txt(40, 9, '1'),
+    mega: grid(['.##', '.##', '#..']) + `<rect x="1" y="12" width="10" height="21" rx="3" fill="none" stroke="#fff" stroke-width="1.6"/>` + txt(6, 26, '4'),
+    color: [['#ff5a4e', 0, 0], ['#ffd23a', 1, 0], ['#ffd23a', 2, 0], ['#3ccf6e', 0, 1], ['#4aa3ff', 1, 1], ['#4aa3ff', 2, 1], ['#3ccf6e', 0, 2], ['#ff5a4e', 2, 2]].map(([c, x, y]) => `<rect x="${7 + +x * 12}" y="${7 + +y * 12}" width="10" height="10" rx="2" fill="${c}"/>`).join(''),
+    torus: grid(['#..', '...', '#..'], 9, 9) + `<path d="M40 14a14 14 0 1 1-6-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M33 3l2 6-6 1" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+    sigma: txt(24, 25, 'Σ', 22) + `<circle cx="13" cy="37" r="7" fill="none" stroke="#fff" stroke-width="1.8"/>` + txt(13, 41, '4', 9) + `<rect x="28" y="30" width="14" height="14" rx="2" fill="none" stroke="#fff" stroke-width="1.8"/>` + txt(35, 41, '6', 9),
+    shuffle: txt(9, 16, '3') + txt(24, 16, '1') + txt(39, 16, '2') + `<path d="M9 22c0 10 30 6 30 16M39 22c0 10-30 6-30 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M35 35l4 4 4-4M5 35l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    zebra: `<rect x="3" y="18" width="12" height="12" rx="2" fill="#fff"/><rect x="18" y="17" width="12" height="14" rx="3" fill="#ffd21a"/>` + txt(24, 28, '2', 10, '#1b1b1b') + `<rect x="33" y="18" width="12" height="12" rx="2" fill="#fff"/>`,
+    joker: `<rect x="12" y="6" width="24" height="36" rx="4" fill="#fff" transform="rotate(-8 24 24)"/>` + txt(24, 32, '?', 22, '#c22e1d', 'transform="rotate(-8 24 24)"'),
+    duo: grid(['##.', '.##'], 17, 13) + `<rect x="1" y="11" width="13" height="23" rx="4" fill="none" stroke="#fff" stroke-width="1.6"/>` + txt(7.5, 21, '2', 8) + txt(7.5, 30, '2', 8),
+    enigma: `<rect x="5" y="9" width="17" height="17" rx="3" fill="rgba(255,255,255,.15)" stroke="#ffd76a" stroke-width="1.6"/><rect x="26" y="9" width="17" height="17" rx="3" fill="rgba(255,255,255,.15)" stroke="#ffd76a" stroke-width="1.6"/>` + txt(13.5, 22, 'A', 12, '#ffd76a') + txt(34.5, 22, 'B', 12, '#ffd76a') + txt(24, 42, 'A = ?', 9, '#fff'),
+  };
+})();
+export const modeArt = (m: Mode) => { const s = document.createElement('span'); s.className = 'mode-art'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<svg viewBox="0 0 48 48" width="48" height="48" font-family="Nunito, system-ui, sans-serif">${MODE_ART[m]}</svg>`; return s; };
+/**
+ * The mode picker (a tap on the logo or a mode switch): a sheet with a card per mode – its picture, name and what it
+ * is about. The cards come out of where it was opened.
+ */
+export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void) {
+  const r = anchor.getBoundingClientRect();
+  const close = () => { wrap.classList.remove('in'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
+  const pick = (m: Mode) => { close(); if (m !== cur) setTimeout(() => onPick(m), 120); };
+  let n = 0;
+  const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
+    onClick: (e: Event) => { e.stopPropagation(); pick(m); } },
+    modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null);
+  const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': t('modePick'), onClick: (e: Event) => e.stopPropagation(),
+    style: `--ox:${r.left + r.width / 2}px;--oy:${r.top + r.height / 2}px` },
+    h('div', { class: 'mp-head' }, h('h2', {}, t('modePick')), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
+    h('div', { class: 'mp-grid' }, ...MODES.map(card)));
+  const wrap = h('div', { class: 'mode-pick', onClick: close }, sheet);
+  const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card')];
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); close(); return; }
+    const at = cards.indexOf(document.activeElement as HTMLElement), cols = innerWidth >= 700 ? 5 : 2;
+    const go = (d: number) => { e.preventDefault(); cards[Math.max(0, Math.min(cards.length - 1, at + d))]?.focus(); };
+    if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowDown') go(cols); if (e.key === 'ArrowUp') go(-cols);
+  };
+  addEventListener('keydown', key, true);
+  (wrap as any).dismiss = close;
+  document.body.append(wrap);
+  requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); cards[MODES.indexOf(cur)]?.focus({ preventScroll: true }); }));
+}
 let switching = false;
-function megaSwitch(): HTMLElement {
-  const btn = modeSwitchButton(curMode(), next => {
-    if (switching) return;
-    switching = true;
-    if (curMode() === 'torus') takeLogoRoll();
-    const shown = modeSwitchButton(next, () => {});
-    shown.classList.add('busy');
-    btn.replaceWith(shown);
-    // two frames: the new button is on screen before the work starts
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      try { setMode(next); home(); } finally { switching = false; }
-      if (next === 'torus') enterTorus(); else if (next !== 'normal') offerTutorial(next);
-    }));
-  });
-  return btn;
+/** the home screen's switch to another mode (the logo's ring and the mode button both come here) */
+function switchTo(next: Mode) {
+  if (switching || next === curMode()) return;
+  switching = true;
+  if (curMode() === 'torus') takeLogoRoll();
+  const btn = document.querySelector('.home .mode-switch');
+  if (btn) { const shown = modeSwitchButton(next, () => {}); shown.classList.add('busy'); btn.replaceWith(shown); }
+  // two frames: the new button is on screen before the work starts
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try { setMode(next); home(); } finally { switching = false; }
+    if (next === 'torus') enterTorus(); else if (next !== 'normal') offerTutorial(next);
+  }));
 }
+function megaSwitch(): HTMLElement { return modeSwitchButton(curMode(), switchTo); }
 
 // ---------------------------------------------------------------- home: the game library
 
@@ -532,7 +581,7 @@ export function countPack(pack: Pack): [number, number] {
 let knownPuzzleMap: Map<string, Set<string>> = new Map();
 function refreshKnownPuzzles() {
   const m = new Map<string, Set<string>>();
-  for (const p of [STARTER, ...ctx.packs]) m.set(p.id, new Set(p.levels.flatMap(l => l.puzzles.map(z => z.id.replace(/@(mega|color|torus)$/, '')))));
+  for (const p of [STARTER, ...ctx.packs]) m.set(p.id, new Set(p.levels.flatMap(l => l.puzzles.map(z => z.id.replace(MODE_SUFFIX_RE, '')))));
   knownPuzzleMap = m;
   setKnownPuzzles(() => knownPuzzleMap);
 }
@@ -812,6 +861,8 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
     if (pr.best !== undefined) tile.append(h('em', {}, formatTime(pr.best)));
     tile.append(h('span', { class: 'num' }, String(i + 1)));
     if (p.exclusive) tile.append(h('span', { class: 'excl', title: t('exclusive', { r: p.exclusive }) }, p.exclusive));
+    // a mixed puzzle of a clue-variant mode: some lines show their plain numbers (or letters are given)
+    if (isMixed(p)) tile.append(h('span', { class: 'mixed-mark', title: t('mixedHelp') }, '½'));
     if (getBoard(pack.id, lv.id, p.id)) tile.append(h('span', { class: 'inprogress', title: t('continue') }, '✎'));
     if (pr.medal) tile.append(medalEl(pr.medal));
     else if (pr.underLimit) tile.append(h('span', { class: 'star', title: '< 60:00' }, '★'));
@@ -865,7 +916,7 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
   const home = opid === pack.id ? original(pack) : [STARTER, ...ctx.packs].find(p => p.id === opid);
   // the mode from the puzzle shown (a daily puzzle's origin may not carry it)
   const mode = modeSuffix(modeOf(pz.id));
-  const zid = ozid.replace(/@(mega|color|torus)$/, '') + mode;
+  const zid = ozid.replace(MODE_SUFFIX_RE, '') + mode;
   const id = home ? shortId(home, zid) : `${packCode(opid)}#?`;
   return h('small', { class: 'pid', title: `${opid}/${zid}` }, id);
 }
@@ -1210,6 +1261,56 @@ function modeSet(p: Pack, m: 'color' | 'torus'): Set<PackPuzzle> {
   const yes = String(TORUS_GEN) + '+';
   return new Set(all.filter(m === 'color' ? (z => !!z.colorGame && !z.megaOnly) : (z => !!z.torus?.startsWith(yes) && torusCandidate(z))));
 }
+/**
+ * The clue-variant modes (Sigma, Shuffle, Zebra, Joker, Duo, Enigma: game/variants.ts): the puzzles the importer
+ * marked for the mode, played with the mode's clues. A mixed puzzle (some lines with their plain numbers, or given
+ * letters) is marked in the list.
+ */
+export const VARIANT_OF: Partial<Record<Mode, VMode>> = { sigma: 'g', shuffle: 's', zebra: 'z', joker: 'j', duo: 'd', enigma: 'e' };
+const variantViews = new Map<Mode, WeakMap<Pack, Pack>>();
+export function variantView(p: Pack, m: Mode): Pack {
+  const letter = VARIANT_OF[m]!;
+  let cache = variantViews.get(m);
+  if (!cache) variantViews.set(m, cache = new WeakMap());
+  let v = cache.get(p);
+  if (!v) {
+    const sfx = '@' + m;
+    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.megaOnly && !z.colorOnly && !!z.modes?.includes(letter)).map(z => ({ ...z, mega: undefined, id: z.id + sfx, origin: z.origin && z.origin + sfx })) }))) };
+    cache.set(p, v); originals.set(v, p);
+  }
+  return v;
+}
+/** the clues a puzzle is played with in its mode (null: the plain ones) */
+export function variantOfPz(pz: PackPuzzle): Variant | null {
+  const letter = VARIANT_OF[modeOf(pz.id)];
+  return letter ? buildVariant(letter, pz.rows, pz.mx?.[letter] ?? '') : null;
+}
+/**
+ * Enigma: a chip per letter ("A = ?"); a tap opens the lengths to note for it (the board shows the note beside the
+ * letter, and the logic hints use it). Given letters are fixed.
+ */
+export function decoderBar(board: Board, changed: () => void): HTMLElement {
+  const L = board.variant!.letters!, max = Math.max(board.w, board.h);
+  const bar = h('div', { class: 'palette decoder', 'aria-label': t('enigmaNotes') });
+  const draw = () => bar.replaceChildren(...L.name.map((name, id) => {
+    const val = L.given[id] ? L.len[id] : board.decoder.get(id);
+    return h('button', { class: 'swatch letter' + (L.given[id] ? ' given' : val ? ' noted' : ''), disabled: L.given[id] ? true : undefined,
+      title: L.given[id] ? t('enigmaGiven') : t('enigmaNote'),
+      onClick: () => {
+        const used = new Set([...board.decoder.entries()].filter(([k]) => k !== id).map(([, v]) => v).concat(L.len.filter((_, k) => L.given[k])));
+        panel((box, close) => {
+          box.append(h('h3', {}, `${name} = ?`), h('div', { class: 'decoder-pick' },
+            ...Array.from({ length: max }, (_, i) => i + 1).map(n => h('button', { class: 'btn' + (board.decoder.get(id) === n ? ' primary' : '') + (used.has(n) ? ' used' : ''),
+              onClick: () => { board.noteLetter(id, n); close(); draw(); changed(); } }, String(n))),
+            h('button', { class: 'btn ghost', onClick: () => { board.noteLetter(id, 0); close(); draw(); changed(); } }, '–')));
+        });
+      } }, h('b', {}, name), h('span', {}, '=' + (val ?? '?')));
+  }));
+  draw();
+  return bar;
+}
+/** a puzzle whose clues are mixed with plain lines (or with given letters) in its mode */
+export const isMixed = (pz: PackPuzzle) => { const l = VARIANT_OF[modeOf(pz.id)]; return !!l && l !== 'j' && l !== 'd' && !!pz.mx?.[l]; };
 export const TORUS = '@torus';
 /** Torus mode: the puzzles whose picture the torus numbers lead to without guessing (game/torus-check.ts) */
 const torusViews = new WeakMap<Pack, Pack>();
@@ -1236,6 +1337,7 @@ function colorBadge(pz: PackPuzzle): HTMLElement | null {
 /** where a Mega puzzle's mega numbers come from: the game itself, or MomoGram */
 function megaBadge(pz: PackPuzzle): HTMLElement | null {
   if (pz.id.endsWith(COLOR)) return colorBadge(pz);
+  if (VARIANT_OF[modeOf(pz.id)]) return isMixed(pz) ? h('p', { class: 'mega-src src-momo', title: t('mixedHelp') }, '½ ' + t('mixed')) : null;
   if (pz.id.endsWith(TORUS)) return h('p', { class: 'mega-src src-momo', title: t('torusByMomoHelp') }, '↻ ' + t('torusByMomo'));
   if (!pz.id.endsWith(MEGA)) return null;
   const own = !!pz.mega, none = !own && !megaPairsOf(pz);
@@ -1357,7 +1459,7 @@ function packColors(pack: Pack | null, exact = false, key?: string): ThemeColors
   const pal = designPalette(d);
   if (!pal) return null;
   const c = themeColors(pal);
-  const sp = skins.get(d.pack.id.replace(/@(mega|color|torus)$/, ''));
+  const sp = skins.get(d.pack.id.replace(MODE_SUFFIX_RE, ''));
   if (sp) c.board = { ...c.board, sprites: sp };
   return c;
 }
@@ -1605,7 +1707,7 @@ async function daily(date = dayKey(new Date())) {
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
         if (!mine) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
         const w = Math.max(...e.rows.map(r => r.length));
-        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}),
+        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}), ...(typeof e.mx === 'string' && VARIANT_OF[mode] ? { mx: { [VARIANT_OF[mode]!]: e.mx } } : {}),
           id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
           from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
       }).filter(playable).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
@@ -1700,7 +1802,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   // Easy start into a Platinum solve, nor leave a Hard trial layer on a board that has no trial button)
   const saved = (restore as any)?.rules;
   const rules: PlayRules = saved === 'easy' || saved === 'normal' || saved === 'free' ? saved : rulesFor(lv);
-  const board = new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS));
+  const board = new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS), variantOfPz(pz));
   if (restore) board.restore(restore); else board.crossEmptyLines();
   // a trial layer only exists on Hard (older saves didn't keep their rules): drop it elsewhere, it could never be kept
   if (rules !== 'free' && board.trial) board.discardTrial();
@@ -1836,7 +1938,10 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     });
   };
   if (palette) tools.prepend(palette);
-  screen(h('div', { class: 'play side-bottom' + (settings.toolsRight ? ' tools-right' : '') + (palette ? ' colored' : '') }, top, boardWrap, tools));
+  // Enigma: the notes for the letters, with the tools (where the colour palette goes)
+  const decoder = board.variant?.letters ? decoderBar(board, () => { view.invalidate(); board.rec?.('n'); }) : null;
+  if (decoder) tools.prepend(decoder);
+  screen(h('div', { class: 'play side-bottom' + (settings.toolsRight ? ' tools-right' : '') + (palette || decoder ? ' colored' : '') }, top, boardWrap, tools));
   const colors = packColors(pack);
 
   // finished lines (all clue numbers greyed): a soft chime for each new one
@@ -2318,7 +2423,11 @@ export function tutorialsScreen() {
     h('section', { class: 'opt-card' }, h('h2', {}, t('colorOn')),
       item('🎓', t('tutorialColor'), () => tutorialScreen(back, 'color')), item('🧠', techniqueTitle('colorAdvanced'), () => techniqueScreen(back, 'colorAdvanced'))),
     h('section', { class: 'opt-card' }, h('h2', {}, t('torusOn')),
-      item('🎓', t('tutorialTorus'), () => tutorialScreen(back, 'torus')), item('🧠', techniqueTitle('torusAdvanced'), () => techniqueScreen(back, 'torusAdvanced')))));
+      item('🎓', t('tutorialTorus'), () => tutorialScreen(back, 'torus')), item('🧠', techniqueTitle('torusAdvanced'), () => techniqueScreen(back, 'torusAdvanced'))),
+    // the clue-variant modes: one lesson each
+    ...(['sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'] as const).map(m => h('section', { class: 'opt-card' }, h('h2', {}, MODE_GLYPH[m] + ' ' + modeLabel(m)),
+      h('p', { class: 'fine left' }, t(m + 'Help')),
+      item('🎓', t('tutorialOf', { mode: modeLabel(m) }), () => tutorialScreen(back, m))))));
 }
 
 /** the server: its address (this device), and the active profile's account there */
@@ -2767,7 +2876,7 @@ async function designGallery(body: HTMLElement, io: IntersectionObserver) {
 
 /** a picture of a puzzle's board, half solved (filled and crossed cells, greyed clues), in its game's look (or in `design`'s; null: MomoGram's) */
 async function boardShot(pack: Pack, pz: PackPuzzle, design?: Design | null): Promise<HTMLImageElement> {
-  const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS));
+  const board = new Board(pz.rows, 'free', megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith(TORUS), variantOfPz(pz));
   for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) {
     if (y >= board.h / 2 && (x + y) % 3) continue;
     board.cells[y * board.w + x] = board.solution[y * board.w + x] ? FILL : CROSS;

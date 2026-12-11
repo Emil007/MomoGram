@@ -1,5 +1,6 @@
 // Practice: little games with random puzzles from the player's games, in the mode that is on.
 import { Audio as Snd } from '../audio';
+import { variantCheck } from '../game/variants';
 import { Board, CROSS, EMPTY, FILL, formatTime } from '../game/board';
 import { colorOf, inkOn } from '../game/color';
 import { BoardView } from '../game/view';
@@ -10,7 +11,7 @@ import { practiceBests, recordPractice, settings } from '../store';
 import { message } from './dialog';
 import { libPrefs } from './library';
 import { icon } from './icons';
-import { ctx, colorOfPz, curMode, fromText, h, header, home, megaPairsOf, modeLabel, modeSuffix, screen, themeRoot, toolSwitchArt, tutorialsScreen, viewOf } from '../app';
+import { VARIANT_OF, variantOfPz, ctx, colorOfPz, curMode, fromText, h, header, home, megaPairsOf, modeLabel, modeSuffix, screen, themeRoot, toolSwitchArt, tutorialsScreen, viewOf } from '../app';
 
 // ---------------------------------------------------------------- practice
 // Small games with random puzzles from your own games, in the mode that is on (Normal, Mega or Color). Nothing here
@@ -49,7 +50,7 @@ export function practiceScreen(back: () => void = home) {
 }
 
 /** a board for a puzzle in the mode it comes from (its id says: "@mega", "@color", "@torus" or neither) */
-const practiceBoard = (pz: PackPuzzle, rules: 'easy' | 'free') => new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith('@torus'));
+const practiceBoard = (pz: PackPuzzle, rules: 'easy' | 'free') => new Board(pz.rows, rules, megaPairsOf(pz), colorOfPz(pz), pz.id.endsWith('@torus'), variantOfPz(pz));
 type Step = [number, number, number]; // cell, FILL or CROSS, colour
 /**
  * Solve with line logic (each line on its own, Mega pairs and colours included): the passes, each one the cells
@@ -119,6 +120,9 @@ function sprintPuzzle(): { pz: PackPuzzle; passes: Step[][]; from: string } {
     const pz: PackPuzzle = { id: 'sprint' + (sprintN++) + modeSuffix(m), width: 5, height: 5, rows,
       ...(m === 'color' ? { color: { palette: pal, rows: grid.map(r => r.map(v => (v ? String(v - 1) : '.')).join('')) } } : {}) } as PackPuzzle;
     if (m === 'color' && !colorOf(pz)) continue;
+    // a clue-variant mode: the picture must play in it (and gets its data, as the importer would give it)
+    const vl = VARIANT_OF[m];
+    if (vl) { const d = variantCheck(vl, rows); if (d === null) continue; if (d) pz.mx = { [vl]: d }; }
     const passes = practiceSolve(pz);
     if (passes) return { pz, passes, from: '' };
   }

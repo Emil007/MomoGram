@@ -148,9 +148,13 @@ export interface PuzzleProgress {
   bonus?: number;
 }
 
-/** Mega, Colour and Torus puzzles are games of their own: progress, points and PixELO are counted apart */
-export type Mode = 'normal' | 'mega' | 'color' | 'torus';
-export const modeOf = (puzzleKey: string): Mode => (puzzleKey.endsWith('@mega') ? 'mega' : puzzleKey.endsWith('@color') ? 'color' : puzzleKey.endsWith('@torus') ? 'torus' : 'normal');
+/** Every mode's puzzles are games of their own: progress, points and PixELO are counted apart. A puzzle's id in a
+ *  mode ends in "@<mode>" ("@mega", "@sigma", …). */
+export type Mode = 'normal' | 'mega' | 'color' | 'torus' | 'sigma' | 'shuffle' | 'zebra' | 'joker' | 'duo' | 'enigma';
+export const ALL_MODES: Mode[] = ['normal', 'mega', 'color', 'torus', 'sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'];
+/** the end of a puzzle id that names its mode */
+export const MODE_SUFFIX_RE = /@(mega|color|torus|sigma|shuffle|zebra|joker|duo|enigma)$/;
+export const modeOf = (puzzleKey: string): Mode => (puzzleKey.match(MODE_SUFFIX_RE)?.[1] as Mode | undefined) ?? 'normal';
 
 // ---- time: a MomoGram server's clock, when there is one (a device with a wrong clock must not win every merge) ----
 let clockOffset = Number(localStorage.getItem('momogram.clockOffset') || 0) || 0;
@@ -628,7 +632,7 @@ export function puzzleCounts(packId: string, puzzleId: string): boolean {
   if (packId === 'daily') return false;
   const ids = knownPuzzles?.().get(packId);
   if (!ids) return true;
-  return ids.has(puzzleId.replace(/@(mega|color|torus)$/, ''));
+  return ids.has(puzzleId.replace(MODE_SUFFIX_RE, ''));
 }
 
 export interface SaveFile {
@@ -723,7 +727,7 @@ function packsOf(p: ProgressMap): SaveFile['packs'] {
   if (known) for (const [id, pk] of Object.entries(out)) {
     const ids = known.get(id);
     if (!ids) continue;
-    const gone = Object.keys(pk.progress).filter(z => !ids.has(z.replace(/@(mega|color|torus)$/, '')));
+    const gone = Object.keys(pk.progress).filter(z => !ids.has(z.replace(MODE_SUFFIX_RE, '')));
     if (gone.length) pk.gone = gone;
   }
   return out;

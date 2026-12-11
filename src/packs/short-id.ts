@@ -1,3 +1,4 @@
+import { MODE_SUFFIX_RE } from '../store';
 // Short puzzle ids for people: "PE1#245" = the pack's code, then the puzzle's number in its pack (1 = the first
 // puzzle of the first level, counted through the levels in order). Players can quote them, and they make a puzzle
 // easy to find when debugging. Mega and Colour puzzles add "M" / "C". Only shown, never stored: progress keeps
@@ -30,10 +31,14 @@ export function puzzleNumber(pack: Pack, puzzleId: string): number {
   return m.get(puzzleId) ?? 0;
 }
 
-/** "PE1#245", "PE1#245M" for its Mega version (C: Colour, T: Torus); `puzzleId` may carry the mode suffix ("@mega" / "@color" / "@torus") */
+/** a mode's letter in short ids */
+const MODE_MARK: Record<string, string> = { mega: 'M', color: 'C', torus: 'T', sigma: 'Σ', shuffle: 'S', zebra: 'Z', joker: 'J', duo: 'D', enigma: 'E' };
+/** "PE1#245", "PE1#245M" for its Mega version (C: Colour, T: Torus, Σ Sigma, S Shuffle, Z Zebra, J Joker, D Duo,
+ *  E Enigma); `puzzleId` may carry the mode suffix ("@mega", …) */
 export function shortId(pack: Pack, puzzleId: string): string {
-  const mode = puzzleId.endsWith('@mega') ? 'M' : puzzleId.endsWith('@color') ? 'C' : puzzleId.endsWith('@torus') ? 'T' : '';
-  const base = puzzleId.replace(/@(mega|color|torus)$/, '');
+  const m = puzzleId.match(MODE_SUFFIX_RE);
+  const mode = m ? MODE_MARK[m[1]] ?? '' : '';
+  const base = puzzleId.replace(MODE_SUFFIX_RE, '');
   const n = puzzleNumber(pack, base);
   return `${packCode(pack.id)}#${n || '?'}${mode}`;
 }

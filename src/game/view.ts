@@ -1,4 +1,5 @@
 // Canvas view of a puzzle: clues pinned to the edges, zoom/pan for large grids, mouse/touch/keyboard/gamepad input.
+import type { Tok } from './variants';
 import { bandSlots } from './mega';
 import { Board, CROSS, EMPTY, FILL, MARK, Cell, blank } from './board';
 import { inkOn } from './color';
@@ -284,6 +285,7 @@ export class BoardView {
     const b = this.board;
     // a pair of lines (Mega) needs one place per slot of its clue
     const len = (band: ReturnType<Board['rowBand']>, c: number[], wide: boolean) => (band ? Math.ceil(slotUnits(bandSlots(band), wide).total) : c.length);
+    if (b.variant) return { r: Math.max(1, ...b.variant.rowTok.map(t => t.length)), c: this.rowsOnly ? 0 : Math.max(1, ...b.variant.colTok.map(t => t.length)) };
     return { r: Math.max(1, ...b.rowClues.map((c, y) => len(b.rowBand(y), c, true))), c: this.rowsOnly ? 0 : Math.max(1, ...b.colClues.map((c, x) => len(b.colBand(x), c, false))) };
   }
 
@@ -1010,9 +1012,48 @@ export class BoardView {
       ctx.restore();
       clueNum(n, cx, cy + 1, col, st);
     };
+    // a clue variant's token (game/variants.ts): a number, in a circle (two blocks) or a square (three or more), a gap
+    // (inverted), a joker "?", a letter (with the player's note for it) or the "sorted" mark
+    const V = b.variant;
+    const tok = (tk: Tok, x: number, y: number, col: string, st: 'n' | 'd' | 'c', wide: number, tall: number) => {
+      const r = Math.min(wide, tall) * 0.5;
+      ctx.save();
+      switch (tk.s) {
+        case 'n': ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = T.clueArea ?? T.bg; ctx.fillText(tk.v, x, y); break;
+        case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
+        case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.6; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
+        case 'e': {
+          ctx.fillStyle = col; ctx.fillText(tk.v, x, y);
+          // the length the player noted for this letter (or the given one), small at its lower right
+          const id = V!.letters!.name.indexOf(tk.v), note = V!.letters!.given[id] ? V!.letters!.len[id] : b.decoder.get(id);
+          if (note) { ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.5)}px`); ctx.fillStyle = V!.letters!.given[id] ? col : T.hint; ctx.fillText(String(note), x + wide * 0.36, y + tall * 0.3); }
+          break;
+        }
+      }
+      ctx.restore();
+    };
+    /** Duo: a bracket round the pool of a pair of lines */
+    const pairBox = (x0: number, y0: number, bw: number, bh: number, col: string) => {
+      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1, cs / 16);
+      ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, Math.min(bw, bh) * 0.2); ctx.stroke(); ctx.restore();
+    };
     // include one cell past the scroll edge so mega pairs that straddle the viewport still draw full boxes
     const cx0 = Math.max(0, vx0 - 1), cy0 = Math.max(0, vy0 - 1);
     for (let x = cx0; x < (this.rowsOnly ? cx0 : vx1); x++) {
+      if (V) {
+        const p = V.colPair[x];
+        if (p >= 0 && p !== x && x !== cx0) continue;
+        const x0 = p >= 0 ? p : x, toks = V.colTok[x0], done = b.colDone(x0)[0] ?? false, blue = this.logicHints && b.colCanProgress(x0);
+        const cue = x0 === cueX || (p >= 0 && x0 + 1 === cueX);
+        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
+        const cx = p >= 0 ? ox + (x0 + 1) * cs : ox + x0 * cs + cs / 2;
+        if (p >= 0) pairBox(ox + x0 * cs + 2, this.clueH - gap - toks.length * stepV - 2, cs * 2 - 4, toks.length * stepV + 2, col);
+        toks.forEach((tk, k) => tok(tk, cx, this.clueH - gap - (toks.length - k - 0.5) * stepV + 1, col, st, cs * 0.86, stepV * 0.92));
+        continue;
+      }
       const band = b.colBand(x);
       if (band) {
         if (b.colPair[x] !== x && x !== cx0) continue; // drawn with the pair's first column
@@ -1046,6 +1087,17 @@ export class BoardView {
     if (cueY >= 0 && (this.spin || !T.clueFocusBg)) { ctx.fillStyle = this.spin ? T.roulette : T.hl; ctx.fillRect(0, oy + cueY * cs, this.clueW, cs); }
     const stepH = Math.min(cc * 0.62, 26, fs * 1.05);
     for (let y = cy0; y < vy1; y++) {
+      if (V) {
+        const p = V.rowPair[y];
+        if (p >= 0 && p !== y && y !== cy0) continue;
+        const y0 = p >= 0 ? p : y, toks = V.rowTok[y0], done = b.rowDone(y0)[0] ?? false, blue = this.logicHints && b.rowCanProgress(y0);
+        const cue = y0 === cueY || (p >= 0 && y0 + 1 === cueY);
+        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
+        const cy = p >= 0 ? oy + (y0 + 1) * cs : oy + y0 * cs + cs / 2;
+        if (p >= 0) pairBox(this.clueW - gap - toks.length * stepH - 2, oy + y0 * cs + 2, toks.length * stepH + 2, cs * 2 - 4, col);
+        toks.forEach((tk, k) => tok(tk, this.clueW - gap - (toks.length - k - 0.5) * stepH, cy + 1, col, st, stepH * 0.92, cs * 0.86));
+        continue;
+      }
       const band = b.rowBand(y);
       if (band) {
         if (b.rowPair[y] !== y && y !== cy0) continue;

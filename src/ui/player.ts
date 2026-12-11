@@ -5,7 +5,7 @@ import { formatTime } from '../game/board';
 import { t } from '../i18n';
 import { pickAny, pickText, Pack } from '../packs/format';
 import { shortId } from '../packs/short-id';
-import { Medal, MEDALS, Mode, activeProfile, bonusTotal, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
+import { ALL_MODES, Medal, MEDALS, Mode, activeProfile, bonusTotal, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
 import { PRACTICE_GAMES, practiceScoreText } from './practice';
 import * as Sync from '../sync';
 import { RULES_OF, findPuzzle, h, header, home, medalEl, modeSwitchButton, packLang, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks, viewOf } from '../app';
@@ -69,7 +69,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
 
     const totalLine = () => {
       const bonus = self ? bonusTotal(m) : (u?.modes?.[m] as { bonus?: number } | undefined)?.bonus ?? 0;
-      const total = self ? (['normal', 'mega', 'color', 'torus'] as Mode[]).reduce((a, k) => a + localStats(k).points, 0) + bonus : u?.total;
+      const total = self ? ALL_MODES.reduce((a, k) => a + localStats(k).points, 0) + bonus : u?.total;
       return [total !== undefined ? t('pointsTotal', { n: total }) : '', bonus ? t('bonusLine', { n: bonus }) : ''].filter(Boolean).join(' · ');
     };
     // ---- the numbers

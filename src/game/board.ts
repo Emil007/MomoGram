@@ -2,6 +2,7 @@
 import { MegaPairs, BandItem, bandItems, analyzeBand, pairOf } from './mega';
 import { ColorPuzzle, ColorClue, colorClues, colorLine } from './color';
 import { torusClue, torusLine } from './torus';
+import { Variant, analyzeRule, analyzePair, Domains } from './variants';
 
 export const EMPTY = 0, FILL = 1, CROSS = 2;
 /** a note of the player's own: counts as empty for everything, stays while the rest of the board is played */
@@ -21,7 +22,7 @@ export function lineClues(line: ArrayLike<boolean | number>): number[] {
   return out;
 }
 
-export interface BoardSnapshot { cells: number[]; trial: number[] | null; colors?: number[]; trialColors?: number[] | null; mistakes: number; elapsedMs: number; penaltyMs: number; hintRow: number; hintCol: number }
+export interface BoardSnapshot { cells: number[]; trial: number[] | null; colors?: number[]; trialColors?: number[] | null; mistakes: number; elapsedMs: number; penaltyMs: number; hintRow: number; hintCol: number; notes?: Array<[number, number]> }
 
 export class Board {
   readonly w: number;
@@ -60,7 +61,12 @@ export class Board {
   /** Torus puzzles: rows and columns wrap around, their numbers are the blocks around the line (game/torus.ts) */
   readonly torus: boolean;
 
-  constructor(rows: string[], rules: 'easy' | 'normal' | 'free', mega: MegaPairs | null = null, color: ColorPuzzle | null = null, torus = false) {
+  /** the clue variants (Sigma, Shuffle, Zebra, Joker, Duo, Enigma: game/variants.ts): what the numbers tell */
+  readonly variant: Variant | null;
+  /** Enigma: the lengths the player has written down for the letters (letter id → length) */
+  decoder = new Map<number, number>();
+
+  constructor(rows: string[], rules: 'easy' | 'normal' | 'free', mega: MegaPairs | null = null, color: ColorPuzzle | null = null, torus = false, variant: Variant | null = null) {
     this.h = rows.length;
     this.w = rows[0].length;
     this.rules = rules;
@@ -85,8 +91,9 @@ export class Board {
       mega = null;
     }
     this.mega = mega && (mega.rows.length || mega.cols.length) ? mega : null;
-    this.rowPair = pairOf(this.mega?.rows, this.h);
-    this.colPair = pairOf(this.mega?.cols, this.w);
+    this.variant = variant && !color && !this.mega && !this.torus && variant.w === this.w && variant.h === this.h ? variant : null;
+    this.rowPair = this.variant ? this.variant.rowPair : pairOf(this.mega?.rows, this.h);
+    this.colPair = this.variant ? this.variant.colPair : pairOf(this.mega?.cols, this.w);
     for (const y of this.mega?.rows ?? []) if (this.rowPair[y] === y) this.bands.set('r' + y, bandItems(this.rowOf(this.solution, y), this.rowOf(this.solution, y + 1)));
     for (const x of this.mega?.cols ?? []) if (this.colPair[x] === x) this.bands.set('c' + x, bandItems(this.colOf(this.solution, x), this.colOf(this.solution, x + 1)));
   }
@@ -270,6 +277,18 @@ export class Board {
       li = analyzeColorLine(kind === 'r' ? this.rowColorClues[k] : this.colColorClues[k], xs.map(([x, y]) => this.at(x, y)), xs.map(([x, y]) => this.colorAt(x, y)), this.color.palette.length);
       this.cache.set(key, li);
     }
+    if (!li && this.variant) {
+      const cells = kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, k)) : [...Array(this.h)].map((_, y) => this.at(k, y));
+      const rule = (kind === 'r' ? this.variant.rows : this.variant.cols)[k];
+      const r = analyzeRule(rule, cells, this.letterDomains());
+      // done: the filled cells alone already are what the clue says
+      const whole = analyzeRule(rule, cells.map(v => (v === FILL ? FILL : CROSS)), this.letterDomains()).feasible;
+      const n = (kind === 'r' ? this.variant.rowTok : this.variant.colTok)[k].length;
+      let progress = false;
+      if (r.feasible) for (let i = 0; i < cells.length && !progress; i++) if (blank(cells[i]) && (!r.canFill[i] || !r.canEmpty[i])) progress = true;
+      li = { feasible: r.feasible, done: Array(Math.max(1, n)).fill(whole), progress };
+      this.cache.set(key, li);
+    }
     if (!li) {
       const cells = kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, k)) : [...Array(this.h)].map((_, y) => this.at(k, y));
       li = (this.torus ? analyzeTorusLine : analyzeLine)(kind === 'r' ? this.rowClues[k] : this.colClues[k], cells);
@@ -277,10 +296,30 @@ export class Board {
     }
     return li;
   }
+  /** Enigma: what each letter can be for the line analysis (given letters, then the player's notes, else any) */
+  private letterDomains(): Domains | undefined {
+    const L = this.variant?.letters;
+    if (!L) return undefined;
+    const any = Array.from({ length: Math.max(this.w, this.h) }, (_, i) => i + 1);
+    return id => (L.given[id] ? [L.len[id]] : this.decoder.has(id) ? [this.decoder.get(id)!] : any);
+  }
+  /** Enigma: the player notes a length for a letter (0 clears it) */
+  noteLetter(id: number, len: number) { if (len > 0) this.decoder.set(id, len); else this.decoder.delete(id); this.touch(); }
   /** a pair of lines (Mega): one analysis for both, with one "done" per number of the pair */
   private band(kind: 'r' | 'c', first: number): LineInfo {
     const key = kind + first;
     let li = this.cache.get(key);
+    const pool = this.variant?.pools.get(key);
+    if (!li && pool) {
+      const cur = (l: number) => (kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, l)) : [...Array(this.h)].map((_, y) => this.at(l, y)));
+      const a = cur(first), b = cur(first + 1);
+      const r = analyzePair(pool, a, b);
+      const whole = analyzePair(pool, a.map(v => (v === FILL ? FILL : CROSS)), b.map(v => (v === FILL ? FILL : CROSS))).feasible;
+      let progress = false;
+      if (r.feasible) for (const [c, x] of [[a, r.ra], [b, r.rb]] as const) for (let i = 0; i < c.length && !progress; i++) if (blank(c[i]) && (!x.canFill[i] || !x.canEmpty[i])) progress = true;
+      li = { feasible: r.feasible, done: [whole], progress };
+      this.cache.set(key, li);
+    }
     if (!li) {
       const items = this.bands.get(key) ?? [];
       const cur = (l: number) => (kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, l)) : [...Array(this.h)].map((_, y) => this.at(l, y)));
@@ -365,9 +404,11 @@ export class Board {
   crossEmptyLines() {
     const zero = (c: number[]) => c.length === 0 || (c.length === 1 && c[0] === 0);
     // a pair of lines without any number counts as empty too
+    // a pair of lines without any number counts as empty too; a Duo pair's line is empty only when the pool is
+    const duo = (kind: 'r' | 'c', k: number) => { const p = (kind === 'r' ? this.rowPair : this.colPair)[k]; return p >= 0 && !!this.variant && !!this.variant.pools.get(kind + p)?.length; };
     const z = (c: number[], band: BandItem[] | null) => (band ? band.length === 0 : zero(c));
-    for (let y = 0; y < this.h; y++) if (z(this.rowClues[y], this.rowBand(y))) for (let x = 0; x < this.w; x++) if (blank(this.at(x, y))) this.cells[y * this.w + x] = CROSS;
-    for (let x = 0; x < this.w; x++) if (z(this.colClues[x], this.colBand(x))) for (let y = 0; y < this.h; y++) if (blank(this.at(x, y))) this.cells[y * this.w + x] = CROSS;
+    for (let y = 0; y < this.h; y++) if (!duo('r', y) && z(this.rowClues[y], this.rowBand(y))) for (let x = 0; x < this.w; x++) if (blank(this.at(x, y))) this.cells[y * this.w + x] = CROSS;
+    for (let x = 0; x < this.w; x++) if (!duo('c', x) && z(this.colClues[x], this.colBand(x))) for (let y = 0; y < this.h; y++) if (blank(this.at(x, y))) this.cells[y * this.w + x] = CROSS;
     this.touch();
   }
 
@@ -383,6 +424,8 @@ export class Board {
       return true;
     }
     const f = Uint8Array.from(this.cells, v => (v === FILL ? 1 : 0));
+    // the clue variants have exactly one picture (checked when the game was imported)
+    if (this.variant) { if (f.every((v, i) => v === this.solution[i])) { this.solved = true; return true; } return false; }
     for (const [key, items] of this.bands) {
       const k = +key.slice(1);
       const got = key[0] === 'r' ? bandItems(this.rowOf(f, k), this.rowOf(f, k + 1)) : bandItems(this.colOf(f, k), this.colOf(f, k + 1));
@@ -412,7 +455,7 @@ export class Board {
   }
 
   snapshot(): BoardSnapshot {
-    return { cells: [...this.cells], trial: this.trial ? [...this.trial] : null, ...(this.color ? { colors: [...this.colors], trialColors: this.trialColors ? [...this.trialColors] : null } : {}), mistakes: this.mistakes, elapsedMs: this.elapsedMs, penaltyMs: this.penaltyMs, hintRow: this.hintRow, hintCol: this.hintCol };
+    return { cells: [...this.cells], trial: this.trial ? [...this.trial] : null, ...(this.color ? { colors: [...this.colors], trialColors: this.trialColors ? [...this.trialColors] : null } : {}), mistakes: this.mistakes, elapsedMs: this.elapsedMs, penaltyMs: this.penaltyMs, hintRow: this.hintRow, hintCol: this.hintCol, ...(this.decoder.size ? { notes: [...this.decoder] } : {}) };
   }
 
   restore(s: BoardSnapshot) { this.touch();
@@ -423,6 +466,7 @@ export class Board {
     this.trialColors = s.trialColors ? Uint8Array.from(s.trialColors) : this.trial ? new Uint8Array(this.cells.length) : null;
     this.mistakes = s.mistakes; this.elapsedMs = s.elapsedMs; this.penaltyMs = s.penaltyMs;
     this.hintRow = s.hintRow; this.hintCol = s.hintCol;
+    this.decoder = new Map(s.notes ?? []);
   }
 }
 

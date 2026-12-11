@@ -21,7 +21,10 @@ import { puzzleScore } from './difficulty';
 import { torusCheck } from './torus';
 
 /** which game a puzzle is played in: Mega (true or 'mega') and Torus get their own par factor and points */
-export type RatedKind = boolean | 'normal' | 'mega' | 'color' | 'torus';
+export type RatedKind = boolean | 'normal' | 'mega' | 'color' | 'torus' | 'sigma' | 'shuffle' | 'zebra' | 'joker' | 'duo' | 'enigma';
+/** the clue-variant modes: their par time and points against plain puzzles (first guesses, to be fitted with the
+ *  play recordings like the rest) */
+const VARIANT_PAR: Record<string, number> = { sigma: 1.5, shuffle: 1.3, zebra: 1.25, joker: 1.3, duo: 1.45, enigma: 1.9 };
 const isMega = (k: RatedKind) => k === true || k === 'mega';
 
 export const RATING = {
@@ -67,7 +70,7 @@ function parOf(rows: string[], torus = false): number {
 
 /** a puzzle's PixELO opponent and par time (seconds) */
 export function puzzleRating(rows: string[], kind: RatedKind): { pr: number; par: number } {
-  return { pr: RATING.opponent, par: Math.round(parOf(rows, kind === 'torus') * (isMega(kind) ? RATING.parMega : 1)) };
+  return { pr: RATING.opponent, par: Math.round(parOf(rows, kind === 'torus') * (isMega(kind) ? RATING.parMega : 1) * (typeof kind === 'string' ? VARIANT_PAR[kind] ?? 1 : 1)) };
 }
 
 /** how well a solve went, 0 … 1 (par time: 0.5) */
@@ -112,7 +115,7 @@ export function points(rows: string[], kind: RatedKind, medal: string | undefine
   if (!medal) return 0;
   const base = RATING.basePoints * (1 + Math.log(Math.max(RATING.pointsParMin, parOf(rows)) / RATING.pointsParMin));
   const speed = ms === undefined ? 0 : Math.max(0, Math.min(1, 1 - ms / 1000 / Math.max(1, par))) * RATING.speedBonus;
-  return Math.round(base * (RATING.medal[medal] ?? 1) * (1 + speed) * (isMega(kind) ? RATING.megaPoints : kind === 'torus' ? RATING.torusPoints : 1));
+  return Math.round(base * (RATING.medal[medal] ?? 1) * (1 + speed) * (isMega(kind) ? RATING.megaPoints : kind === 'torus' ? RATING.torusPoints : typeof kind === 'string' && VARIANT_PAR[kind] ? 1 + (VARIANT_PAR[kind] - 1) * 0.8 : 1));
 }
 
 /** clear the par cache (tests / recalibration) */

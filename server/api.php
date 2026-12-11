@@ -24,8 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
 
 $cfg = require __DIR__ . '/config.php';
 
-/** which game a puzzle id belongs to: Mega ("@mega"), Colour ("@color"), Torus ("@torus") or the plain one */
-function modeOf(string $id): string { return substr($id, -5) === '@mega' ? 'mega' : (substr($id, -6) === '@color' ? 'color' : (substr($id, -6) === '@torus' ? 'torus' : 'normal')); }
+/** every mode (store.ts ALL_MODES): a puzzle's id in a mode ends in "@<mode>"; the clue-variant modes have a letter
+ *  in the packs' "modes" (game/mode-check.ts) */
+const MODES = ['normal', 'mega', 'color', 'torus', 'sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'];
+const MODE_LETTER = ['color' => 'c', 'torus' => 't', 'sigma' => 'g', 'shuffle' => 's', 'zebra' => 'z', 'joker' => 'j', 'duo' => 'd', 'enigma' => 'e'];
+const MODE_RE = '/@(mega|color|torus|sigma|shuffle|zebra|joker|duo|enigma)$/';
+/** which game a puzzle id belongs to: the plain one, or a mode's ("@mega", "@sigma", …) */
+function modeOf(string $id): string { return preg_match(MODE_RE, $id, $mm) ? $mm[1] : 'normal'; }
 
 function out($data, int $code = 200): void {
   http_response_code($code);
@@ -137,12 +142,16 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
           if ($m === 'normal') $ok = $plain;
           elseif ($m === 'mega') $ok = empty($pz['colorOnly']);
           elseif ($m === 'color') $ok = $letters ? strpos($ml, 'c') !== false : (empty($pz['megaOnly']) && is_array($pz['color'] ?? null));
-          else $ok = $letters ? strpos($ml, 't') !== false : ($plain && is_string($pz['torus'] ?? null) && strncmp($pz['torus'], '1+', 2) === 0);
+          elseif ($m === 'torus') $ok = $letters ? strpos($ml, 't') !== false : ($plain && is_string($pz['torus'] ?? null) && strncmp($pz['torus'], '1+', 2) === 0);
+          // the clue variants: only packs whose importer marked them
+          else $ok = $plain && $letters && strpos($ml, MODE_LETTER[$m]) !== false;
           if (!$ok) continue;
           $e = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
           // what the app needs to play it in the mode without the game: its colours, the game's own Mega numbers
           if ($m === 'color') { $e['color'] = $pz['color']; if (!empty($pz['colorGame'])) $e['colorGame'] = true; if ($letters) $e['sure'] = true; }
           if ($m === 'mega' && isset($pz['mega'])) $e['mega'] = $pz['mega'];
+          // a clue variant's data (lines shown plain, hidden numbers, pairs, given letters)
+          if (isset(MODE_LETTER[$m]) && $m !== 'color' && $m !== 'torus' && is_string($pz['mx'][MODE_LETTER[$m]] ?? null)) $e['mx'] = $pz['mx'][MODE_LETTER[$m]];
           $pool[$m][$b][] = $e;
         }
       }
@@ -420,8 +429,8 @@ switch ($a) {
       try {
         $s = json_decode($r['data'], true);
         $mine = [];
-        // normal, Mega, Colour and Torus puzzles (ids ending in "@mega" / "@color" / "@torus") are counted apart: four games
-        $m = ['normal' => $empty(), 'mega' => $empty(), 'color' => $empty(), 'torus' => $empty()];
+        // every mode's puzzles (ids ending in "@mega", "@sigma", …) are counted apart: a game of its own each
+        $m = []; foreach (MODES as $mk) $m[$mk] = $empty();
         foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) {
           // packs made in the editor don't count; old daily entries were counted on their original game (store.ts puzzleCounts)
           if (strncmp((string)$pid, 'my-', 3) === 0 || (string)$pid === 'daily' || !is_array($pk['progress'] ?? null)) continue;
@@ -435,7 +444,7 @@ switch ($a) {
             // "have" is the puzzles the installed pack still lists. Records of the rest stay in the save and are
             // not deleted here; they just do not add to solved, points or records.
             if ($gone !== null && isset($gone[(string)$pz])) continue;
-            if ($have !== null && !isset($have[preg_replace('/@(mega|color|torus)$/', '', (string)$pz)])) continue;
+            if ($have !== null && !isset($have[preg_replace(MODE_RE, '', (string)$pz)])) continue;
             $mode = modeOf((string)$pz);
             $x = &$m[$mode];
             // PixELO counts one solve per puzzle: its first (older saves hold one per rule set, store.ts firstRated).
@@ -544,14 +553,16 @@ switch ($a) {
     // all=1: every mode's draw in one answer (one file per date, fetched by the app at its start). mode=…: one mode
     // (older versions of the app)
     $all = !empty($_GET['all']);
-    $mode = in_array($_GET['mode'] ?? '', ['mega', 'color', 'torus'], true) ? (string)$_GET['mode'] : 'normal';
+    $mode = in_array($_GET['mode'] ?? '', MODES, true) ? (string)$_GET['mode'] : 'normal';
     if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
     $fileOf = fn(string $m) => "$dataDir/daily/$date" . ($m === 'normal' ? '' : "-$m") . '.json';
     $cache = $all ? "$dataDir/daily/$date-all.json" : $fileOf($mode);
-    if (is_file($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
-    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode, $all, $fileOf) {
-      if (is_file($cache)) return json_decode((string)file_get_contents($cache), true);
-      $modes = $all ? ['normal', 'mega', 'color', 'torus'] : [$mode];
+    // a day's file from before a mode was added is made again (the modes it has stay as they were)
+    $complete = function (string $f) use ($all) { if (!is_file($f)) return false; if (!$all) return true; $d = json_decode((string)file_get_contents($f), true); return is_array($d['modes'] ?? null) && !array_diff(MODES, array_keys($d['modes'])); };
+    if ($complete($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
+    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode, $all, $fileOf, $complete) {
+      if ($complete($cache)) return json_decode((string)file_get_contents($cache), true);
+      $modes = $all ? MODES : [$mode];
       $res = [];
       // a mode's draw made before (by an older app) stays what it was
       $todo = [];

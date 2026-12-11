@@ -1,4 +1,4 @@
-// The tutorials: short guided puzzles for nonograms, Mega, Color and Torus.
+// The tutorials: short guided puzzles for nonograms, Mega, Color, Torus and the clue-variant modes.
 import { Audio as Snd } from '../audio';
 import { Board, CROSS, FILL } from '../game/board';
 import { inkOn } from '../game/color';
@@ -7,7 +7,8 @@ import { t } from '../i18n';
 import { saveSettings, settings } from '../store';
 import { choose } from './dialog';
 import { icon } from './icons';
-import { h, header, home, screen, themeRoot, toolSwitchArt } from '../app';
+import { h, header, home, screen, themeRoot, toolSwitchArt, decoderBar } from '../app';
+import { buildVariant, variantCheck, VMode } from '../game/variants';
 
 // ---------------------------------------------------------------- tutorial
 // A short guided puzzle (and one for Mega), like a game's first lessons: each step points at the lines
@@ -19,18 +20,34 @@ const TUT_COLOR = ['.R.R.', 'RRRRR', '.RRR.', '..G..', '.GGG.'];
 const TUT_PAL = ['#e0413a', '#3aa64c'];
 /** Torus: blocks over both edges, an empty row as the anchor, a full row (solvable line by line on the torus) */
 const TUT_TORUS = ['#...#', '##.##', '.....', '#...#', '#####'];
-export type Lesson = 'basic' | 'mega' | 'color' | 'torus';
+/** the clue-variant modes' lessons: a picture the mode plays as it is, and the line(s) the second step points at */
+const TUT_VARIANT: Record<string, { letter: VMode; rows: string[]; at: { rows?: number[]; cols?: number[] }; key: string }> = {
+  sigma: { letter: 'g', rows: ['.###.', '#####', '#.#.#', '#####', '#####'], at: { rows: [2] }, key: 'G' },
+  shuffle: { letter: 's', rows: ['#...#', '#####', '#.#.#', '##..#', '#####'], at: { rows: [3] }, key: 'S' },
+  zebra: { letter: 'z', rows: ['#####', '#.#.#', '#####', '#...#', '#####'], at: { rows: [1] }, key: 'Z' },
+  joker: { letter: 'j', rows: ['.###.', '#####', '#.#.#', '#####', '#####'], at: { rows: [2] }, key: 'J' },
+  duo: { letter: 'd', rows: ['#####', '##.##', '##.##', '##.##', '#####'], at: { rows: [1, 2] }, key: 'D' },
+  enigma: { letter: 'e', rows: ['#.#.#', '#.#.#', '#####', '#####', '#####'], at: { rows: [0] }, key: 'E' },
+};
+export type Lesson = 'basic' | 'mega' | 'color' | 'torus' | 'sigma' | 'shuffle' | 'zebra' | 'joker' | 'duo' | 'enigma';
 export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
   themeRoot(null);
   const mega = lesson === 'mega', colorL = lesson === 'color', torus = lesson === 'torus';
-  const rowsOf = mega ? TUT_MEGA : colorL ? TUT_COLOR.map(r => r.replace(/[A-Z]/g, '#')) : torus ? TUT_TORUS : TUT_PUZZLE;
+  const vt = TUT_VARIANT[lesson];
+  const rowsOf = vt ? vt.rows : mega ? TUT_MEGA : colorL ? TUT_COLOR.map(r => r.replace(/[A-Z]/g, '#')) : torus ? TUT_TORUS : TUT_PUZZLE;
   const cp = colorL ? { w: 5, h: 5, palette: TUT_PAL, cells: Uint8Array.from(TUT_COLOR.join(''), c => (c === 'R' ? 1 : c === 'G' ? 2 : 0)) } : null;
-  const board = new Board(rowsOf, 'easy', mega ? { rows: [1], cols: [] } : null, cp, torus);
+  const variant = vt ? buildVariant(vt.letter, vt.rows, variantCheck(vt.letter, vt.rows) ?? '') : null;
+  const board = new Board(rowsOf, 'easy', mega ? { rows: [1], cols: [] } : null, cp, torus, variant);
   const colorRow = (b: Board, y: number, want: string) => [...want].every((c, x) => c === '.' || (b.at(x, y) === FILL && b.colorAt(x, y) === (c === 'R' ? 0 : 1)));
   const row = (b: Board, y: number) => [...Array(b.w)].map((_, x) => b.at(x, y));
   const col = (b: Board, x: number) => [...Array(b.h)].map((_, y) => b.at(x, y));
   const filled = (cells: number[], want: number[]) => want.every(i => cells[i] === FILL);
-  const steps: TutStep[] = torus ? [
+  const steps: TutStep[] = vt ? [
+    { text: t('tut' + vt.key + '1') },
+    { text: t('tut' + vt.key + '2'), ...vt.at },
+    { text: t('tut' + vt.key + '3'), done: b => b.checkSolved() },
+    { text: t('tut' + vt.key + 'End') },
+  ] : torus ? [
     { text: t('tutT1') },
     { text: t('tutT2'), rows: [2], done: b => row(b, 2).every(v => v === CROSS) },
     { text: t('tutT3'), rows: [4], done: b => filled(row(b, 4), [0, 1, 2, 3, 4]) },
@@ -103,13 +120,13 @@ export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
     if (last && lesson === 'basic') extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); tutorialScreen(back, 'mega'); } }, t('tutMegaToo')));
     // after each basic lesson: its techniques
     const tech: Technique = lesson === 'mega' ? 'megaAdvanced' : lesson === 'color' ? 'colorAdvanced' : lesson === 'torus' ? 'torusAdvanced' : 'advanced';
-    if (last) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, tech); } }, '🧠 ' + techniqueTitle(tech)));
+    if (last && !vt) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, tech); } }, '🧠 ' + techniqueTitle(tech)));
     check();
   }
   const extra = h('div', { class: 'tut-extra' });
-  screen(header(mega ? t('tutorialMega') : colorL ? t('tutorialColor') : torus ? t('tutorialTorus') : t('tutorial'), leave),
+  screen(header(vt ? t('tutorialOf', { mode: t(lesson + 'On') }) : mega ? t('tutorialMega') : colorL ? t('tutorialColor') : torus ? t('tutorialTorus') : t('tutorial'), leave),
     h('div', { class: 'tut' }, h('div', { class: 'tut-card card' }, dots, textEl, h('div', { class: 'row wrap tut-btns' }, nextBtn, extra)),
-      wrap, palette, h('nav', { class: 'tools tut-tools' }, toolBtn, h('span', { class: 'gap' }), undoBtn)));
+      wrap, palette, board.variant?.letters ? decoderBar(board, () => { view.invalidate(); check(); }) : null, h('nav', { class: 'tools tut-tools' }, toolBtn, h('span', { class: 'gap' }), undoBtn)));
   const ro = new ResizeObserver(() => {
     const w = wrap.clientWidth, hh = wrap.clientHeight; // inside the frame
     if (w !== view.width || hh !== view.height) view.resize(w, hh);
@@ -126,7 +143,8 @@ export async function offerTutorial(lesson: Lesson = 'basic') {
   if (asked.includes(lesson) || localStorage.getItem(key)) return;
   settings.tutAsked = [...asked, lesson]; saveSettings();
   let yes = false;
-  await choose(t(lesson === 'mega' ? 'tutAskMega' : lesson === 'color' ? 'tutAskColor' : lesson === 'torus' ? 'tutAskTorus' : 'tutAsk'), [[t('tutYes'), () => { yes = true; }], [t('tutNo'), () => {}]]);
+  const vt = TUT_VARIANT[lesson];
+  await choose(vt ? t(lesson + 'Help') + ' ' + t('tutAskOf', { mode: t(lesson + 'On') }) : t(lesson === 'mega' ? 'tutAskMega' : lesson === 'color' ? 'tutAskColor' : lesson === 'torus' ? 'tutAskTorus' : 'tutAsk'), [[t('tutYes'), () => { yes = true; }], [t('tutNo'), () => {}]]);
   if (yes) tutorialScreen(home, lesson);
 }
 

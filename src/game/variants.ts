@@ -479,6 +479,8 @@ export function variantCheck(mode: VMode, rows: string[]): string | null {
     const v = buildVariant(mode, rows);
     const grid = new Uint8Array(w * h);
     if (solveLines(v, grid)) return '';
+    // a big picture far from solved without help: it would take too many plain lines (and long to find out)
+    if (Math.max(w, h) > 20 && grid.reduce((a, c) => a + (c ? 1 : 0), 0) < grid.length * 0.4) return null;
     // mixed: give back plain numbers, the line with the most blocks among the ones still open first, until it solves
     const plain: string[] = [];
     const open = (k: string) => { const r = k[0] === 'r', i = +k.slice(1); for (let j = 0; j < (r ? w : h); j++) if (!grid[r ? i * w + j : j * w + i]) return true; return false; };
