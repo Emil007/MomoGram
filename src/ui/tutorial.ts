@@ -119,8 +119,8 @@ export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
     extra.replaceChildren();
     if (last && lesson === 'basic') extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); tutorialScreen(back, 'mega'); } }, t('tutMegaToo')));
     // after each basic lesson: its techniques
-    const tech: Technique = lesson === 'mega' ? 'megaAdvanced' : lesson === 'color' ? 'colorAdvanced' : lesson === 'torus' ? 'torusAdvanced' : 'advanced';
-    if (last && !vt) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, tech); } }, '🧠 ' + techniqueTitle(tech)));
+    const tech: Technique = lesson === 'basic' ? 'advanced' : (lesson + 'Advanced') as Technique;
+    if (last) extra.append(h('button', { class: 'btn', onClick: () => { ro.disconnect(); view.destroy(); techniqueScreen(back, tech); } }, '🧠 ' + techniqueTitle(tech)));
     check();
   }
   const extra = h('div', { class: 'tut-extra' });
@@ -152,9 +152,9 @@ export async function offerTutorial(lesson: Lesson = 'basic') {
 // The advanced lessons: one technique per step, each on a line of its own (the column numbers are hidden, so only
 // the row's own numbers can be used; the colour lesson's last step looks across on purpose). A step is done when
 // every cell the technique makes certain is set; a cell that isn't certain (yet) is taken back.
-export type Technique = 'advanced' | 'megaAdvanced' | 'colorAdvanced' | 'torusAdvanced';
+export type Technique = 'advanced' | 'megaAdvanced' | 'colorAdvanced' | 'torusAdvanced' | 'sigmaAdvanced' | 'shuffleAdvanced' | 'zebraAdvanced' | 'jokerAdvanced' | 'duoAdvanced' | 'enigmaAdvanced';
 /** sol: the picture ('#', or R / G for colours); pre: what is set already ('#' / R / G filled, 'x' crossed) */
-type TechStep = { text: string; sol: string[]; pre: string[]; mega?: boolean; full?: boolean; focus?: number; torus?: boolean };
+type TechStep = { text: string; sol: string[]; pre: string[]; mega?: boolean; full?: boolean; focus?: number; torus?: boolean; variant?: VMode; mx?: string };
 const TECH_PAL = ['#e0413a', '#3aa64c'];
 const TECH: Record<Technique, Array<Omit<TechStep, 'text'> & { key: string }>> = {
   advanced: [
@@ -187,9 +187,48 @@ const TECH: Record<Technique, Array<Omit<TechStep, 'text'> & { key: string }>> =
     // the only stretch long enough runs over the edge
     { key: 'tTA3', sol: ['###....#'], pre: ['...x..x.'], torus: true },
   ],
+  // the clue modes: each step's certain cells are checked by the line engine (game/variants.ts)
+  sigmaAdvanced: [
+    // a plain number is one block: overlap
+    { key: 'tGA1', sol: ['..#######.'], pre: ['..........'], variant: 'g' },
+    // a circle needs a gap: 9 + 1 fills the line, the ends are certain
+    { key: 'tGA2', sol: ['#####.####'], pre: ['..........'], variant: 'g' },
+    // a square needs two gaps: 8 + 2 fills the line
+    { key: 'tGA3', sol: ['##.####.##'], pre: ['..........'], variant: 'g' },
+  ],
+  shuffleAdvanced: [
+    // the biggest number overlaps wherever it goes
+    { key: 'tSA1', sol: ['#.#######.'], pre: ['..........'], variant: 's' },
+    // a ✕ leaves too little room on one side for the big block
+    { key: 'tSA2', sol: ['#..#####'], pre: ['..x.....'], variant: 's' },
+  ],
+  zebraAdvanced: [
+    // blocks, gaps and 1 for the unnamed block add up to the line
+    { key: 'tZA1', sol: ['##.#.##'], pre: ['.......'], variant: 'z' },
+    // one cell of play: a lot is certain
+    { key: 'tZA2', sol: ['##..##.###'], pre: ['..........'], variant: 'z' },
+  ],
+  jokerAdvanced: [
+    // a ? is at least 1
+    { key: 'tJA1', sol: ['######.#..'], pre: ['..........'], variant: 'j', mx: 'r0.1' },
+    // counted as 1, the line is full: the ? is 1
+    { key: 'tJA2', sol: ['##.#.##'], pre: ['.......'], variant: 'j', mx: 'r0.1' },
+  ],
+  duoAdvanced: [
+    // two 5s don't fit into one line of six: one each
+    { key: 'tDA1', sol: ['#####.', '.#####'], pre: ['......', '......'], variant: 'd', mx: 'r0' },
+    // the 6 fills one line, 2 and 2 the other: the same two cells either way
+    { key: 'tDA2', sol: ['######', '##.##.'], pre: ['......', '......'], variant: 'd', mx: 'r0' },
+  ],
+  enigmaAdvanced: [
+    // three equal blocks in five cells: they are 1
+    { key: 'tEA1', sol: ['#.#.#'], pre: ['.....'], variant: 'e' },
+    // a given letter and "another letter is another length"
+    { key: 'tEA2', sol: ['##.#.##'], pre: ['.......'], variant: 'e', mx: '2' },
+  ],
 };
-const TECH_TITLE: Record<Technique, string> = { advanced: 'techniques', megaAdvanced: 'techniquesMega', colorAdvanced: 'techniquesColor', torusAdvanced: 'techniquesTorus' };
-export const techniqueTitle = (k: Technique) => t(TECH_TITLE[k]);
+const TECH_TITLE: Partial<Record<Technique, string>> = { advanced: 'techniques', megaAdvanced: 'techniquesMega', colorAdvanced: 'techniquesColor', torusAdvanced: 'techniquesTorus' };
+export const techniqueTitle = (k: Technique) => (TECH_TITLE[k] ? t(TECH_TITLE[k]!) : t('techniquesOf', { mode: t(k.replace('Advanced', 'On')) }));
 const colorIdx = (c: string) => (c === 'R' ? 0 : c === 'G' ? 1 : -1);
 
 export function techniqueScreen(back: () => void, kind: Technique = 'advanced') {
@@ -244,7 +283,7 @@ export function techniqueScreen(back: () => void, kind: Technique = 'advanced') 
     const rows = st.sol.map(r => r.replace(/[A-Z#]/g, '#'));
     const w = rows[0].length, hh = rows.length;
     const cp = isColor ? { w, h: hh, palette: TECH_PAL, cells: Uint8Array.from(st.sol.join(''), c => colorIdx(c) + 1) } : null;
-    board = new Board(rows, 'free', st.mega ? { rows: [0], cols: [] } : null, cp, !!st.torus);
+    board = new Board(rows, 'free', st.mega ? { rows: [0], cols: [] } : null, cp, !!st.torus, st.variant ? buildVariant(st.variant, rows, st.mx ?? '') : null);
     [...st.pre.join('')].forEach((c, k) => { if (c === 'x') board.cells[k] = CROSS; else if (c !== '.') { board.cells[k] = FILL; board.colors[k] = Math.max(0, colorIdx(c)); } });
     board.touch();
     // what this step asks for: every cell the line(s) make certain now

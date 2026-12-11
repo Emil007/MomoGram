@@ -21,7 +21,7 @@ import { buildVariant, Variant, VMode } from './game/variants';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
 import { choose, confirmBox, askText, message, panel } from './ui/dialog';
 export { choose };
-import { t, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
+import { t, tFor, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
 import { openPackManager, storePacks, filesToEntries, fetchServerPacks } from './ui/packs';
 import * as Sync from './sync';
@@ -35,7 +35,7 @@ import { icon } from './ui/icons';
 import { editorHome } from './ui/editor';
 import { textureInspector } from './ui/texinspect';
 import { puzzleLevel } from './game/difficulty';
-import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle } from './ui/tutorial';
+import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle, Technique } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
 import { NEWS, newsText, unseenNews } from './news';
@@ -379,7 +379,7 @@ export const blind = () => !!settings.blind;
 
 function puzzleIndex(): Map<string, PackPuzzle> {
   const find = new Map<string, PackPuzzle>();
-  for (const p of [STARTER, ...ctx.packs]) for (const v of [p, megaView(p), colorView(p), torusView(p)]) for (const l of v.levels) for (const z of l.puzzles) find.set(p.id + '/' + z.id, z);
+  for (const p of [STARTER, ...ctx.packs]) for (const v of [p, megaView(p), colorView(p), torusView(p), ...Object.keys(VARIANT_OF).map(m => variantView(p, m as Mode))]) for (const l of v.levels) for (const z of l.puzzles) find.set(p.id + '/' + z.id, z);
   return find;
 }
 
@@ -593,26 +593,30 @@ const extrasFor = new Map<string, Pack>();
 function enterTorus() { offerTutorial('torus'); }
 
 /**
- * Torus mode's games. A game with fewer than ten Torus puzzles that stands alone in the library (no other game of
- * its folder, by the library's grouping, has Torus puzzles) goes into one "Torus mix", where each such game is a
- * level; in a folder it stays there. A game whose Torus levels hold fewer than three puzzles on average is shown
- * as one list.
+ * The games of a mode that keeps only some puzzles (Torus and the clue-variant modes). A game with fewer than ten
+ * puzzles in the mode that stands alone in the library (no other game of its folder, by the library's grouping, has
+ * puzzles in it) goes into one mix ("Torus mix", "Sigma mix", …), where each such game is a level; in a folder it
+ * stays there. A game whose levels in the mode hold fewer than three puzzles on average is shown as one list.
  */
 const MIX_MIN = 10;
-function torusPacks(ps: Pack[]): Pack[] {
-  const views = ps.map(p => ({ p, v: flatTorus(torusView(p)) })).filter(x => x.v.levels.length);
+function modePacks(ps: Pack[], m: Mode): Pack[] {
+  const views = ps.map(p => ({ p, v: flatTorus(viewOf(p, m)) })).filter(x => x.v.levels.length);
   const perFolder = new Map<string, number>();
   for (const { p } of views) { const k = libGroupKey(p); if (k) perFolder.set(k, (perFolder.get(k) ?? 0) + 1); }
   const out: Pack[] = [], mix: PackLevel[] = [];
   for (const { p, v } of views) {
     const n = v.levels.reduce((a, l) => a + l.puzzles.length, 0), k = libGroupKey(p);
-    if (n >= MIX_MIN || (k && (perFolder.get(k) ?? 0) > 1)) { out.push(v); continue; }
+    if (p.id === STARTER.id || n >= MIX_MIN || (k && (perFolder.get(k) ?? 0) > 1)) { out.push(v); continue; }
     mix.push({ id: 'mix-' + p.id, title: p.title, rules: v.levels[0].rules, puzzles: v.levels.flatMap(l => l.puzzles.map(z => ({
       // played under its own game: progress, scores and the picture stay there
       ...z, id: p.id + ':' + z.id, origin: z.origin ?? p.id + '/' + z.id, from: pickAny(p.title, packLang()) }))) });
   }
-  if (mix.length) out.push({ format: 'momogram-pack', version: 1, id: 'torus-mix', title: { en: 'Torus mix', de: 'Torus-Mix', fr: 'Mix Torus', it: 'Mix Torus', es: 'Mezcla Torus', ja: 'トーラス・ミックス' },
-    source: { game: 'MomoGram', platform: 'MomoGram' }, levels: mix } as Pack);
+  if (mix.length) {
+    const name = (l: Lang) => (m === 'torus' ? ({ en: 'Torus mix', de: 'Torus-Mix', fr: 'Mix Torus', it: 'Mix Torus', es: 'Mezcla Torus', ja: 'トーラス・ミックス' } as Record<string, string>)[l] ?? 'Torus mix'
+      : tFor(l, 'modeMix', { mode: tFor(l, m + 'On') }));
+    out.push({ format: 'momogram-pack', version: 1, id: m + '-mix', title: Object.fromEntries((['en', 'de', 'fr', 'it', 'es', 'ja'] as Lang[]).map(l => [l, name(l)])),
+      source: { game: 'MomoGram', platform: 'MomoGram' }, levels: mix } as Pack);
+  }
   return out;
 }
 /** a game's Torus levels as one list when they hold fewer than three puzzles on average */
@@ -1173,7 +1177,7 @@ function designGroups(): Array<{ design: Design; all: Design[] }> {
 export function allPacks(): Pack[] {
   const ps = [STARTER, ...ctx.packs], m = curMode();
   // (a game of only colour or only Mega puzzles has nothing to play in normal mode)
-  if (m === 'torus') return torusPacks(ps);
+  if (m === 'torus' || VARIANT_OF[m]) return modePacks(ps, m);
   return ps.map(p => viewOf(p, m)).filter(p => p.levels.length);
 }
 /** every game as stored (not a mode's view): MomoGram's starter puzzles, then the imported games */
@@ -1292,21 +1296,44 @@ export function variantOfPz(pz: PackPuzzle): Variant | null {
 export function decoderBar(board: Board, changed: () => void): HTMLElement {
   const L = board.variant!.letters!, max = Math.max(board.w, board.h);
   const bar = h('div', { class: 'palette decoder', 'aria-label': t('enigmaNotes') });
+  /** the lengths to note for a letter: a tap, or the arrows / a gamepad and Enter / A, or a typed number */
+  const pickFor = (id: number) => {
+    const used = new Set([...board.decoder.entries()].filter(([k]) => k !== id).map(([, v]) => v).concat(L.len.filter((_, k) => L.given[k])));
+    panel((box, close) => {
+      let typed = '';
+      const set = (n: number) => { board.noteLetter(id, n); close(); removeEventListener('keydown', digits, true); draw(); changed(); };
+      const digits = (e: KeyboardEvent) => {
+        if (/^[0-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); typed += e.key; const n = +typed; if (n > max || typed.length >= String(max).length) { if (n >= 1 && n <= max) set(n); typed = ''; } }
+        else if (e.key === 'Enter' && typed) { e.preventDefault(); e.stopPropagation(); const n = +typed; typed = ''; if (n >= 1 && n <= max) set(n); }
+      };
+      addEventListener('keydown', digits, true);
+      box.append(h('h3', {}, `${L.name[id]} = ?`), h('div', { class: 'decoder-pick' },
+        ...Array.from({ length: max }, (_, i) => i + 1).map(n => h('button', { class: 'btn' + (board.decoder.get(id) === n ? ' primary' : '') + (used.has(n) ? ' used' : ''),
+          onClick: () => set(n) }, String(n))),
+        h('button', { class: 'btn ghost', onClick: () => set(0) }, '–')));
+      // the noted length (or 1) has the focus, for the arrows and a gamepad
+      (box.querySelectorAll<HTMLElement>('.decoder-pick .btn')[(board.decoder.get(id) ?? 1) - 1])?.focus();
+      return () => { removeEventListener('keydown', digits, true); close(); };
+    });
+  };
   const draw = () => bar.replaceChildren(...L.name.map((name, id) => {
     const val = L.given[id] ? L.len[id] : board.decoder.get(id);
     return h('button', { class: 'swatch letter' + (L.given[id] ? ' given' : val ? ' noted' : ''), disabled: L.given[id] ? true : undefined,
-      title: L.given[id] ? t('enigmaGiven') : t('enigmaNote'),
-      onClick: () => {
-        const used = new Set([...board.decoder.entries()].filter(([k]) => k !== id).map(([, v]) => v).concat(L.len.filter((_, k) => L.given[k])));
-        panel((box, close) => {
-          box.append(h('h3', {}, `${name} = ?`), h('div', { class: 'decoder-pick' },
-            ...Array.from({ length: max }, (_, i) => i + 1).map(n => h('button', { class: 'btn' + (board.decoder.get(id) === n ? ' primary' : '') + (used.has(n) ? ' used' : ''),
-              onClick: () => { board.noteLetter(id, n); close(); draw(); changed(); } }, String(n))),
-            h('button', { class: 'btn ghost', onClick: () => { board.noteLetter(id, 0); close(); draw(); changed(); } }, '–')));
-        });
-      } }, h('b', {}, name), h('span', {}, '=' + (val ?? '?')));
+      title: L.given[id] ? t('enigmaGiven') : t('enigmaNote') + ' (N)', onClick: () => pickFor(id) }, h('b', {}, name), h('span', {}, '=' + (val ?? '?')));
   }));
   draw();
+  /** keyboard N / a gamepad's View button: the code as a window, a letter to pick (or typed), then its length */
+  (bar as any).openCode = () => {
+    const open = L.name.map((_, id) => id).filter(id => !L.given[id]);
+    if (!open.length) return;
+    panel((box, close) => {
+      const pick = (id: number) => { close(); removeEventListener('keydown', letters, true); pickFor(id); };
+      const letters = (e: KeyboardEvent) => { const id = L.name.indexOf(e.key.toUpperCase()); if (id >= 0 && !L.given[id]) { e.preventDefault(); e.stopPropagation(); pick(id); } };
+      addEventListener('keydown', letters, true);
+      box.append(h('h3', {}, t('enigmaNotes')), h('div', { class: 'decoder-pick' }, ...open.map(id => h('button', { class: 'btn', onClick: () => pick(id) }, `${L.name[id]} = ${board.decoder.get(id) ?? '?'}`))));
+      return () => { removeEventListener('keydown', letters, true); close(); };
+    });
+  };
   return bar;
 }
 /** a puzzle whose clues are mixed with plain lines (or with given letters) in its mode */
@@ -2101,6 +2128,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     else if (k === 'c') view.toggleZoom();
     else if (k === 'Escape') pauseMenu();
     else if (k === 'u') undo();
+    // Enigma: N opens the code (the letters' notes)
+    else if ((k === 'n' || k === 'N') && decoder) { e.preventDefault(); (decoder as any).openCode(); }
   };
   const keyUp = (e: KeyboardEvent) => { if (['z', 'x', 'v', ' ', 'Enter', 'Shift'].includes(e.key)) held = null; };
   window.addEventListener('keydown', key);
@@ -2114,6 +2143,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     l: () => undo(),
     r: () => trialBtn ? trialToggle() : toggleMark(),
     roll: (dx, dy) => view.roll(dx, dy),
+    // the View / Select button: Enigma's code
+    select: () => (decoder as any)?.openCode?.(),
   });
 
   /** keep the board as it is, to come back to (pause menu, or when the app is put away) */
@@ -2427,7 +2458,7 @@ export function tutorialsScreen() {
     // the clue-variant modes: one lesson each
     ...(['sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'] as const).map(m => h('section', { class: 'opt-card' }, h('h2', {}, MODE_GLYPH[m] + ' ' + modeLabel(m)),
       h('p', { class: 'fine left' }, t(m + 'Help')),
-      item('🎓', t('tutorialOf', { mode: modeLabel(m) }), () => tutorialScreen(back, m))))));
+      item('🎓', t('tutorialOf', { mode: modeLabel(m) }), () => tutorialScreen(back, m)), item('🧠', techniqueTitle((m + 'Advanced') as Technique), () => techniqueScreen(back, (m + 'Advanced') as Technique))))));
 }
 
 /** the server: its address (this device), and the active profile's account there */

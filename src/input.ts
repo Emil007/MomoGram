@@ -10,6 +10,8 @@ interface PlayHandlers {
   r(): void;
   /** right stick: roll a torus board */
   roll?(dx: number, dy: number): void;
+  /** the View / Select button (Enigma: the code) */
+  select?(): void;
 }
 
 let play: PlayHandlers | null = null;
@@ -80,6 +82,7 @@ function poll() {
       if (pressed(1) || pressed(2)) play.b(true); if (released(1) || released(2)) play.b(false);
       if (pressed(3)) play.y();
       if (pressed(9)) play.start();
+      if (pressed(8)) play.select?.();
       if (pressed(4)) play.l();
       if (pressed(5)) play.r();
     } else {
@@ -120,7 +123,7 @@ export const Gamepads = {
 
 window.addEventListener('keydown', e => {
   if (e.key.startsWith('Arrow') || e.key === 'Tab') document.body.classList.add('kbd');
-  if (!play && e.key.startsWith('Arrow') && !(document.activeElement instanceof HTMLSelectElement) && !(document.activeElement instanceof HTMLInputElement)) {
+  if ((!play || modals.length) && e.key.startsWith('Arrow') && !(document.activeElement instanceof HTMLSelectElement) && !(document.activeElement instanceof HTMLInputElement)) {
     const m: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     e.preventDefault();
     moveFocus(...m[e.key]);

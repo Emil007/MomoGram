@@ -26,3 +26,9 @@ export function t(key: string, vars: Record<string, string | number> = {}): stri
 export const hasTexts = (l: string) => !!tables[l];
 /** languages to choose from: every text file, plus languages only the games' puzzle names come in */
 export const LANG_NAMES: Record<string, string> = { en: en._name, ...Object.fromEntries(Object.entries(tables).map(([k, d]) => [k, d._name ?? k])), ...(tables.ko ? {} : { ko: '한국어' }) };
+/** a text in a given language (titles that hold every language at once) */
+export function tFor(l: string, key: string, vars: Record<string, string | number> = {}): string {
+  let s = tables[l]?.[key] ?? en[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) s = s.replace('{' + k + '}', String(v));
+  return s;
+}
