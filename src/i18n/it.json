@@ -549,5 +549,13 @@
  "bonusLine": "+{n} bonus giornaliero",
  "pointsTotal": "{n} in totale",
  "dailyBonusHelp": "Un puzzle del giorno risolto nel suo giorno vale metà dei suoi punti in più, su un conto bonus a parte: conta nel tuo totale, non nelle classifiche delle modalità. Una volta per puzzle e giorno.",
- "recordNo": "No, grazie"
+ "recordNo": "No, grazie",
+ "debugReport": "Segnala un problema",
+ "debugWhat": "Cosa è successo? (cosa hai fatto, cosa ti aspettavi)",
+ "debugSend": "Invia",
+ "debugSave": "Salva come file",
+ "debugSent": "Grazie! La segnalazione è sul server.",
+ "debugShot": "Con lo screenshot",
+ "debugReports": "Segnalazioni",
+ "debugNone": "Nessuna segnalazione."
 }

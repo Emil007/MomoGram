@@ -549,5 +549,13 @@
  "bonusLine": "+{n} bonus du jour",
  "pointsTotal": "{n} au total",
  "dailyBonusHelp": "Une grille du jour résolue le jour même rapporte la moitié de ses points en plus, sur un compte bonus à part : il compte dans ton total, pas dans les classements des modes. Une fois par grille et par jour.",
- "recordNo": "Non merci"
+ "recordNo": "Non merci",
+ "debugReport": "Rapport de bug",
+ "debugWhat": "Que s'est-il passé ? (ce que vous avez fait, ce que vous attendiez)",
+ "debugSend": "Envoyer",
+ "debugSave": "Enregistrer",
+ "debugSent": "Merci ! Le rapport est sur le serveur.",
+ "debugShot": "Avec la capture d'écran",
+ "debugReports": "Rapports",
+ "debugNone": "Aucun rapport."
 }

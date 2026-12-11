@@ -549,5 +549,13 @@
  "bonusLine": "+{n} daily bonus",
  "pointsTotal": "{n} in total",
  "dailyBonusHelp": "A daily puzzle solved on its day earns half its points once more, on a bonus account of its own: it adds to your total, not to the rankings of the modes. Once per puzzle and day.",
- "recordNo": "No, thanks"
+ "recordNo": "No, thanks",
+ "debugReport": "Debug report",
+ "debugWhat": "What went wrong? (what you did, what you expected)",
+ "debugSend": "Send",
+ "debugSave": "Save as file",
+ "debugSent": "Thank you! The report is on the server.",
+ "debugShot": "Include the screenshot",
+ "debugReports": "Reports",
+ "debugNone": "No reports."
 }

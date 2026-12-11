@@ -1,4 +1,5 @@
 import './style.css';
+import './debug';
 import { boot } from './app';
 import { Gamepads } from './input';
 import { Audio as Snd } from './audio';

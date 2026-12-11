@@ -948,3 +948,15 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .news .news-foot { flex: none; display: flex; flex-direction: column; gap: .5rem; padding-top: .6rem; border-top: 1px solid var(--line); }
 .size-why { padding: 0 8px; min-height: 0; }
 .size-missing { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; font-size: .8em; color: var(--muted); }
+.modal[hidden] { display: none; }
+.debug-btn { opacity: .45; font-size: .85em; padding: 2px 8px; min-height: 0; }
+.debug-btn:hover, .debug-btn:focus-visible { opacity: 1; }
+.debug-row-opt { justify-content: flex-end; }
+.debug-card { max-width: 560px; width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; }
+.debug-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.debug-shot-on { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.debug-shot { max-height: 30vh; object-fit: contain; border: 1px solid var(--line, #8884); border-radius: 6px; }
+.debug-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+.debug-row { display: flex; align-items: center; gap: 6px; }
+.debug-row > span { flex: 1; text-align: left; }
+.design-now { margin: 4px 0 0; }

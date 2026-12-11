@@ -549,5 +549,13 @@
  "bonusLine": "+{n} bonus diario",
  "pointsTotal": "{n} en total",
  "dailyBonusHelp": "Un puzle diario resuelto en su día da la mitad de sus puntos otra vez, en una cuenta de bonus aparte: suma a tu total, no a las clasificaciones de los modos. Una vez por puzle y día.",
- "recordNo": "No, gracias"
+ "recordNo": "No, gracias",
+ "debugReport": "Informe de error",
+ "debugWhat": "¿Qué ha pasado? (qué hiciste, qué esperabas)",
+ "debugSend": "Enviar",
+ "debugSave": "Guardar como archivo",
+ "debugSent": "¡Gracias! El informe está en el servidor.",
+ "debugShot": "Con captura de pantalla",
+ "debugReports": "Informes",
+ "debugNone": "No hay informes."
 }

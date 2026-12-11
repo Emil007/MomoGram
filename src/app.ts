@@ -8,6 +8,7 @@ import { colorOf, colorSolutionCount, inkOn, setColorAssist } from './game/color
 import { Board, formatTime, FILL, CROSS } from './game/board';
 import { BoardView, Sprite, Sprites } from './game/view';
 import { PlayRecorder } from './game/recorder';
+import { setPlayContext, debugButton, reportsDialog } from './debug';
 import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/picture';
 import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
@@ -1706,7 +1707,9 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   if (board.lazy) board.crossSolvedLines();
   // opt-in play recording (Options): every move from here on, sent when the puzzle is solved
   const recorder = settings.telemetry && Sync.account() && !(pack.id.startsWith('my-')) ? new PlayRecorder() : null;
-  if (recorder) { recorder.start = Array.from(board.cells).join(''); board.rec = recorder.log; }
+  // the moves are always kept on the device for a debug report (debug.ts); sent only with the option above
+  const debugRec = recorder ?? new PlayRecorder();
+  debugRec.start = Array.from(board.cells).join(''); board.rec = debugRec.log;
   playMusicFor(pack);
 
   // slim status bar instead of a second screen: picture, level, LCD timer; the board gets the rest
@@ -1941,6 +1944,17 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   }
 
   // layout
+  // what a debug report (debug.ts) tells about this board
+  setPlayContext(() => ({
+    pack: { id: pack.id, title: pickAny(pack.title, 'en'), rev: original(pack).rev, file: original(pack).source.file, importer: (original(pack).source as any).importer, modeGen: original(pack).modeGen },
+    level: { id: lv.id, title: pickAny(lv.title, 'en'), rules: lv.rules, index },
+    puzzle: { id: pz.id, origin: pz.origin, w: pz.width, h: pz.height, rows: pz.rows, color: pz.color, mega: pz.mega, modes: pz.modes, torus: pz.torus, from: pz.from },
+    mode: curMode(), rules, design: designNow(pack),
+    board: { cells: Array.from(board.cells).join(''), colors: board.color ? Array.from((board as any).colors ?? []).join(',') : undefined, ms: board.totalMs, play: board.elapsedMs,
+      mistakes: board.mistakes, solved: board.solved, lazy: board.lazy, trial: !!board.trial, tool: view.tool, zoomed: view.zoomed, roll: [view.rollX, view.rollY] },
+    helps: { hints: usedHints, lazy: usedLazy, wrong: usedWrong }, resumed: !!restore,
+    music: Snd.current(), moves: { start: debugRec.start, ev: debugRec.ev.slice(-500), total: debugRec.ev.length },
+  }));
   const ro = new ResizeObserver(() => {
     const r = boardWrap.getBoundingClientRect();
     if (Math.floor(r.width) !== view.width || Math.floor(r.height) !== view.height) view.resize(Math.floor(r.width), Math.floor(r.height));
@@ -2010,6 +2024,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   window.addEventListener('pagehide', onLeave);
 
   function cleanup() {
+    setPlayContext(null);
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onLeave);
     finished = true;
@@ -2071,6 +2086,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
         box.append(nowPlaying());
         const dn = designNow(pack);
         if (dn) box.append(h('p', { class: 'fine design-now' }, t('design') + ': ' + dn));
+        // almost hidden: a debug report of this moment (the menu closes for the screenshot, the clock stays stopped)
+        box.append(debugButton(() => box.closest<HTMLElement>('.modal')));
       };
       draw();
       return end; // back: continue playing
@@ -2121,7 +2138,6 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
     if (recorder) {
-      board.rec = null;
       void Sync.sendRecording({
         v: 1, app: (window as any).MOMOGRAM_VERSION, rv: RATING.version, at: nowIso(), pack: target[0], puzzle: target[1], mode, w: board.w, h: board.h,
         rows: pz.rows, color: pz.color ?? null, mega: megaPairsOf(pz), rules, counted: rr, medal, first: !wasRated, resumed: !!restore,
@@ -2674,7 +2690,9 @@ function optionsScreen() {
         h('p', { class: 'fine left' }, t('controls')),
         h('p', { class: 'fine left' }, t('musicNote')),
         h('p', { class: 'fine left' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION + ' · GPL-3.0 · ' + t('noGameData'))),
-      /[?&]debug/.test(location.search) ? h('button', { class: 'btn', onClick: () => textureInspector(screen, header('3DS textures', optionsScreen)) }, '3DS textures (debug)') : null)));
+      /[?&]debug/.test(location.search) ? h('button', { class: 'btn', onClick: () => textureInspector(screen, header('3DS textures', optionsScreen)) }, '3DS textures (debug)') : null,
+      // almost hidden: a debug report (the last puzzle played is in it), and for admins the reports sent here
+      h('div', { class: 'row debug-row-opt' }, debugButton(), Sync.account()?.admin ? h('button', { class: 'btn ghost debug-btn', onClick: () => void reportsDialog() }, '🐞 ' + t('debugReports')) : null))));
 }
 
 /**

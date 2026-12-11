@@ -3,6 +3,7 @@
 import { activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime } from './store';
 import { sha1 } from './util/files';
 import { replacedPackIds } from './packs/importers/index';
+import { noteCall } from './debug';
 import './packs/importers/all';
 
 export interface Account { name: string; token: string; admin: boolean; rev: number; synced?: string }
@@ -54,8 +55,10 @@ async function call(a: string, opts: { method?: string; json?: unknown; body?: B
   const long = opts.raw || a === 'upload_part' || a === 'blob_part' || a === 'pack_split' || a === 'pack_put';
   const timeout = window.setTimeout(() => ctl.abort(), long ? 300000 : 30000);
   let r: Response;
+  const started = performance.now();
   try { r = await fetch(endpoint(a, opts.args), { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, keepalive: opts.keepalive, signal: ctl.signal }); }
-  catch { window.clearTimeout(timeout); throw new ServerError('offline', 0); }
+  catch { window.clearTimeout(timeout); noteCall(a, 0, performance.now() - started); throw new ServerError('offline', 0); }
+  noteCall(a, r.status, performance.now() - started);
   try { return await readResponse(r, opts.raw); } finally { window.clearTimeout(timeout); }
 }
 
@@ -377,3 +380,24 @@ export async function recordingCount(): Promise<{ n: number; paused: boolean; to
 }
 /** admins: stop or start taking recordings on this server (players keep their option) */
 export async function pauseRecordings(on: boolean): Promise<boolean> { return !!(await telemetryCall('pause', { on })).paused; }
+
+// ---- debug reports (debug.ts): reports.php beside api.php, their own files, not the database ----
+async function reportCall(a: string, opts: { json?: unknown; args?: Record<string, string>; raw?: boolean; post?: boolean } = {}): Promise<any> {
+  const tok = account()?.token;
+  if (!tok) throw new ServerError('login', 401);
+  const url = telemetryUrl(a).replace('/telemetry.php?', '/reports.php?') + (opts.args ? '&' + new URLSearchParams(opts.args) : '');
+  let r: Response;
+  try {
+    r = await fetch(url, { method: opts.json !== undefined || opts.post ? 'POST' : 'GET',
+      headers: { 'X-Momo-Token': tok, ...(opts.json === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: opts.json === undefined ? undefined : JSON.stringify(opts.json) });
+  } catch { throw new ServerError('offline', 0); }
+  if (opts.raw && r.ok) return new Uint8Array(await r.arrayBuffer());
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ServerError(j?.error ?? (r.status === 404 ? 'noreports' : 'server'), r.status);
+  return j;
+}
+export async function sendReport(r: unknown): Promise<void> { await reportCall('add', { json: r }); }
+export interface ReportInfo { id: string; at: string; by: string | null; version: string; text: string; size: number }
+export async function reports(): Promise<ReportInfo[]> { return (await reportCall('list')).reports; }
+export async function reportFile(id: string): Promise<Uint8Array> { return reportCall('get', { args: { id }, raw: true }); }
+export async function deleteReport(id: string): Promise<void> { await reportCall('delete', { args: { id }, post: true }); }

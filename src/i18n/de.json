@@ -549,5 +549,13 @@
  "bonusLine": "+{n} Daily-Bonus",
  "pointsTotal": "{n} gesamt",
  "dailyBonusHelp": "Ein Daily-Rätsel, an seinem Tag gelöst, bringt die Hälfte seiner Punkte noch einmal, auf ein eigenes Bonuskonto: Es zählt zu deiner Gesamtpunktzahl, nicht zu den Wertungen der Modi. Einmal pro Rätsel und Tag.",
- "recordNo": "Nein, danke"
+ "recordNo": "Nein, danke",
+ "debugReport": "Fehlerbericht",
+ "debugWhat": "Was ist passiert? (was du gemacht hast, was du erwartet hast)",
+ "debugSend": "Senden",
+ "debugSave": "Als Datei speichern",
+ "debugSent": "Danke! Der Bericht ist am Server.",
+ "debugShot": "Mit Screenshot",
+ "debugReports": "Fehlerberichte",
+ "debugNone": "Keine Berichte."
 }
