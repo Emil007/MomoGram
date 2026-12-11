@@ -12,11 +12,11 @@ const out = j >= 0 ? args.splice(j, 2)[1] : null;
 if (!args.length) { console.log('usage: node tools/import.mjs <game file>... [--json <folder>]'); process.exit(1); }
 
 // the importers, bundled for Node (build.mjs keeps all.ts up to date; run it once after adding a file)
-const entry = `import './src/packs/importers/all'; export { importGameFile, importFileSet } from './src/packs/importers/index'; export { checkPackTorus, torusState } from './src/game/torus-check';`;
+const entry = `import './src/packs/importers/all'; export { importGameFile, importFileSet } from './src/packs/importers/index'; export { checkPackModes } from './src/game/mode-check';`;
 const res = await build({ stdin: { contents: entry, resolveDir: join(dirname(fileURLToPath(import.meta.url)), '..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'error' });
 const tmp = join(process.env.TEMP || process.env.TMPDIR || '/tmp', `momogram-import-${process.pid}.mjs`);
 writeFileSync(tmp, res.outputFiles[0].text);
-const { importGameFile, importFileSet, checkPackTorus, torusState } = await import(pathToFileURL(tmp).href);
+const { importGameFile, importFileSet, checkPackModes } = await import(pathToFileURL(tmp).href);
 
 if (out) mkdirSync(out, { recursive: true });
 /** a name from a game must stay inside `root` (no `../`, no symlink escape) */
@@ -48,9 +48,10 @@ for (const f of args) {
   for (const p of r.packs) {
     const puzzles = p.levels.reduce((n, l) => n + l.puzzles.length, 0);
     const named = p.levels.reduce((n, l) => n + l.puzzles.filter(z => z.name).length, 0);
-    await checkPackTorus(p);
-    const torus = p.levels.reduce((n, l) => n + l.puzzles.filter(z => torusState(z) === true).length, 0);
-    console.log(`  ${p.id}  "${Object.values(p.title)[0]}"  ${p.levels.length} levels, ${puzzles} puzzles, ${named} named, ${torus} torus, ${(p.assets ?? []).length} assets`);
+    await checkPackModes(p);
+    const per = {};
+    for (const l of p.levels) for (const z of l.puzzles) for (const k of z.modes ?? '') per[k] = (per[k] ?? 0) + 1;
+    console.log(`  ${p.id}  "${Object.values(p.title)[0]}"  ${p.levels.length} levels, ${puzzles} puzzles, ${named} named, modes ${JSON.stringify(per)}, ${(p.assets ?? []).length} assets`);
     if (out) {
       const { assets, ...rest } = p;
       const idPart = filePart(p.id);

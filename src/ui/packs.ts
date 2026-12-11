@@ -2,7 +2,8 @@
 // MomoGram server (download, update, upload).
 import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack } from '../packs/format';
 import { readEntries, momopackOf, momopackName, packRev, newRev } from '../packs/io';
-import { checkPackTorus, keepTorusMarks, uncheckedTorus, TORUS_GEN } from '../game/torus-check';
+import { keepTorusMarks, TORUS_GEN } from '../game/torus-check';
+import { checkPackModes, modesReady } from '../game/mode-check';
 import { importFileSet, setImportAsk } from '../packs/importers/index';
 import { storage } from '../store';
 import { t, lang } from '../i18n';
@@ -317,7 +318,7 @@ export function openPackManager(pm: PM) {
             for (let i = 0; i < pick.length; i++) {
               const p = pick[i];
               // torus: every puzzle checked for Torus mode, so devices that download it need not check (game/torus-check.ts)
-              const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p), ...(uncheckedTorus(p).length ? {} : { torus: TORUS_GEN }) };
+              const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p), ...(modesReady(p) ? { torus: TORUS_GEN, modeGen: p.modeGen } : {}) };
               const prog = (d: number) => { bar.style.width = ((i + d) / pick.length) * 100 + '%'; };
               if (await Sync.serverApi() >= 2) {
                 // pack.json + files by hash: files the server has (from other packs) aren't sent again
@@ -583,7 +584,8 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
     // comparison below, so a game read again with nothing new keeps its revision
     const was = existing.find(x => x.id === p.id);
     if (was) keepTorusMarks(p, was);
-    await checkPackTorus(p);
+    // which puzzles each mode plays: decided here, once, and kept in the pack (game/mode-check.ts)
+    await checkPackModes(p);
     const drop = await oneRelease(p);
     // a game read again that brings nothing new (same puzzles, names, music, pictures, …) is left alone: no new
     // revision (so nothing is uploaded again); only the note of which importer read it is updated

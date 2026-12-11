@@ -50,6 +50,11 @@ export interface PackPuzzle {
    * another check version counts as not checked.
    */
   torus?: string;
+  /**
+   * The modes beyond normal and Mega this puzzle is played in, one letter each ("c" Color, "t" Torus, …), as the
+   * checks of game/mode-check.ts found when the game was imported. Valid while the pack's `modeGen` matches.
+   */
+  modes?: string;
 }
 
 export interface PackLevel {
@@ -160,6 +165,8 @@ export interface Pack {
   icon?: PackIcon;
   /** revision: when this version of the pack was made (ms since 1970); missing = 1, older pack files */
   rev?: number;
+  /** the versions of the mode checks its puzzles' `modes` come from (game/mode-check.ts) */
+  modeGen?: Record<string, number>;
   /** only while importing: assets the importer extracted (stored separately, stripped before saving) */
   assets?: PackAsset[];
 }
