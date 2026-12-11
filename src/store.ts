@@ -207,6 +207,10 @@ export interface Settings {
   lazy: boolean;
   toolsRight: boolean;
   quickTool?: boolean; // a tap beside the puzzle switches between filling and crossing
+  /** an active pen's side button: 'hold' crosses while it is held (default), 'toggle' switches the tool per press */
+  penButton?: 'hold' | 'toggle';
+  /** a pen was used on this device (the pen option is shown from then on) */
+  penSeen?: boolean;
   uiSounds?: boolean; // soft sounds for menu buttons (off: only the board's own)
   haptics?: boolean; // a light buzz when the tool changes by touch (default on)
   colorAssist?: boolean; // Color puzzles: colours hard to tell apart are moved apart (default off; synced)

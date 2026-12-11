@@ -418,7 +418,13 @@ export class BoardView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  /** when a pen last touched or hovered: a hand resting on the screen meanwhile must not paint */
+  private penAt = -1e9;
+  /** an active pen's side button: 'hold' = the other tool while held, 'toggle' = each press switches the tool */
+  penButton: 'hold' | 'toggle' = 'hold';
   private down(e: PointerEvent) {
+    if (e.pointerType === 'pen') this.penAt = performance.now();
+    else if (e.pointerType === 'touch' && performance.now() - this.penAt < 1500) return; // palm while writing
     if (this.showWrong) { this.showWrong = false; this.dirty = true; } // one look at the mistakes, then the next touch plays normally
     if (this.spin) return; // no marks while the hint roulette spins
     this.canvas.setPointerCapture(e.pointerId);
@@ -473,8 +479,11 @@ export class BoardView {
     // zoomed in: dragging on the clues or beside the grid moves the view (one finger / left mouse button)
     if (!c) { if (this.zoomed) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; } return; }
     this.showCursor = false;
-    // the other tool only with a mouse's right button (a pen's barrel button or a stray touch must not turn a ✕ into a fill)
-    const tool: Tool = e.button === 2 && e.pointerType === 'mouse' ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
+    // the other tool with a mouse's right button, or a pen's side button (held, or one press switches: Options)
+    const barrel = e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0);
+    if (barrel && this.penButton === 'toggle') { this.ev.onFree?.(); return; }
+    const other = (e.button === 2 && e.pointerType === 'mouse') || barrel;
+    const tool: Tool = other ? (this.tool === 'fill' ? 'cross' : 'fill') : this.tool;
     // c is where it is shown; the board's own cell (rolled torus board) for everything else
     const X = this.bx(c.x), Y = this.by(c.y);
     const cur = this.board.at(X, Y);
@@ -491,6 +500,15 @@ export class BoardView {
 
   private move(e: PointerEvent) {
     const p = this.local(e);
+    // a pen above the screen: the cell under it is shown (and a resting palm stays ignored)
+    if (e.pointerType === 'pen') {
+      this.penAt = performance.now();
+      if (!e.buttons && !this.stroke) {
+        const c = this.cellAt(p.x, p.y);
+        if (c) { const X = this.bx(c.x), Y = this.by(c.y); if (X !== this.cursorX || Y !== this.cursorY || !this.showCursor) { this.cursorX = X; this.cursorY = Y; this.showCursor = true; this.dirty = true; } }
+        return;
+      }
+    }
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
     const hd = this.hold;
     // moved before the hold took: neither a tap nor a roll

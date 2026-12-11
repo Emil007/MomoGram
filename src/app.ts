@@ -1012,7 +1012,10 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
 // ---- a light buzz when the tool changes by touch (mouse and controller have a button for each tool) ----
 let lastPointer = '';
-addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, { capture: true, passive: true });
+addEventListener('pointerdown', e => {
+  lastPointer = e.pointerType;
+  if (e.pointerType === 'pen' && !settings.penSeen) { settings.penSeen = true; saveSettings(); }
+}, { capture: true, passive: true });
 let iosSwitch: HTMLLabelElement | null = null;
 /** a screen that can be touched (the vibration option is shown only there) */
 const touchDevice = () => navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
@@ -1944,6 +1947,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   }
 
   // layout
+  view.penButton = settings.penButton === 'toggle' ? 'toggle' : 'hold';
   // what a debug report (debug.ts) tells about this board
   setPlayContext(() => ({
     pack: { id: pack.id, title: pickAny(pack.title, 'en'), rev: original(pack).rev, file: original(pack).source.file, importer: (original(pack).source as any).importer, modeGen: original(pack).modeGen },
@@ -2649,6 +2653,8 @@ function optionsScreen() {
     card(t('secControls'),
       row(t('toolsRight'), toggle('toolsRight')),
       row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
+      // only on a device a pen has been used on
+      settings.penSeen ? (settings.penButton = settings.penButton ?? 'hold', row(t('penButton'), seg('penButton', [['hold', t('penHold')], ['toggle', t('penToggle')]]), t('penButtonHelp'))) : null,
       touchDevice() ? row(t('haptics'), toggle('haptics'), t('hapticsHelp')) : null),
     card(t('secLook'),
       row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),

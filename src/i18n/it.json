@@ -557,5 +557,9 @@
  "debugSent": "Grazie! La segnalazione è sul server.",
  "debugShot": "Con lo screenshot",
  "debugReports": "Segnalazioni",
- "debugNone": "Nessuna segnalazione."
+ "debugNone": "Nessuna segnalazione.",
+ "penButton": "Tasto della penna",
+ "penHold": "Tieni: croce",
+ "penToggle": "Premi: cambia",
+ "penButtonHelp": "Il tasto laterale di una penna attiva: l'altro strumento finché lo tieni premuto, oppure ogni pressione cambia strumento."
 }

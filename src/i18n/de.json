@@ -557,5 +557,9 @@
  "debugSent": "Danke! Der Bericht ist am Server.",
  "debugShot": "Mit Screenshot",
  "debugReports": "Fehlerberichte",
- "debugNone": "Keine Berichte."
+ "debugNone": "Keine Berichte.",
+ "penButton": "Stifttaste",
+ "penHold": "Halten: Kreuz",
+ "penToggle": "Drücken: wechseln",
+ "penButtonHelp": "Die Seitentaste eines aktiven Stifts: das andere Werkzeug, solange du sie hältst, oder jeder Druck wechselt das Werkzeug."
 }

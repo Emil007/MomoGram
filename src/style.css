@@ -960,3 +960,22 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .debug-row { display: flex; align-items: center; gap: 6px; }
 .debug-row > span { flex: 1; text-align: left; }
 .design-now { margin: 4px 0 0; }
+
+/* ---------- tablets (a touch screen at least 700 × 600): menus and tools grow with the screen ---------- */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .home, .options, .packs, .levels, .puzzles, .puzzle-info, .seg, .pstart, .solved, .player-page, .scores { zoom: 1.2; }
+  .play .tools, .play .hud { zoom: 1.25; }
+  .home { width: min(640px, 100%); }
+}
+@media (pointer: coarse) and (min-width: 1000px) and (min-height: 700px) {
+  .home, .options, .packs, .levels, .puzzles, .puzzle-info, .seg, .pstart, .solved, .player-page, .scores { zoom: 1.35; }
+  .play .tools, .play .hud { zoom: 1.4; }
+}
+/* tablets lying down: the top and the menu on the left, the games beside them */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  .home { width: min(1100px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 1.2rem; align-items: start; }
+  .home > * { grid-column: 1; }
+  .home > .section-row { grid-column: 2; grid-row: 1; align-self: start; }
+  .home > .library { grid-column: 2; grid-row: 1 / span 9; margin-top: 2.6rem; }
+  .home > .update-slot:empty { display: none; }
+}

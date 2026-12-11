@@ -557,5 +557,9 @@
  "debugSent": "Merci ! Le rapport est sur le serveur.",
  "debugShot": "Avec la capture d'écran",
  "debugReports": "Rapports",
- "debugNone": "Aucun rapport."
+ "debugNone": "Aucun rapport.",
+ "penButton": "Bouton du stylet",
+ "penHold": "Maintenir : croix",
+ "penToggle": "Appui : changer",
+ "penButtonHelp": "Le bouton latéral d'un stylet actif : l'autre outil tant que vous le maintenez, ou chaque appui change d'outil."
 }

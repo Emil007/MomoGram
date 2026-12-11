@@ -557,5 +557,9 @@
  "debugSent": "Thank you! The report is on the server.",
  "debugShot": "Include the screenshot",
  "debugReports": "Reports",
- "debugNone": "No reports."
+ "debugNone": "No reports.",
+ "penButton": "Pen button",
+ "penHold": "Hold: cross",
+ "penToggle": "Press: switch",
+ "penButtonHelp": "The side button of an active pen: the other tool while you hold it, or each press switches the tool."
 }

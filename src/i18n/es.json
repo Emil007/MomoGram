@@ -557,5 +557,9 @@
  "debugSent": "¡Gracias! El informe está en el servidor.",
  "debugShot": "Con captura de pantalla",
  "debugReports": "Informes",
- "debugNone": "No hay informes."
+ "debugNone": "No hay informes.",
+ "penButton": "Botón del lápiz",
+ "penHold": "Mantener: cruz",
+ "penToggle": "Pulsar: cambiar",
+ "penButtonHelp": "El botón lateral de un lápiz activo: la otra herramienta mientras lo mantienes, o cada pulsación cambia de herramienta."
 }
