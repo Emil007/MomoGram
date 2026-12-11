@@ -82,7 +82,7 @@ Nonograms do that too.
 One importer reads each group of games below (click a system to open it). Every number is what the games themselves contain (all regions together where there are several):
 
 <details>
-<summary><b>Nintendo DS, DSi and DSiWare</b> · 6,171 nonograms, 3,356 color nonograms, 222 songs</summary>
+<summary><b>Nintendo DS, DSi and DSiWare</b> · 5,889 nonograms, 3,074 color nonograms, 215 songs</summary>
 
 | Games | System | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---|---:|---:|---:|---:|
@@ -94,7 +94,6 @@ One importer reads each group of games below (click a system to open it). Every 
 | Puzzle Mate DS: Oekaki Mate | DS | 443 | – | 8 | 4 |
 | Hello Kitty no Paku Paku & Logic | DS | 122 | – | – | 4 |
 | Puzzle Iro Iro: Gekkan Crossword House Vol. 1 – 6 | DSiWare | 18 | – | – | 36 |
-| Oekaki Puzzle Battle! Yuusha Ou GaoGaiGar Hen | DS | 282 | – | 282 | 7 |
 
 </details>
 
@@ -183,7 +182,7 @@ One importer reads each group of games below (click a system to open it). Every 
 
 | | Nonograms | Mega nonograms | Color nonograms | Songs |
 |---|---:|---:|---:|---:|
-| **Total** | **103,229** | **4,474** | **21,521** | **1,034** |
+| **Total** | **102,947** | **4,474** | **21,239** | **1,027** |
 
 MomoGram adds more on top: every nonogram can also be played as a Mega nonogram (with Mega numbers MomoGram places), a game's pictures with a few colors become Color nonograms where they have exactly one solution (95 of Hudson's in Illust Logic DS, for example), and pictures that work without edges become Torus nonograms (about one in eight: many games' small puzzles, few of the big ones).
 

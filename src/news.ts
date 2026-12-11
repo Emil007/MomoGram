@@ -12,6 +12,19 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.62.0',
+    en: [
+      'Switching modes is instant: which puzzles each mode plays is now decided when a game is imported and kept in the game. Games imported earlier show their full Color and Torus selection once they are imported again (or updated from the server).',
+      'The daily nonogram of every mode is fetched once when the app starts, so it opens at once. A tap on the numbers switches the tool, zoomed in a small map shows where you are, and the solved screen names the game and the puzzle.',
+      'Bigger menus and tools on tablets, pen support (palm ignored, side button for crossing) and a small 🐞 button in the pause menu and the options that sends a bug report with a screenshot.',
+    ],
+    de: [
+      'Der Moduswechsel geht sofort: Welche Rätsel ein Modus spielt, wird jetzt beim Import eines Spiels entschieden und im Spiel gespeichert. Früher importierte Spiele zeigen ihre volle Color- und Torus-Auswahl, sobald sie neu importiert (oder vom Server aktualisiert) werden.',
+      'Das Nonogramm des Tages aller Modi wird beim Start einmal geladen und geht dadurch sofort auf. Ein Tipp auf die Zahlen wechselt das Werkzeug, beim Zoomen zeigt eine kleine Karte, wo du bist, und der Gelöst-Bildschirm nennt Spiel und Rätsel.',
+      'Größere Menüs und Werkzeuge auf Tablets, Stift-Unterstützung (Handballen wird ignoriert, Seitentaste zum Kreuzen) und ein kleiner 🐞-Knopf im Pause-Menü und in den Optionen, der einen Fehlerbericht mit Screenshot schickt.',
+    ],
+  },
+  {
     v: '0.61.2',
     en: [
       'Daily nonogram: solved on its day, a puzzle now earns half its points once more, on a bonus account that adds to your total (the modes\' rankings stay as they are). Every day anew.',
