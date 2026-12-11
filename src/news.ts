@@ -12,6 +12,17 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.63.0',
+    en: [
+      'Six new modes: Sigma (one sum per line, framed by its number of blocks), Shuffle (the right numbers in the wrong order), Zebra (the gaps are the clues), Joker (some numbers are a ?), Duo (two lines share their numbers) and Enigma (the lengths are a code to crack). Each with its own points, high scores, daily nonogram and tutorial.',
+      'Tap the logo to pick a mode. The new modes need the games imported again (or updated from the server); MomoGram\'s own puzzles play right away.',
+    ],
+    de: [
+      'Sechs neue Modi: Sigma (eine Summe pro Linie, gerahmt nach der Zahl der Blöcke), Shuffle (die richtigen Zahlen in falscher Reihenfolge), Zebra (die Lücken sind die Hinweise), Joker (manche Zahlen sind ein ?), Duo (zwei Linien teilen ihre Zahlen) und Enigma (die Längen sind ein Code zum Knacken). Jeder mit eigenen Punkten, Bestenliste, Nonogramm des Tages und Tutorial.',
+      'Tipp aufs Logo, um einen Modus zu wählen. Für die neuen Modi müssen die Spiele neu importiert (oder vom Server aktualisiert) werden; die MomoGram-Rätsel gehen sofort.',
+    ],
+  },
+  {
     v: '0.62.0',
     en: [
       'Switching modes is instant: which puzzles each mode plays is now decided when a game is imported and kept in the game. Games imported earlier show their full Color and Torus selection once they are imported again (or updated from the server).',

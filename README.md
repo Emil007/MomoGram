@@ -53,7 +53,16 @@ Nonograms do that too.
   | **Silver** | caught, +2 / 4 / 8 minutes | offered | 🥈 Silver |
   | **Gold** | not checked, *Try it out* to test ideas | none | 🥇 Gold, 💠 **Platinum** without logic hints |
 
-- **Four ways to play:** the mode switch on the home screen cycles through *MomoGram*, *Mega MomoGram*, *Color MomoGram* and *Torus MomoGram*. Each mode has its own progress, points, PixELO and high scores.
+- **Ten ways to play:** a tap on the logo (or the mode button) opens the mode picker: *Normal*, *Mega*, *Color*, *Torus*, *Sigma*, *Shuffle*, *Zebra*, *Joker*, *Duo* and *Enigma*. Each mode is a game of its own, with its own progress, points, PixELO, high scores, daily nonogram, Random, Practice and tutorial.
+- **Six kinds of clues** play the same pictures in new ways:
+  - **Sigma:** one number per line, the sum of its filled cells. Plain: one block; in a circle: two blocks; in a square: three or more.
+  - **Shuffle:** the right numbers, sorted from small to large (⇅): the order of the blocks is yours to find.
+  - **Zebra:** a line of three or more blocks shows its first and last block, and between them only the gaps (inverted numbers).
+  - **Joker:** some numbers are a `?`, one block of any length.
+  - **Duo:** two neighbouring lines share one bracket of numbers; which block lies in which line is yours to find (blocks don't join across them).
+  - **Enigma:** every length is a letter, the same letter the same length all over the puzzle; note your guesses for the letters below the board.
+
+  Every puzzle of these modes is solvable line by line without guessing: the importer checks each picture for each mode and writes the result into the pack (a pack on a server brings it along). Where a picture needs a little help, Sigma, Shuffle and Zebra show a few lines with their plain numbers and Enigma gives a few letters; such a *mixed* puzzle is marked ½, and at least 60 % of its telling lines stay in the mode. Pictures are checked up to 30×30 (Joker and Duo up to 20×20, Enigma up to 15×15).
 - **Torus mode:** the board has no edges. A row goes on at the other side, a column at the top, so a block can run over the edge; a line's numbers are its blocks around the line, without saying where it starts. Every Torus puzzle starts rolled by an amount of its own (the same for everyone), so the picture's position isn't given away. Drag the numbers, or hold beside the grid and drag, to roll the board (or Ctrl + arrows, I J K L, the right stick), so a block over the edge stands in one piece; faint strips beside the grid show the other side. Only pictures whose torus numbers lead to them line by line, without guessing, are played: MomoGram checks every game when it is imported and writes the answers into the pack, so a pack on a server brings them along (games imported before get them with an update from the server). A game with fewer than ten Torus puzzles that stands alone in the library goes into a *Torus mix* (in a folder it stays there); a game whose Torus levels hold only one or two puzzles each shows them as one list. 338 of the starter puzzles play as Torus puzzles.
 - **Mega mode** for everything: Mega numbers span two rows or columns. Games that have Mega puzzles bring their own (a glowing dot marks them); for all others MomoGram chooses the pairs, checks that each puzzle still has one solution, and makes the same choice on every device. Mega has its own progress and scores.
 - **Color mode:** color nonograms, where every block has a color and blocks of different colors may touch. The games' own color puzzles (see below), MomoGram's own color starter puzzles, and color versions of the games' color pictures where they work (few, clearly different colors and exactly one solution, checked by MomoGram's color solver). A palette with the tools shows how many cells of each color are still missing.
@@ -66,7 +75,7 @@ Nonograms do that too.
 - **The games' own music**, every song of every game, with a sound test to choose where each plays.
 - **The games' own look:** every game's board colours, and for the 3DS and Switch Picross games their own ✕, cursor and clue digits (in Mega clues too). Several designs where the game has them (Picross DS's 23 board designs, the dark modes of LogiartGrimoire and Raden's Guide). In the options: each game in its own design, MomoGram's, one design for all, or a random one for every puzzle; games that share a design are offered once.
 - **Practice:** little games with random puzzles from your own games, in the mode that is on (Normal, Mega, Color or Torus), which don't count as solved: *Find the mistakes* (a finished picture with a few wrong cells), *Finish it* (most of a puzzle already solved), *5×5 sprint* (as many small puzzles as you can in a minute), *The next step* (a puzzle halfway through: find a cell that is certain now), *One line* (find every cell one marked line decides) and *Memory* (see the picture for 3 seconds, then solve it). Your best result in each is kept.
-- **Interactive tutorials** for nonograms, Mega, Color and Torus (each offered once, all in the options), plus **technique lessons** for each (overlap from both ends, edges, joining, gaps, what-if, Mega shapes, color rules, a line without edges), one technique per step, an **editor** for your own puzzles, light and **dark mode**, and six languages (English, German, French, Spanish, Italian, Japanese) – the puzzle names come in every language the games have. [Adding a language](#translations) is one file.
+- **Interactive tutorials** for every mode (each offered once, all in the options), plus **technique lessons** for each (overlap from both ends, edges, joining, gaps, what-if, Mega shapes, color rules, a line without edges), one technique per step, an **editor** for your own puzzles, light and **dark mode**, and six languages (English, German, French, Spanish, Italian, Japanese) – the puzzle names come in every language the games have. [Adding a language](#translations) is one file.
 - **A short id for every puzzle** (`PS3#245`: the game, then the puzzle's number in it), in the corner of its start screen, to talk about a puzzle or report a bug with one.
 - **Your progress is never lost:** paused puzzles, best times per difficulty, medals, profiles with their own saves.
 - **Just for fun:** an option that hides PixELO, points, par times and rankings, for playing without numbers. Only your own times stay on screen; everything is still saved and counts on your server as usual.
@@ -232,15 +241,15 @@ an earlier one (Picross S+ and the 3DS Picross e games, for example).
 
 ## Points and PixELO
 
-MomoGram keeps two numbers for every player, and keeps them **for each mode**: normal, Mega, Color and Torus puzzles are games of their own. **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores switch between them on one list. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
+MomoGram keeps two numbers for every player, and keeps them **for each mode**: every mode's puzzles are a game of their own. **Points** are what rank players; medals are a badge beside them. The home screen shows the PixELO of the mode you're in under your name; the high scores switch between them on one list. Everything below is computed from your saved progress, so all your devices (and the server) arrive at the same numbers.
 
 Both start from the **par time**: the time a 1000-PixELO player needs for a puzzle. It is worked out from the solution alone (`src/game/rating.ts`), so it is the same on every device:
 
-> par = 0.095 s · filled^1.0 · empty^0.18 · passes^1.6, ×2.35 when line logic alone can't solve it, ×1.25 for Mega, ×1.3 for Torus
+> par = 0.095 s · filled^1.0 · empty^0.18 · passes^1.6, ×2.35 when line logic alone can't solve it, ×1.25 for Mega, ×1.3 for Torus, ×1.5 Sigma, ×1.3 Shuffle, ×1.25 Zebra, ×1.3 Joker, ×1.45 Duo, ×1.9 Enigma
 
 *Filled* cells cost marking time, *empty* ones little, and *passes* (how many sweeps the line solver needs) is the thinking. The numbers were fitted to about 200 real timed solves of two players, 5×5 to 20×20 (`tools/calibrate-rating.mjs` checks them against solves from a server's saves). With them, a player scores about the same against par on 5×5, 10×10, 15×15 and big sparse pictures alike, so no kind of puzzle raises PixELO or points by itself. A few par times: a simple 5×5 about 6 s, a 10×10 that needs some thinking 1–2 min, a hard 15×15 10–15 min.
 
-Colour mode uses the black-and-white solution for the par time. Torus counts the passes of the torus line solver (every Torus puzzle is line-solvable); its ×1.3 is a first guess until there are timed Torus solves to fit it to.
+Colour mode uses the black-and-white solution for the par time. Torus counts the passes of the torus line solver (every Torus puzzle is line-solvable). The factors of Torus and the six clue modes are first guesses until there are timed solves to fit them to; their points grow with them (×1.2 to ×1.7).
 
 ### Points: everything you've solved
 
@@ -285,6 +294,14 @@ The desktop app takes `--rom <file.nds>` (or a ROM dropped on the program) to lo
 
 A pack is a single `.momopack` file: a zip with `pack.json` (the puzzles, plus a hidden version) and `assets/` (music, pictures, the game's icon). Double-clicking one opens it in the desktop app, or in the installed web version where the browser supports it. The format is described in [docs/momopack-format.md](docs/momopack-format.md).
 
+**A whole dump folder at once, with every CPU core:** checking every picture for every mode takes a while for a big collection (a 30×30 picture a few tenths of a second). `tools/momopacks.sh` (Windows: `tools\momopacks.cmd`) makes the same packs as *Add a folder* on the command line, one worker per core, and writes one `.momopack` per game into a folder; adding those in the app then takes seconds:
+
+```
+tools/momopacks.sh "<dump folder>" "<output folder>" [--jobs N]
+```
+
+It needs Node 20+ (it runs `npm install` the first time); `.7z` and `.rar` archives need 7-Zip on the PATH.
+
 ## Your own server
 
 If you want to, you can run a small server on your own web space (PHP with MySQL, e.g. Plesk). It keeps progress, the paused puzzle and settings in sync between your devices. It also keeps packs for everyone with an account there (each file stored once, music optional when downloading; a download that's interrupted, for example when the phone goes to sleep, continues where it stopped) and shows high scores (points, PixELO, puzzles solved, medals, fastest times, practice records). Up to 10 accounts. Accounts need an invite code that you choose. Download `MomoGram-…-server.zip` from the releases and follow [server/README.md](server/README.md).
@@ -297,7 +314,7 @@ If you want to, you can run a small server on your own web space (PHP with MySQL
 | Boards you started (and the paused puzzle) | Your games and packs themselves (download them from the server's shelf) |
 | Practice records (per game and mode) | Music on/off, music volume, sound effects, the music style per rule set |
 | Language, hint roulette, logic hints, lazy mode, *Just for fun*, unlock all levels, difficulty, timer shown, how music is picked, the games' own music and colors, Mega mark, which tutorials were offered | Light / dark mode, left-handed layout, tools on the right |
-| How the library is arranged (order, folders, hidden games) | The mode that is on (Normal / Mega / Color / Torus) |
+| How the library is arranged (order, folders, hidden games) | The mode that is on |
 
 When both sides changed something, the better result wins per puzzle and per practice game. For settings, the newest change wins.
 
@@ -338,7 +355,7 @@ APK via Capacitor, released when `version` in `package.json` changes).
 - `src/audio/`: SDAT reader and SSEQ sequencer (DS music), BCSTM DSP-ADPCM decoder (3DS music); `gb/` and `snes/`: sound hardware emulation (see *Sound emulation*), `worklet.ts` / `chipplayer.ts`: playback on the audio thread.
 - `src/packs/`: pack format, `.momopack` files, pack colors; `src/packs/importers/`: one file per import method, each starting with a table of the games it reads ([how to add one](docs/writing-importers.md)).
 - `server/`: the optional sync / high score / pack server (PHP, MySQL or SQLite).
-- `src/game/`: rules, exact line analysis (clue greying and logic hints), the board renderer; `torus.ts` / `torus-check.ts`: the torus solver and which puzzles Torus mode plays (`node tools/torus-selftest.mjs` checks the solver; `node tools/starter-torus.mjs` writes the starter puzzles' answers).
+- `src/game/`: rules, exact line analysis (clue greying and logic hints), the board renderer; `torus.ts` / `torus-check.ts`: the torus solver; `variants.ts`: the six clue modes (line engine, checks, mixed puzzles); `mode-check.ts`: which puzzles each mode plays, worked out at import (`node tools/torus-selftest.mjs` and `node tools/variant-selftest.mjs` check the solvers; `node tools/starter-modes.mjs` writes the starter puzzles' answers).
 - `src/app.ts`: start, home, a game's levels and puzzles, play and options; `src/ui/`: library, tutorial, practice, high scores, player pages, packs, editor, dialogs; `src/news.ts`: the "what's new" texts of the last three updates.
 </details>
 

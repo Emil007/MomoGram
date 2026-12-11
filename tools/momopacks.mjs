@@ -114,7 +114,7 @@ for (const n of loose) {
   try {
     const r = await C.readEntries(entriesOf(n), 'en', k => k, []);
     if (r.made.length) { add(r.made); log(n, '✓ ' + r.made.map(p => p.id).join(', ')); }
-    else log(n, '✕ ' + (r.msgs.join(' · ') || 'not supported'));
+    else log(n, r.msgs.join(' · ') || '✕ not supported');
   } catch (e) { log(n, '✕ ' + (e.message || e)); }
 }
 
