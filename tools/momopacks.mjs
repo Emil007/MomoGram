@@ -8,7 +8,6 @@
 // Needs Node 20+ and `npm install` in the repository. .7z and .rar archives need 7-Zip on the PATH (7z, 7za or 7zz;
 // on Windows also its usual install folder); .zip needs nothing. The mode checks run on the CPU (one worker per
 // core, minus one); a GPU would not help them (they are branching searches, not number crunching).
-import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync, statSync, readdirSync, rmSync, mkdtempSync, existsSync } from 'fs';
 import { basename, dirname, join, relative, resolve, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -19,9 +18,11 @@ import { spawnSync } from 'child_process';
 const args = process.argv.slice(2);
 const ji = args.indexOf('--jobs');
 const jobs = ji >= 0 ? Math.max(1, +args.splice(ji, 2)[1] || 1) : Math.max(1, cpus().length - 1);
+const makeCore = args.indexOf('--make-core');
+const coreOut = makeCore >= 0 ? args.splice(makeCore, 2)[1] : null;
 const [input, output] = args;
-if (!input || !output) { console.log('usage: node tools/momopacks.mjs <dump folder> <output folder> [--jobs N]'); process.exit(1); }
-mkdirSync(output, { recursive: true });
+if (makeCore < 0 && (!input || !output)) { console.log('usage: node tools/momopacks.mjs <dump folder> <output folder> [--jobs N]'); process.exit(1); }
+if (output) mkdirSync(output, { recursive: true });
 
 // ---- the app's code, bundled for Node (with the little a browser has that it touches on loading)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,8 +34,10 @@ globalThis.addEventListener ??= () => {};
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, addListener() {} });
 `;
 const work = mkdtempSync(join(tmpdir(), 'momopacks-'));
-const core = join(work, 'core.mjs');
-await build({
+// A ready-made core next to this script (the packaged tool) is used as it is; otherwise the app's code is bundled now.
+const ready = join(dirname(fileURLToPath(import.meta.url)), 'momopacks-core.mjs');
+const core = makeCore >= 0 ? resolve(coreOut) : existsSync(ready) ? ready : join(work, 'core.mjs');
+if (core !== ready) await (await import('esbuild')).build({
   stdin: { contents: `import './src/packs/importers/all';
 export { importFileSet } from './src/packs/importers/index';
 export { readEntries, momopackName } from './src/packs/io';
@@ -45,6 +48,7 @@ export { makeZip, unzipAll } from './src/util/files';`, resolveDir: root, loader
   banner: { js: shim }, bundle: true, platform: 'node', format: 'esm', outfile: core, logLevel: 'error',
   external: ['libarchive.js'], define: { 'import.meta.env': '{}' },
 });
+if (makeCore >= 0) { console.log('core written: ' + core); process.exit(0); }
 const C = await import(pathToFileURL(core).href);
 const workerFile = join(work, 'worker.mjs');
 writeFileSync(workerFile, `import { parentPort } from 'worker_threads';
@@ -95,7 +99,7 @@ const set = await C.importFileSet({ names, get: async n => { const f = inside(n)
 const loose = names.filter(n => /\.(gb|gbc|gba|sfc|smc|bs|nds|srl|3ds|cci|cxi|cia|app|hex|apk|xapk|apkm|apks|zip|7z|rar|momopack)$/i.test(n) && !set.used(n));
 
 // 7-Zip for .7z / .rar
-const sevenZip = ['7z', '7za', '7zz', 'C:\\Program Files\\7-Zip\\7z.exe', 'C:\\Program Files (x86)\\7-Zip\\7z.exe'].find(b => { try { return spawnSync(b, ['i'], { stdio: 'ignore' }).status === 0; } catch { return false; } });
+const sevenZip = [join(dirname(fileURLToPath(import.meta.url)), '7za.exe'), '7z', '7za', '7zz', 'C:\\Program Files\\7-Zip\\7z.exe', 'C:\\Program Files (x86)\\7-Zip\\7z.exe'].find(b => { try { return spawnSync(b, ['i'], { stdio: 'ignore' }).status === 0; } catch { return false; } });
 function entriesOf(n) {
   const full = inside(n), data = new Uint8Array(readFileSync(full));
   if (/\.zip$/i.test(n)) { try { return C.unzipAll(data); } catch { /* not a plain zip: 7-Zip below */ } }
