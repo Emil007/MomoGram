@@ -46,8 +46,15 @@ export function textureSize(o: UObject): { w: number; h: number; format: number;
   // candidate 2: modern layout (m_ForcedFallbackFormat + m_DownscaleFallback before w)
   base += 4; base += 1; base = (base + 3) & ~3;
   if (base + 16 > d.length) return plausible(w1, h1) ? { w: w1, h: h1, format: fmt1, complete: size1 > 0 ? size1 : undefined } : null;
-  const w2 = read(base), h2 = read(base + 4), size2 = read(base + 8), fmt2 = read(base + 12);
+  const w2 = read(base), h2 = read(base + 4), size2 = read(base + 8);
+  // 2019.3+ puts m_MipsStripped (usually 0) between the byte size and the format; format 0 does not exist
+  const fmt2 = read(base + 12) === 0 && read(base + 16) > 0 ? read(base + 16) : read(base + 12);
   const ok1 = plausible(w1, h1), ok2 = plausible(w2, h2);
+  // 2017+ writes m_ForcedFallbackFormat (a small TextureFormat) and then two byte flags
+  // (m_DownscaleFallback, m_IsAlphaChannelOptional), which the old layout misreads as width
+  // <= 80 and height 0, 1, 256 or 257. When the modern reading is a real size, it is that one.
+  if (ok1 && ok2 && w1 <= 80 && [0, 1, 256, 257].includes(h1) && !sizeFits(w1, h1, size1, fmt1))
+    return { w: w2, h: h2, format: fmt2, complete: size2 > 0 ? size2 : undefined };
   if (ok1 && ok2) {
     // prefer the layout whose completeImageSize matches the cell area (w*h*bpp)
     const s1 = sizeFits(w1, h1, size1, fmt1), s2 = sizeFits(w2, h2, size2, fmt2);
@@ -102,7 +109,12 @@ export function textureRgb24(o: UObject, w: number, h: number, format = 3, compl
   // the end of the object; mip0 (the full-resolution level) is its first part, downscaled
   // mips or padding follow. Fall back to the plain tail.
   if (complete && complete > 0 && complete <= d.length) {
-    const start = d.length - complete;
+    // image data is a byte array (length, then bytes). In 2019+ m_StreamData follows it, so the
+    // last place where the length is followed by that many bytes is the start; for older files
+    // that is exactly the end of the object again.
+    const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    let start = d.length - complete;
+    for (let p = d.length - complete - 4; p >= 0; p--) if (dv.getUint32(p, true) === complete) { start = p + 4; break; }
     if (start + want <= d.length) px = d.subarray(start, start + want);
   }
   if (!px) {

@@ -61,7 +61,7 @@ registerSetImporter({
   // the packs' short codes for the puzzle ids players see ("PIB#12"): never change or reuse one
   codes: { 'steam-paint-it-back': 'PIB' },
   name: 'Paint it Back (Steam)',
-  version: 2, // 2: flip the texture; Unity stores the bottom row first
+  version: 3, // 2: flip the texture; Unity stores the bottom row first. 3: pixels from the image array itself (20 small pictures were shifted)
   find(names) {
     // this game's Unity player data, not every resources.assets (Picross S uses that name too)
     return names.filter(n => /(?:^|\/)(?:pib_Data|Paint it Back_Data)\/resources\.assets$/i.test(n))

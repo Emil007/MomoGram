@@ -29,7 +29,7 @@ registerSetImporter({
   // the packs' short codes for the puzzle ids players see ("SHC#12"): never change or reuse one
   codes: { 'steam-sherlocat': 'SHC' },
   name: 'SherloCAT Holmes Nonogram (Steam)',
-  version: 2, // 2: texture header prefers the Unity 4/5 layout unless the 2017+ size is the one that fits
+  version: 3, // 2: texture header prefers the Unity 4/5 layout unless the 2017+ size is the one that fits. 3: 2019.3+ header (fallback flags, m_MipsStripped)
   find(names) {
     // only this game: every Unity player has a data.unity3d
     return names.filter(n => /sherlocat/i.test(n) && /data\.unity3d$/i.test(n))
