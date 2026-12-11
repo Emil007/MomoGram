@@ -87,12 +87,23 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
 
     // ---- solved by size
     const bySize = new Map<string, number>();
-    for (const s of solves) { const f = findPuzzle(s.pack, s.pz); const k = f ? sizeLabel(f.pz.width, f.pz.height) : t('sizeOther'); bySize.set(k, (bySize.get(k) ?? 0) + 1); }
+    const missing: string[] = [];
+    for (const s of solves) {
+      const f = findPuzzle(s.pack, s.pz);
+      if (!f) missing.push(`${s.pack}/${s.pz}`);
+      const k = f ? sizeLabel(f.pz.width, f.pz.height) : t('sizeOther'); bySize.set(k, (bySize.get(k) ?? 0) + 1);
+    }
     const sizes = [...SIZE_ORDER.filter(k => bySize.has(k)), ...[...bySize.keys()].filter(k => !SIZE_ORDER.includes(k))];
     if (sizes.length) {
       const most = Math.max(...bySize.values());
       body.append(h('h2', { class: 'section-title' }, t('bySize')), h('div', { class: 'size-bars card' }, ...sizes.map(k => h('div', { class: 'size-row' },
-        h('span', { class: 'size-k' }, k), h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${(bySize.get(k)! / most) * 100}%` })), h('b', {}, String(bySize.get(k)))))));
+        h('span', { class: 'size-k' }, k, k === t('sizeOther') && missing.length ? h('button', { class: 'btn ghost size-why', 'aria-label': t('sizeOther'), onClick: (ev: Event) => {
+          // "game not here": a tap lists which puzzles they are (game/puzzle ids)
+          const row = (ev.currentTarget as HTMLElement).closest('.size-row')!;
+          (ev.currentTarget as HTMLElement).remove();
+          row.after(h('div', { class: 'size-missing' }, ...missing.map(m => h('code', {}, m))));
+        } }, ' ?') : null),
+        h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${(bySize.get(k)! / most) * 100}%` })), h('b', {}, String(bySize.get(k)))))));
     }
 
     // ---- medals: a tap shows the puzzles with that medal

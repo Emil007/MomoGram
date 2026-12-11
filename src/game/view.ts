@@ -116,7 +116,6 @@ export class BoardView {
   private rolling: null | { axis: 'x' | 'y' | 'xy'; start: number; from: number; pointer: number; moved: boolean; sy?: number; fromY?: number } = null;
   /** beside the grid: a tap switches the tool; held a moment and dragged, it rolls a torus board */
   private hold: null | { pointer: number; x: number; y: number; timer: number } = null;
-  private lastRollTap = 0;
   private get tor() { return this.board.torus; }
   /** shown column / row → board column / row, and back */
   private bx(x: number) { return this.tor ? (x + this.rollX) % this.board.w : x; }
@@ -263,6 +262,13 @@ export class BoardView {
     return line % 2 === 0 ? T.clueBg : T.bg;
   }
   private inkCache = new Map<string, string>();
+  /** a grid line that can be told from the cells (1.35:1 at least: faint designs stay faint, invisible ones don't) */
+  private line(color: string, cell: string): string {
+    const k = 'L' + color + cell;
+    let v = this.inkCache.get(k);
+    if (!v) { v = readable(color, cell, 1.35); this.inkCache.set(k, v); }
+    return v;
+  }
   /**
    * a clue colour that stays readable on its background: numbers at least 4.5:1, greyed-out (done) numbers at
    * least 2.2:1, which some games' colours don't give on every stripe (stone-coloured stripes)
@@ -445,7 +451,9 @@ export class BoardView {
     // beside the puzzle: a free tap (quick tool switch). A tap up to half a cell beside the grid's edge still means the
     // edge cell (a slightly missed tap must not switch the tool). On a torus board, holding there and dragging rolls it.
     const bx = p.x - this.padX, by = p.y - this.padY, slack = this.cell * 0.5;
-    const beside = bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell + slack || by > this.clueH + this.board.h * this.cell + slack;
+    // a tap on the numbers (or the corner between them) switches the tool too
+    const onClues = (bx >= 0 && bx < this.clueW) || (by >= 0 && by < this.clueH);
+    const beside = onClues || bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell + slack || by > this.clueH + this.board.h * this.cell + slack;
     if (!this.zoomed && beside && (e.button === 0 || e.pointerType !== 'mouse')) {
       if (this.tor) {
         const pointer = e.pointerId;
@@ -579,11 +587,8 @@ export class BoardView {
       this.canvas.style.cursor = '';
       if (rl.axis === 'xy') { if (rl.moved) this.board.rec?.('o', this.rollX, this.rollY); return; }
       if (rl.moved) this.board.rec?.('o', this.rollX, this.rollY);
-      else {
-        // a double tap on the numbers rolls back to how the puzzle is drawn
-        const now = performance.now();
-        if (now - this.lastRollTap < 400) { this.resetRoll(); this.lastRollTap = 0; } else this.lastRollTap = now;
-      }
+      // a short tap on the numbers: the quick tool switch, as beside the grid
+      else if (e.type !== 'pointercancel') this.ev.onFree?.();
       return;
     }
     if (this.dragAt) { this.dragAt = null; this.dragLen = 0; this.dirty = true; }
@@ -846,11 +851,12 @@ export class BoardView {
         ctx.stroke();
       }
     }
-    // thin cell lines, then the orange guide lines every 5 cells
-    ctx.fillStyle = T.grid;
+    // thin cell lines, then the orange guide lines every 5 cells (made visible against the cells when a design's
+    // own colours are too close)
+    ctx.fillStyle = this.line(T.grid, T.cell);
     for (let x = vx0; x <= vx1; x++) ctx.fillRect(Math.round(ox + x * cs) - 0.5, oy + vy0 * cs, 1, (vy1 - vy0) * cs);
     for (let y = vy0; y <= vy1; y++) ctx.fillRect(ox + vx0 * cs, Math.round(oy + y * cs) - 0.5, (vx1 - vx0) * cs, 1);
-    ctx.fillStyle = T.grid5;
+    ctx.fillStyle = this.line(T.grid5, T.cell);
     const g5 = Math.max(1.5, cs * (T.grid5Width ?? 1 / 12));
     // (on a rolled torus board the guide lines move with the cells; the board's own edge is drawn dashed)
     for (let x = vx0; x <= vx1; x++) if (x > 0 && x < b.w && BX(x) % 5 === 0 && BX(x) !== 0) ctx.fillRect(ox + x * cs - g5 / 2, oy + vy0 * cs, g5, (vy1 - vy0) * cs);
@@ -1055,6 +1061,8 @@ export class BoardView {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, this.clueW - 2, this.clueH - 2);
 
+    if (this.zoomed) this.drawOverview();
+
     if (this.dragAt && this.dragLen > 1) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const bx = Math.min(this.cssW - 30, Math.max(30, this.dragAt.x)), by = Math.max(26, this.dragAt.y - 52);
@@ -1063,6 +1071,28 @@ export class BoardView {
       ctx.font = `800 21px "Nunito", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = T.outline; ctx.fillText(String(this.dragLen), bx, by + 1);
     }
+  }
+
+  /** zoomed in: the whole picture small in the bottom-right corner, a red frame round the part on screen */
+  private drawOverview() {
+    const ctx = this.ctx, b = this.board, T = this.theme;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const max = Math.max(48, Math.min(this.cssW, this.cssH) * 0.24);
+    const px = Math.max(1, Math.min(max / b.w, max / b.h));
+    const w = b.w * px, h = b.h * px, m = 8;
+    const x0 = this.cssW - w - m, y0 = this.cssH - h - m;
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = T.cell; ctx.fillRect(x0, y0, w, h);
+    ctx.fillStyle = T.fill;
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (b.at(this.bx(x), this.by(y)) === FILL) ctx.fillRect(x0 + x * px, y0 + y * px, Math.ceil(px), Math.ceil(px));
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = T.outline; ctx.lineWidth = 1; ctx.strokeRect(x0 - 0.5, y0 - 0.5, w + 1, h + 1);
+    // the visible part, in cells
+    const vw = (this.cssW - this.padX - this.clueW) / this.cell, vh = (this.cssH - this.padY - this.clueH) / this.cell;
+    const sx = this.scrollX / this.cell, sy = this.scrollY / this.cell;
+    const rx = Math.max(0, sx), ry = Math.max(0, sy), rw = Math.min(b.w, sx + vw) - rx, rh = Math.min(b.h, sy + vh) - ry;
+    ctx.strokeStyle = '#e02424'; ctx.lineWidth = 2;
+    ctx.strokeRect(x0 + rx * px, y0 + ry * px, Math.max(2, rw * px), Math.max(2, rh * px));
   }
 }
 

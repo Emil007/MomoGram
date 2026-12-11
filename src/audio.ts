@@ -294,7 +294,7 @@ export const Audio = {
    * the tool, a menu button, a finished line, a solved puzzle, a mistake. Board sounds follow "sound effects",
    * menu sounds also "interface sounds".
    */
-  sfx(kind: 'tap' | 'cross' | 'tool' | 'ui' | 'line' | 'mistake' | 'clear') {
+  sfx(kind: 'tap' | 'cross' | 'tool' | 'toolFill' | 'toolCross' | 'ui' | 'line' | 'mistake' | 'clear') {
     if (!settings.sfx || !sfxAc || sfxAc.state !== 'running' || !sfxGain) return;
     if (kind === 'ui' && settings.uiSounds === false) return;
     const ac = sfxAc, out = sfxGain, t0 = ac.currentTime;
@@ -310,6 +310,9 @@ export const Audio = {
       case 'tap': tone(880, 0, 0.07, 0.18); break;
       case 'cross': tone(659, 0, 0.06, 0.14); break;
       case 'tool': tone(587, 0, 0.09, 0.2); tone(880, 0.06, 0.12, 0.16); break;
+      // switched to filling: rising; to crossing: falling (heard without looking which one it is now)
+      case 'toolFill': tone(587, 0, 0.09, 0.2); tone(880, 0.06, 0.12, 0.16); break;
+      case 'toolCross': tone(659, 0, 0.09, 0.18); tone(440, 0.06, 0.14, 0.16); break;
       case 'ui': tone(740, 0, 0.05, 0.1); break;
       case 'line': tone(1175, 0, 0.18, 0.12); tone(1480, 0.05, 0.22, 0.09); break;
       case 'mistake': tone(196, 0, 0.22, 0.3, 'triangle'); tone(185, 0.04, 0.25, 0.2, 'triangle'); break;

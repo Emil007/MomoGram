@@ -1043,6 +1043,15 @@ function designOf(id: string): Design | null {
 function designPalette(d: Design) {
   return (d.key && d.pack.theme?.designs?.find(x => x.key === d.key)?.palette) || d.pack.theme?.palette;
 }
+/** the design the board is drawn in now (pause menu, debug report): the rolled one on "random" */
+export function designNow(pack: Pack): string {
+  if (!settings.packColors) return '';
+  if (settings.designPack === RANDOM_DESIGN) return rolled && rolled.pack === pack.id ? designName(rolled.design) + ' (🎲)' : '';
+  const d = settings.designPack ? designOf(settings.designPack) : null;
+  if (d) return designName(d);
+  const own = original(pack);
+  return own.theme?.palette ? designName({ pack: own, key: '' }) : '';
+}
 /** a design's name: the game, and the design's own name when the game has several */
 function designName(d: Design): string {
   const own = d.key ? d.pack.theme?.designs?.find(x => x.key === d.key)?.name : undefined;
@@ -1713,17 +1722,22 @@ function randomPuzzle() {
 
 // ---------------------------------------------------------------- play
 
+/** design "random": every puzzle a new one, out of the designs the design list shows (each look once); its
+ *  board graphics are loaded before the board is shown (else the plain numbers showed first and then popped) */
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
+  if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
+    const gs = designGroups();
+    rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
+    if (rolled && !ctx.pcks.has(rolled.design.pack.id)) { void loadExtras(rolled.design.pack).then(() => playNow(pack, lv, index, back, restore, fresh)); return; }
+  }
+  playNow(pack, lv, index, back, restore, fresh);
+}
+function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
   const pz = lv.puzzles[index];
   lastPlayed = `${pack.id}/${lv.id}/${pz.id}`;
   // a Torus puzzle is checked again when it is opened (a few ms): a pack from elsewhere must not bring one that
   // has no single solution
   if (pz.id.endsWith(TORUS) && !torusCheck(pz.rows).ok) { void message(t('torusBroken')); back(); return; }
-  // design "random": every puzzle a new one, out of all designs (each look once)
-  if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
-    const gs = designGroups();
-    rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
-  }
   // a board left earlier is picked up again
   if (!restore && !fresh) restore = getBoard(pack.id, lv.id, pz.id)?.state;
   // a paused board goes on with the rules it was started with (changing the difficulty meanwhile must not turn an
@@ -1755,7 +1769,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
     h('div', { class: 'lcd' }, timeEl));
   const canvas = h('canvas', { class: 'board' });
   // bottom bar: one tool button that switches between filling and crossing out, zoom, then hints / undo / try it
-  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
+  const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx(view.tool === 'cross' ? 'toolCross' : 'toolFill'); toolBuzz(view.tool); } },
     toolSwitchArt());
   // zoom: a tap zooms in or out; held and moved, the button steers the zoomed view like a joystick (the further
   // from where it was pressed, the faster)
@@ -1881,7 +1895,7 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
       if (solvedNow) solved();
     },
     // quick tool switch (Options): a tap beside the puzzle
-    onFree: () => { board.rec?.('q'); if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx('tool'); toolBuzz(view.tool); } },
+    onFree: () => { board.rec?.('q'); if (settings.quickTool) { setTool(view.tool === 'mark' ? lastTool : view.tool === 'fill' ? 'cross' : 'fill'); Snd.sfx(view.tool === 'cross' ? 'toolCross' : 'toolFill'); toolBuzz(view.tool); } },
   });
   // a Torus puzzle starts rolled, by an amount of its own (the same for every player)
   view.startRoll(pz.origin ?? pz.id);
@@ -2103,6 +2117,8 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
           else { board.rec?.('r'); last = performance.now(); running = true; }
         }));
         box.append(nowPlaying());
+        const dn = designNow(pack);
+        if (dn) box.append(h('p', { class: 'fine design-now' }, t('design') + ': ' + dn));
       };
       draw();
       return end; // back: continue playing
@@ -2196,6 +2212,8 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
     medal ? h('div', { class: 'medal-row' + (newMedal ? ' new' : '') }, medalEl(medal, true)) : null,
     under ? h('div', { class: 'pic-frame' }, cv) : h('p', { class: 'over' }, t('overLimit')),
     h('h2', {}, pickText(pz.name, packLang()) || `${pz.width}×${pz.height}`),
+    // where it is from: the game (a daily or mix puzzle's own game), its level and the puzzle's id
+    h('p', { class: 'solved-from' }, (pz.from ?? `${pickAny(pack.title, packLang())} · ${pickAny(lv.title, packLang())}`) + ' · ', puzzleTag(pack, pz)),
     h('div', { class: 'result' },
       h('div', {}, t('time'), h('b', {}, formatTime(board.totalMs))),
       board.mistakes ? h('div', {}, t('penalty'), h('b', {}, '+' + formatTime(board.penaltyMs))) : null,
