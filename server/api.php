@@ -99,6 +99,81 @@ try { $db->exec("ALTER TABLE momo_packs ADD COLUMN assets $big"); } catch (Throw
 // an admin can lock an account: it can't log in or sync until unlocked (its progress stays)
 try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAULT 0'); } catch (Throwable $e) { /* there already */ }
 
+/**
+ * The daily puzzles of a date for some modes: 5 per size (5×5, 10×10, 15×15, bigger), drawn from the packs on this
+ * server (not the ones made in the editor), the same for everyone. Every pack is read once for all the modes. Which
+ * puzzles a mode plays: the letters the importer wrote into the pack ("modes": c Colour, t Torus); a pack from an
+ * older app has none, then the Torus marks and the colour pictures (the app keeps the colour ones it can play).
+ */
+function dailyDraw(string $dataDir, string $date, array $modes): array {
+  @ini_set('memory_limit', '512M'); @set_time_limit(120);
+  $pool = [];
+  foreach ($modes as $m) $pool[$m] = [5 => [], 10 => [], 15 => [], 0 => []];
+  $titles = [];
+  foreach (q('SELECT pack_id, file FROM momo_packs ORDER BY pack_id')->fetchAll() as $r) {
+    if (strncmp((string)$r['pack_id'], 'my-', 3) === 0) continue;
+    $f = "$dataDir/packs/{$r['file']}";
+    $json = null;
+    if (substr($f, -5) === '.json') $json = @file_get_contents($f);
+    elseif (class_exists('ZipArchive')) { $z = new ZipArchive(); if ($z->open($f) === true) { $json = $z->getFromName('pack.json'); $z->close(); } }
+    $pk = $json ? json_decode($json, true) : null;
+    if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
+    $titles[$r['pack_id']] = $pk['title'] ?? null;
+    $letters = is_array($pk['modeGen'] ?? null);
+    foreach ($pk['levels'] as $lv) {
+      if (!is_array($lv['puzzles'] ?? null)) continue;
+      foreach ($lv['puzzles'] as $pz) {
+        $rows = $pz['rows'] ?? null;
+        if (!is_array($rows) || !$rows) continue;
+        $w = 0; $any = false;
+        foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); if (strpos($row, '#') !== false) $any = true; }
+        if (!$any) continue;
+        $mx = max($w, count($rows));
+        $b = $mx <= 5 ? 5 : ($mx <= 10 ? 10 : ($mx <= 15 ? 15 : 0));
+        $ml = (string)($pz['modes'] ?? '');
+        $plain = empty($pz['megaOnly']) && empty($pz['colorOnly']);
+        foreach ($modes as $m) {
+          // which puzzles a mode plays (app.ts megaView / colorView / torusView)
+          if ($m === 'normal') $ok = $plain;
+          elseif ($m === 'mega') $ok = empty($pz['colorOnly']);
+          elseif ($m === 'color') $ok = $letters ? strpos($ml, 'c') !== false : (empty($pz['megaOnly']) && is_array($pz['color'] ?? null));
+          else $ok = $letters ? strpos($ml, 't') !== false : ($plain && is_string($pz['torus'] ?? null) && strncmp($pz['torus'], '1+', 2) === 0);
+          if (!$ok) continue;
+          $e = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
+          // what the app needs to play it in the mode without the game: its colours, the game's own Mega numbers
+          if ($m === 'color') { $e['color'] = $pz['color']; if (!empty($pz['colorGame'])) $e['colorGame'] = true; if ($letters) $e['sure'] = true; }
+          if ($m === 'mega' && isset($pz['mega'])) $e['mega'] = $pz['mega'];
+          $pool[$m][$b][] = $e;
+        }
+      }
+    }
+    unset($pk, $json);
+  }
+  $res = [];
+  foreach ($modes as $m) {
+    // the same draw for a date on every call (and every server with the same packs)
+    mt_srand(crc32("momogram-daily-$date" . ($m === 'normal' ? '' : "-$m")));
+    $days = ['date' => $date, 'sizes' => []];
+    foreach ([5, 10, 15, 0] as $b) {
+      $list = $pool[$m][$b]; $seen = []; $pick = [];
+      // colour pictures from older packs: the app checks them and keeps five, so a few more are sent
+      $want = $m === 'color' ? 15 : 5;
+      for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
+        $k = mt_rand(0, count($list) - 1);
+        $e = $list[$k]; array_splice($list, $k, 1);
+        if (isset($seen[$e['key']])) continue;
+        $seen[$e['key']] = true; unset($e['key']);
+        $e['title'] = $titles[$e['pack']] ?? null;
+        $pick[] = $e;
+        if (!empty($e['sure']) && count(array_filter($pick, fn($x) => !empty($x['sure']))) >= 5 && count($pick) >= 5) break;
+      }
+      $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
+    }
+    $res[$m] = $days;
+  }
+  return $res;
+}
+
 /** remove stored files no pack refers to any more */
 function sweepBlobs(): void {
   global $dataDir;
@@ -466,68 +541,29 @@ switch ($a) {
     // each mode has daily puzzles of its own (the normal ones stay what they were): Mega from every puzzle, Torus
     // from the puzzles checked for it (their mark in the pack), Colour from the colour pictures; whether a colour
     // picture has one solution is worked out by the app, so Colour sends more and the app keeps the first five
+    // all=1: every mode's draw in one answer (one file per date, fetched by the app at its start). mode=…: one mode
+    // (older versions of the app)
+    $all = !empty($_GET['all']);
     $mode = in_array($_GET['mode'] ?? '', ['mega', 'color', 'torus'], true) ? (string)$_GET['mode'] : 'normal';
     if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
-    $cache = "$dataDir/daily/$date" . ($mode === 'normal' ? '' : "-$mode") . '.json';
+    $fileOf = fn(string $m) => "$dataDir/daily/$date" . ($m === 'normal' ? '' : "-$m") . '.json';
+    $cache = $all ? "$dataDir/daily/$date-all.json" : $fileOf($mode);
     if (is_file($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
-    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode) {
+    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode, $all, $fileOf) {
       if (is_file($cache)) return json_decode((string)file_get_contents($cache), true);
-      // every pack is read once (large libraries: give it room and time)
-      @ini_set('memory_limit', '512M'); @set_time_limit(120);
-      $pool = [5 => [], 10 => [], 15 => [], 0 => []];
-      $titles = [];
-      foreach (q('SELECT pack_id, file FROM momo_packs ORDER BY pack_id')->fetchAll() as $r) {
-        if (strncmp((string)$r['pack_id'], 'my-', 3) === 0) continue;
-        $f = "$dataDir/packs/{$r['file']}";
-        $json = null;
-        if (substr($f, -5) === '.json') $json = @file_get_contents($f);
-        elseif (class_exists('ZipArchive')) { $z = new ZipArchive(); if ($z->open($f) === true) { $json = $z->getFromName('pack.json'); $z->close(); } }
-        $pk = $json ? json_decode($json, true) : null;
-        if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
-        $titles[$r['pack_id']] = $pk['title'] ?? null;
-        foreach ($pk['levels'] as $lv) {
-          if (!is_array($lv['puzzles'] ?? null)) continue;
-          foreach ($lv['puzzles'] as $pz) {
-            $rows = $pz['rows'] ?? null;
-            if (!is_array($rows) || !$rows) continue;
-            // which puzzles a mode plays (app.ts megaView / colorView / torusView)
-            if ($mode === 'normal' && (!empty($pz['megaOnly']) || !empty($pz['colorOnly']))) continue;
-            if ($mode === 'mega' && !empty($pz['colorOnly'])) continue;
-            if ($mode === 'color' && (!empty($pz['megaOnly']) || !is_array($pz['color'] ?? null))) continue;
-            if ($mode === 'torus' && (!empty($pz['megaOnly']) || !empty($pz['colorOnly']) || !is_string($pz['torus'] ?? null) || strncmp($pz['torus'], '1+', 2) !== 0)) continue;
-            $w = 0; $any = false;
-            foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); if (strpos($row, '#') !== false) $any = true; }
-            if (!$any) continue;
-            $m = max($w, count($rows));
-            $b = $m <= 5 ? 5 : ($m <= 10 ? 10 : ($m <= 15 ? 15 : 0));
-            $e = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
-            // what the app needs to play it in the mode without the game: its colours, the game's own Mega numbers
-            if ($mode === 'color') { $e['color'] = $pz['color']; if (!empty($pz['colorGame'])) $e['colorGame'] = true; }
-            if ($mode === 'mega' && isset($pz['mega'])) $e['mega'] = $pz['mega'];
-            $pool[$b][] = $e;
-          }
-        }
-        unset($pk, $json);
+      $modes = $all ? ['normal', 'mega', 'color', 'torus'] : [$mode];
+      $res = [];
+      // a mode's draw made before (by an older app) stays what it was
+      $todo = [];
+      foreach ($modes as $m) { $f = $fileOf($m); if (is_file($f) && ($d = json_decode((string)file_get_contents($f), true))) $res[$m] = $d; else $todo[] = $m; }
+      if ($todo) foreach (dailyDraw($dataDir, $date, $todo) as $m => $d) {
+        $res[$m] = $d;
+        if ($date <= gmdate('Y-m-d')) file_put_contents($fileOf($m), json_encode($d, JSON_UNESCAPED_UNICODE));
       }
-      // the same draw for a date on every call (and every server with the same packs)
-      mt_srand(crc32("momogram-daily-$date" . ($mode === 'normal' ? '' : "-$mode")));
-      $want = $mode === 'color' ? 15 : 5;
-      $days = ['date' => $date, 'sizes' => []];
-      foreach ([5, 10, 15, 0] as $b) {
-        $list = $pool[$b]; $seen = []; $pick = [];
-        for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
-          $k = mt_rand(0, count($list) - 1);
-          $e = $list[$k]; array_splice($list, $k, 1);
-          if (isset($seen[$e['key']])) continue;
-          $seen[$e['key']] = true; unset($e['key']);
-          $e['title'] = $titles[$e['pack']] ?? null;
-          $pick[] = $e;
-        }
-        $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
-      }
+      $o = $all ? ['date' => $date, 'modes' => $res] : $res[$mode];
       // a date in the past or today is fixed; tomorrow's may still change with new packs
-      if ($date <= gmdate('Y-m-d')) file_put_contents($cache, json_encode($days, JSON_UNESCAPED_UNICODE));
-      return $days;
+      if ($all && $date <= gmdate('Y-m-d')) file_put_contents($cache, json_encode($o, JSON_UNESCAPED_UNICODE));
+      return $o;
     });
     out($out);
   }

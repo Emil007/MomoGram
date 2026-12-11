@@ -227,11 +227,38 @@ export async function deleteUser(name: string) { await call('user_delete', { jso
 export async function setPassword(name: string, password: string) { await call('set_password', { json: { name, password } }); }
 
 // ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
-export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any }
+export interface DailyEntry { pack: string; level: string; puzzle: string; rows: string[]; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any; sure?: boolean }
 /** a day's daily puzzles for a mode (each mode has its own) */
-export async function daily(date: string, mode = 'normal'): Promise<{ date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> }> {
+export type DailyDay = { date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> };
+export async function daily(date: string, mode = 'normal'): Promise<DailyDay> {
   return call('daily', { args: mode === 'normal' ? { date } : { date, mode } });
 }
+/**
+ * Every mode's daily puzzles of a date in one answer, kept on this device for the day (fetched at the start, so the
+ * daily opens at once). A server older than this answers without `modes`: then each mode is asked on its own.
+ */
+const dailyKept = new Map<string, Promise<Record<string, DailyDay> | null>>();
+export function dailyAll(date: string): Promise<Record<string, DailyDay> | null> {
+  const key = `momogram.daily.${serverHost()}.${date}`;
+  let p = dailyKept.get(key);
+  if (!p) {
+    p = (async () => {
+      try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v?.modes) return v.modes; } catch { /* none */ }
+      const r = await call('daily', { args: { date, all: 1 } }).catch(() => null);
+      if (!r?.modes) return null;
+      try {
+        // only the last few days are kept
+        for (const k of Object.keys(localStorage)) if (k.startsWith('momogram.daily.') && k.slice(-10) < dayBefore(date, 3)) localStorage.removeItem(k);
+        localStorage.setItem(key, JSON.stringify(r));
+      } catch { /* full */ }
+      return r.modes;
+    })();
+    dailyKept.set(key, p);
+    p.then(v => { if (!v) dailyKept.delete(key); });
+  }
+  return p;
+}
+const dayBefore = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
 
 // ---- packs on the server ----
 export async function serverPacks(): Promise<ServerPack[]> {

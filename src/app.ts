@@ -164,6 +164,8 @@ export async function boot() {
   Sync.startAutoSync(() => { scheduleRebuild(); if (document.querySelector('.home')) home(); });
   // which packs have a newer version on the server (badges in the library)
   if (Sync.account()) Sync.serverPacks().then(() => { if (document.querySelector('.home')) home(); }).catch(() => {});
+  // today's daily puzzles (every mode) in the background, so the daily opens at once
+  if (Sync.account()) setTimeout(() => { void Sync.dailyAll(dayKey(new Date())); }, 1500);
 }
 
 /** import games or packs without the pack screen (opened from outside the app, old storage); returns what came in */
@@ -1578,10 +1580,11 @@ async function daily(date = dayKey(new Date())) {
   const mode = curMode(), sfx = modeSuffix(mode);
   // the server's draw may hold more than is played (Colour) or come from an older server (any puzzle): only the
   // ones the mode can play, five per size
-  const playable = (z: PackPuzzle) => mode === 'color' ? CHECKS.c.test(z) : mode === 'torus' ? torusCheck(z.rows).ok : true;
+  const playable = (z: PackPuzzle & { sure?: boolean }) => z.sure ? true : mode === 'color' ? CHECKS.c.test(z) : mode === 'torus' ? torusCheck(z.rows).ok : true;
   if (Sync.account()) {
     try {
-      const d = await Sync.daily(date, mode);
+      // today's (fetched at the start) or a calendar day's draw for every mode; one mode's from an older server
+      const d = (await Sync.dailyAll(date))?.[mode] ?? await Sync.daily(date, mode);
       const plain = new Map([STARTER, ...ctx.packs].map(plainView).map(p => [p.id, p] as const));
       // a game the server still has under an older id (an importer now makes it under a new one, see
       // Importer.replaces): the puzzle is played from the new game, found by its picture
@@ -1598,10 +1601,10 @@ async function daily(date = dayKey(new Date())) {
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
         if (!mine) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
         const w = Math.max(...e.rows.map(r => r.length));
-        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}),
+        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}),
           id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
           from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
-      }).filter(playable).slice(0, 5))).filter(l => l.puzzles.length);
+      }).filter(playable).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
   if (!levels.length) {
