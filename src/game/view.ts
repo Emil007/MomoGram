@@ -399,10 +399,11 @@ export class BoardView {
     this.clampScroll();
   }
 
-  /** a tap just beside the grid's right or bottom edge (within half a cell): the edge cell */
+  /** a tap just beside the grid's right or bottom edge (within half a cell, at most 14 px: big cells of a small
+   *  puzzle would leave hardly any room beside it for the tool switch): the edge cell */
   private edgeCell(px: number, py: number): { x: number; y: number } | null {
     if (this.zoomed) return null;
-    const gx = px - this.padX - this.clueW, gy = py - this.padY - this.clueH, b = this.board, lim = this.cell * 0.5;
+    const gx = px - this.padX - this.clueW, gy = py - this.padY - this.clueH, b = this.board, lim = Math.min(this.cell * 0.5, 14);
     if (gx < 0 || gy < 0 || gx > b.w * this.cell + lim || gy > b.h * this.cell + lim) return null;
     return { x: Math.min(b.w - 1, Math.floor(gx / this.cell)), y: Math.min(b.h - 1, Math.floor(gy / this.cell)) };
   }
@@ -458,7 +459,7 @@ export class BoardView {
     if (e.button === 1) { this.board.rec?.('z'); this.pinch = { d: 0, cell: this.cell, cx: p.x, cy: p.y, sx: this.scrollX, sy: this.scrollY }; return; }
     // beside the puzzle: a free tap (quick tool switch). A tap up to half a cell beside the grid's edge still means the
     // edge cell (a slightly missed tap must not switch the tool). On a torus board, holding there and dragging rolls it.
-    const bx = p.x - this.padX, by = p.y - this.padY, slack = this.cell * 0.5;
+    const bx = p.x - this.padX, by = p.y - this.padY, slack = Math.min(this.cell * 0.5, 14);
     // a tap on the numbers (or the corner between them) switches the tool too
     const onClues = (bx >= 0 && bx < this.clueW) || (by >= 0 && by < this.clueH);
     const beside = onClues || bx < 0 || by < 0 || bx > this.clueW + this.board.w * this.cell + slack || by > this.clueH + this.board.h * this.cell + slack;

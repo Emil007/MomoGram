@@ -67,9 +67,26 @@ let penSeen = false;
 addEventListener('pointerdown', e => { if (e.pointerType === 'pen') penSeen = true; }, { capture: true, passive: true });
 
 /** the screen as it looks now (null when the browser can't) */
+/** why the full screenshot failed (sent with the report) */
+let shotError = '';
 async function shot(): Promise<string | null> {
+  shotError = '';
   try { return await toPng(document.documentElement, { width: innerWidth, height: innerHeight, pixelRatio: Math.min(2, devicePixelRatio), skipFonts: true, cacheBust: false, backgroundColor: getComputedStyle(document.body).backgroundColor }); }
-  catch (e) { console.warn('screenshot', e); return null; }
+  catch (e) { shotError = String((e as Error)?.message ?? e ?? 'failed') || 'failed'; console.warn('screenshot', e); }
+  // the page couldn't be drawn (some browsers refuse): at least the board, from its own canvases where they are on screen
+  try {
+    const k = Math.min(2, devicePixelRatio), c = document.createElement('canvas');
+    c.width = Math.round(innerWidth * k); c.height = Math.round(innerHeight * k);
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    let any = false;
+    for (const cv of document.querySelectorAll('canvas')) {
+      const r = cv.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue;
+      try { ctx.drawImage(cv, r.left * k, r.top * k, r.width * k, r.height * k); any = true; } catch { /* tainted */ }
+    }
+    return any ? c.toDataURL('image/png') : null;
+  } catch (e) { shotError += ' / ' + String((e as Error)?.message ?? e); return null; }
 }
 
 /** the report dialog. `hide` (the pause menu) is out of the way while the screenshot is taken */
@@ -83,7 +100,7 @@ export async function debugReport(hide?: HTMLElement | null) {
   const say = h('p', { class: 'fine' });
   const box = h('div', { class: 'modal' });
   const close = () => box.remove();
-  const report = () => ({ text: text.value.trim(), ...data, shot: img && withShot.checked ? img : null });
+  const report = () => ({ text: text.value.trim(), ...data, shot: img && withShot.checked ? img : null, shotError: shotError || undefined });
   const send = h('button', { class: 'btn primary', onClick: async () => {
     send.disabled = true; say.textContent = '…';
     try { await Sync.sendReport(report()); close(); void message(t('debugSent')); }
