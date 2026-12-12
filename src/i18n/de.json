@@ -638,5 +638,7 @@
  "tDAEnd": "Frag dich bei jeder Klammer: Welche Aufteilungen auf die zwei Linien passen überhaupt? Und was ist bei allen gleich? Genau das ist sicher.",
  "tEA1": "Drei Blöcke mit demselben Buchstaben – also drei gleich lange Blöcke – in nur fünf Feldern. Dazu kommen zwei Lücken. Das geht nur, wenn jeder Block 1 lang ist. Füll die drei Felder und kreuz die Lücken an. (Im Rätsel kannst du dir das unten in der Leiste notieren.)",
  "tEA2": "Hier ist ein Buchstabe vorgegeben: Er ist 2 lang (die kleine Zahl daneben). Der andere Buchstabe ist ein anderer, also nicht 2 – aber mindestens 1. 2 + 1 + (mindestens 1) + 1 + 2 = 7, genau die Zeile: Er muss 1 sein. Alles steht fest.",
- "tEAEnd": "Ein geknackter Buchstabe hilft überall, wo er vorkommt. Und vergiss nie: Verschiedene Buchstaben sind immer verschieden lang."
+ "tEAEnd": "Ein geknackter Buchstabe hilft überall, wo er vorkommt. Und vergiss nie: Verschiedene Buchstaben sind immer verschieden lang.",
+ "backAgainToQuit": "Nochmal Zurück zum Beenden",
+ "modeNext": "Nächster Modus"
 }

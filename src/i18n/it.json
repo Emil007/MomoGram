@@ -638,5 +638,7 @@
  "tDAEnd": "Per ogni riquadro chiediti: quali divisioni tra le due linee sono possibili? E cosa hanno tutte in comune? Proprio quello è sicuro.",
  "tEA1": "Tre blocchi con la stessa lettera, cioè tre blocchi lunghi uguali, in sole cinque caselle. Aggiungi i due spazi. Funziona solo se ogni blocco è lungo 1. Riempi le tre caselle e segna gli spazi con una ✕. (Nei puzzle puoi annotarlo nella barra in basso.)",
  "tEA2": "Qui una lettera è data: è lunga 2 (il numerino accanto). L'altra lettera è diversa, quindi non è 2, ma almeno 1. 2 + 1 + (almeno 1) + 1 + 2 = 7, proprio la riga: deve essere 1. È tutto sicuro.",
- "tEAEnd": "Una lettera decifrata aiuta ovunque compaia. E non dimenticare mai: lettere diverse hanno sempre lunghezze diverse."
+ "tEAEnd": "Una lettera decifrata aiuta ovunque compaia. E non dimenticare mai: lettere diverse hanno sempre lunghezze diverse.",
+ "backAgainToQuit": "Premi di nuovo Indietro per uscire",
+ "modeNext": "Modalità successiva"
 }

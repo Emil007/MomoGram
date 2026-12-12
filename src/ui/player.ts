@@ -8,7 +8,7 @@ import { shortId } from '../packs/short-id';
 import { ALL_MODES, Medal, MEDALS, Mode, activeProfile, bonusTotal, getProgress, localEloHistory, localStats, practiceBests, settings, solvedPuzzles, modeOf } from '../store';
 import { PRACTICE_GAMES, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { RULES_OF, findPuzzle, h, header, home, medalEl, modeSwitchButton, packLang, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks, viewOf } from '../app';
+import { RULES_OF, findPuzzle, h, header, home, medalEl, modePickButton, packLang, playPuzzle, rulesName, PlayRules, screen, setRoute, storedPacks, viewOf } from '../app';
 import { strictestTime } from './scores';
 import { RATING } from '../game/rating';
 const RATING_START = RATING.start;
@@ -64,7 +64,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     }
 
     body.replaceChildren();
-    body.append(h('div', { class: 'score-switches' }, modeSwitchButton(m, next => { m = next; shown = 200; draw(); })));
+    body.append(h('div', { class: 'score-switches' }, modePickButton(m, next => { m = next; shown = 200; draw(); })));
     if (settings.blind) { body.append(h('p', { class: 'fine' }, t('blindHelp'))); return; }
 
     const totalLine = () => {

@@ -638,5 +638,7 @@
  "tDAEnd": "For every bracket, ask yourself: which ways of splitting it between the two lines fit at all? And what's the same in all of them? That's exactly what is certain.",
  "tEA1": "Three blocks with the same letter – three blocks of equal length – in only five cells. Add the two gaps. That only works if each block is 1 long. Fill the three cells and cross out the gaps. (In a puzzle you can note this in the bar below.)",
  "tEA2": "Here one letter is given: it's 2 long (the small number next to it). The other letter is a different one, so it isn't 2 – but it's at least 1. 2 + 1 + (at least 1) + 1 + 2 = 7, exactly the row: it has to be 1. Everything is certain.",
- "tEAEnd": "A cracked letter helps everywhere it appears. And never forget: different letters are always different lengths."
+ "tEAEnd": "A cracked letter helps everywhere it appears. And never forget: different letters are always different lengths.",
+ "backAgainToQuit": "Press back again to quit",
+ "modeNext": "Next mode"
 }

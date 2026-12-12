@@ -638,5 +638,7 @@
  "tDAEnd": "Pour chaque groupe, demandez-vous : quelles répartitions entre les deux lignes sont possibles ? Et qu'ont-elles toutes en commun ? C'est exactement ce qui est sûr.",
  "tEA1": "Trois blocs de la même lettre – donc trois blocs de même longueur – sur seulement cinq cases. Ajoutez les deux espaces. Cela ne marche que si chaque bloc fait 1. Remplissez les trois cases et cochez les espaces d'une ✕. (Dans une grille, vous pouvez le noter dans la barre en bas.)",
  "tEA2": "Ici, une lettre est donnée : elle fait 2 (le petit chiffre à côté). L'autre lettre est différente, donc elle ne fait pas 2 – mais au moins 1. 2 + 1 + (au moins 1) + 1 + 2 = 7, toute la rangée : elle fait forcément 1. Tout est sûr.",
- "tEAEnd": "Une lettre décodée aide partout où elle apparaît. Et n'oubliez jamais : des lettres différentes ont toujours des longueurs différentes."
+ "tEAEnd": "Une lettre décodée aide partout où elle apparaît. Et n'oubliez jamais : des lettres différentes ont toujours des longueurs différentes.",
+ "backAgainToQuit": "Appuyez encore sur Retour pour quitter",
+ "modeNext": "Mode suivant"
 }

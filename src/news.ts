@@ -12,6 +12,19 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.64.0',
+    en: [
+      'Every new mode has its own logo and its own entrance: Sigma\'s rows gather into a sum, Shuffle\'s rows trade places, Zebra\'s gaps light up, Joker turns cards over, Duo\'s rows lean together in pairs, and Enigma\'s letters flicker like a code. Torus now rolls two steps left, one step up.',
+      'The modes come in a new order, from closest to classic to furthest away. The round button on the home screen goes straight to the next mode again; the logo opens the picker. Folders in modes that play only some puzzles hold 20 to 50 puzzles each.',
+      'Fixed: Enigma gave away letters by greying lines too early, the given letters were hard to read, Torus guide lines showed where the picture really starts, Back didn\'t close the mode picker, and "Quit" did nothing in the installed web app. SherloCAT imports again, and importing is about four times faster.',
+    ],
+    de: [
+      'Jeder neue Modus hat sein eigenes Logo und seinen eigenen Auftritt: Bei Sigma sammeln sich die Zeilen zur Summe, bei Shuffle tauschen sie die Plätze, bei Zebra leuchten die Lücken, Joker dreht Karten um, Duo lehnt Zeilenpaare zusammen und bei Enigma flackern die Buchstaben wie ein Code. Torus rollt jetzt zwei Schritte nach links, einen nach oben.',
+      'Die Modi kommen in neuer Reihenfolge, vom klassischsten zum ungewöhnlichsten. Der runde Knopf auf dem Startbildschirm wechselt wieder direkt zum nächsten Modus, das Logo öffnet die Auswahl. In Modi, die nur einen Teil der Rätsel spielen, haben Ordner jetzt 20 bis 50 Rätsel.',
+      'Behoben: Enigma hat durch zu frühes Ausgrauen Buchstaben verraten, vorgegebene Buchstaben waren schlecht lesbar, die Torus-Hilfslinien zeigten, wo das Bild wirklich anfängt, Zurück schloss die Modusauswahl nicht, und „Beenden“ tat in der installierten Web-App nichts. SherloCAT lässt sich wieder importieren, und der Import ist etwa viermal so schnell.',
+    ],
+  },
+  {
     v: '0.63.0',
     en: [
       'Six new modes: Sigma (one sum per line, framed by its number of blocks), Shuffle (the right numbers in the wrong order), Zebra (the gaps are the clues), Joker (some numbers are a ?), Duo (two lines share their numbers) and Enigma (the lengths are a code to crack). Each with its own points, high scores, daily nonogram and tutorial.',

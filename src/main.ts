@@ -76,9 +76,23 @@ if (cap?.isNativePlatform?.()) {
       leaving = true;
       // a page before MomoGram (a browser tab): back to it. The installed web app has none: to MomoGram's first
       // entry and close the window; where that isn't allowed, the next back leaves without asking
-      if (history.length - 1 > idx) { history.go(-(idx + 1)); return; }
+      // (history.length also counts the entries ahead, so it can't tell: the installed app is asked directly)
+      const installed = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+      if (!installed && history.length - 1 > idx) { history.go(-(idx + 1)); return; }
       history.go(-idx);
-      setTimeout(() => { leaving = false; try { window.close(); } catch { /* not allowed */ } }, 300);
+      setTimeout(() => {
+        try { window.close(); } catch { /* not allowed */ }
+        // still here (Chrome lets no web app close itself): from the first entry the system's next back closes it
+        // (no entries are added until the next tap, so that back really reaches the system)
+        setTimeout(() => {
+          if (document.hidden) return;
+          const note = document.createElement('div');
+          note.className = 'quit-note'; note.textContent = t('backAgainToQuit');
+          document.body.append(note);
+          setTimeout(() => note.remove(), 2500);
+          document.addEventListener('pointerdown', () => { leaving = false; }, { once: true });
+        }, 150);
+      }, 300);
       return;
     }
   });

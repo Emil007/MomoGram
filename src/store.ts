@@ -151,7 +151,10 @@ export interface PuzzleProgress {
 /** Every mode's puzzles are games of their own: progress, points and PixELO are counted apart. A puzzle's id in a
  *  mode ends in "@<mode>" ("@mega", "@sigma", …). */
 export type Mode = 'normal' | 'mega' | 'color' | 'torus' | 'sigma' | 'shuffle' | 'zebra' | 'joker' | 'duo' | 'enigma';
-export const ALL_MODES: Mode[] = ['normal', 'mega', 'color', 'torus', 'sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'];
+// the order players meet them in (picker, quick switch): closest to classic first, then what changes more and more –
+// colours, numbers for two lines, numbers out of order or hidden, gaps and sums instead of blocks, a board without edges,
+// and last letters to decode
+export const ALL_MODES: Mode[] = ['normal', 'color', 'mega', 'duo', 'shuffle', 'joker', 'zebra', 'sigma', 'torus', 'enigma'];
 /** the end of a puzzle id that names its mode */
 export const MODE_SUFFIX_RE = /@(mega|color|torus|sigma|shuffle|zebra|joker|duo|enigma)$/;
 export const modeOf = (puzzleKey: string): Mode => (puzzleKey.match(MODE_SUFFIX_RE)?.[1] as Mode | undefined) ?? 'normal';

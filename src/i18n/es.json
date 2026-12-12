@@ -638,5 +638,7 @@
  "tDAEnd": "En cada recuadro pregúntate: ¿qué repartos entre las dos líneas son posibles? ¿Y qué tienen todos en común? Justo eso es seguro.",
  "tEA1": "Tres bloques con la misma letra, es decir, tres bloques iguales, en solo cinco casillas. Súmale los dos huecos. Solo funciona si cada bloque mide 1. Llena las tres casillas y marca los huecos con ✕. (En un puzle puedes anotarlo en la barra de abajo.)",
  "tEA2": "Aquí se da una letra: mide 2 (el numerito de al lado). La otra letra es distinta, así que no mide 2, pero sí al menos 1. 2 + 1 + (al menos 1) + 1 + 2 = 7, justo la fila: tiene que ser 1. Todo es seguro.",
- "tEAEnd": "Una letra descifrada ayuda en todos los sitios donde aparece. Y no lo olvides nunca: letras distintas siempre tienen longitudes distintas."
+ "tEAEnd": "Una letra descifrada ayuda en todos los sitios donde aparece. Y no lo olvides nunca: letras distintas siempre tienen longitudes distintas.",
+ "backAgainToQuit": "Pulsa Atrás otra vez para salir",
+ "modeNext": "Siguiente modo"
 }

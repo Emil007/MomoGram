@@ -255,7 +255,25 @@ function autoOf(r: Rule, dom?: Domains): Auto {
 
 /** every placement of `rule` that agrees with `cells`: whether there is one, and what each cell can be */
 export function analyzeRule(rule: Rule, cells: ArrayLike<number>, dom?: Domains): LineResult {
-  return runAuto(autoOf(rule, dom), cells, rule.k === 'e');
+  // the import checks solve the same picture many times over with nearly the same clues: a line's answer depends
+  // only on its rule, its cells (and the letters' lengths), so it is kept while one picture is checked
+  if (!lineMemo) return runAuto(autoOf(rule, dom), cells, rule.k === 'e');
+  let key = ruleKey(rule) + '|' + String.fromCharCode(...Array.from(cells, c => 48 + c));
+  if (dom && rule.k === 'e') key += '|' + rule.c.map(id => dom(id).join('.')).join(';');
+  let r = lineMemo.get(key);
+  if (!r) { r = runAuto(autoOf(rule, dom), cells, rule.k === 'e'); if (lineMemo.size > 400000) lineMemo.clear(); lineMemo.set(key, r); }
+  return r;
+}
+/** the line answers kept during one picture's import check (null: not checking, nothing kept) */
+let lineMemo: Map<string, LineResult> | null = null;
+const ruleKeys = new WeakMap<Rule, string>();
+function ruleKey(r: Rule): string {
+  let k = ruleKeys.get(r);
+  if (!k) {
+    k = r.k === 'g' ? `g${r.sum}.${r.cls}` : r.k === 'z' ? `z${r.a}.${r.b}.${r.gaps.join('.')}` : r.k + (r as { c: number[] }).c.join('.');
+    ruleKeys.set(r, k);
+  }
+  return k;
 }
 
 function runAuto(A: Auto, cells: ArrayLike<number>, track = false): LineResult {
@@ -264,11 +282,18 @@ function runAuto(A: Auto, cells: ArrayLike<number>, track = false): LineResult {
   // prefix counts: a block needs no ✕, a gap no filled cell
   const pc = new Int32Array(n + 1), pf = new Int32Array(n + 1);
   for (let i = 0; i < n; i++) { pc[i + 1] = pc[i] + (isCross(i) ? 1 : 0); pf[i + 1] = pf[i] + (isFill(i) ? 1 : 0); }
-  const memo = new Map<string, boolean>();
+  const memo = new Map<number, boolean>();
+  // a state's number (keys as numbers: much faster than strings), and each state's moves worked out once
+  const sids = new Map<string, number>();
+  const keyOf = (pos: number, s: string, must: boolean) => { let id = sids.get(s); if (id === undefined) sids.set(s, id = sids.size); return ((id * (n + 1)) + pos) * 2 + (must ? 1 : 0); };
+  const moveCache = new Map<number, Move[]>();
   // the moves from (pos, s, must): [cells filled from, to), [empty from, to), the next position, state, must
   type Move = [f0: number, f1: number, e0: number, e1: number, pos: number, s: string, must: boolean, letter: number, len: number];
-  const moves = (pos: number, s: string, must: boolean): Move[] => {
+  const moves = (pos: number, s: string, must: boolean, key: number): Move[] => {
+    const had = moveCache.get(key);
+    if (had) return had;
     const out: Move[] = [];
+    moveCache.set(key, out);
     if (!must && pos < n && !isFill(pos)) out.push([pos, pos, pos, pos + 1, pos + 1, s, false, -1, 0]);
     for (const [l, nx, gap, letter] of A.opts(s, n - pos)) {
       const end = pos + l;
@@ -284,12 +309,12 @@ function runAuto(A: Auto, cells: ArrayLike<number>, track = false): LineResult {
     return out;
   };
   const can = (pos: number, s: string, must: boolean): boolean => {
-    const key = pos + '|' + s + (must ? '!' : '');
+    const key = keyOf(pos, s, must);
     const m = memo.get(key);
     if (m !== undefined) return m;
     memo.set(key, false); // (no cycles: every move goes forward)
     let ok = pos === n ? !must && A.accept(s) : false;
-    if (!ok) for (const mv of moves(pos, s, must)) if (can(mv[4], mv[5], mv[6])) { ok = true; break; }
+    if (!ok) for (const mv of moves(pos, s, must, key)) if (can(mv[4], mv[5], mv[6])) { ok = true; break; }
     memo.set(key, ok);
     return ok;
   };
@@ -297,13 +322,13 @@ function runAuto(A: Auto, cells: ArrayLike<number>, track = false): LineResult {
   const feasible = can(0, A.start, false);
   if (!feasible) return { feasible, canFill, canEmpty };
   const lens = track ? new Map<number, Set<number>>() : undefined;
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   const walk = (pos: number, s: string, must: boolean) => {
-    const key = pos + '|' + s + (must ? '!' : '');
+    const key = keyOf(pos, s, must);
     if (seen.has(key)) return;
     seen.add(key);
     if (pos === n) return;
-    for (const [f0, f1, e0, e1, p2, s2, m2, letter, len] of moves(pos, s, must)) {
+    for (const [f0, f1, e0, e1, p2, s2, m2, letter, len] of moves(pos, s, must, key)) {
       if (!can(p2, s2, m2)) continue;
       for (let i = f0; i < f1; i++) canFill[i] = 1;
       for (let i = e0; i < e1; i++) canEmpty[i] = 1;
@@ -317,6 +342,14 @@ function runAuto(A: Auto, cells: ArrayLike<number>, track = false): LineResult {
 
 /** Duo: a pair of lines sharing one pool of block lengths (each line gets some of them, in any order) */
 export function analyzePair(pool: number[], a: ArrayLike<number>, b: ArrayLike<number>): { feasible: boolean; ra: LineResult; rb: LineResult } {
+  if (!lineMemo) return analyzePairNow(pool, a, b);
+  const key = 'P' + pool.join('.') + '|' + String.fromCharCode(...Array.from(a, c => 48 + c)) + '|' + String.fromCharCode(...Array.from(b, c => 48 + c));
+  let r = pairMemo.get(key);
+  if (!r) { r = analyzePairNow(pool, a, b); if (pairMemo.size > 100000) pairMemo.clear(); pairMemo.set(key, r); }
+  return r;
+}
+const pairMemo = new Map<string, { feasible: boolean; ra: LineResult; rb: LineResult }>();
+function analyzePairNow(pool: number[], a: ArrayLike<number>, b: ArrayLike<number>): { feasible: boolean; ra: LineResult; rb: LineResult } {
   const L = [...new Set(pool)].sort((x, y) => x - y), C = L.map(l => pool.filter(x => x === l).length);
   const n = a.length, m = b.length;
   const ra: LineResult = { feasible: false, canFill: new Uint8Array(n), canEmpty: new Uint8Array(n) };
@@ -466,6 +499,10 @@ function runsByKey(rows: string[]): Map<string, number[]> {
  * it plays as it is). Line-solvable is the rule (no guessing), like for Torus.
  */
 export function variantCheck(mode: VMode, rows: string[]): string | null {
+  lineMemo = new Map();
+  try { return variantCheckNow(mode, rows); } finally { lineMemo = null; pairMemo.clear(); }
+}
+function variantCheckNow(mode: VMode, rows: string[]): string | null {
   const h = rows.length, w = rows[0]?.length ?? 0;
   if (!h || !w || Math.max(w, h) > VARIANT_MAX[mode] || Math.min(w, h) < 2) return null;
   if (!rows.some(r => r.includes('#'))) return null;

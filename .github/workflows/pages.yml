@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: find dist/web -name '*.map' -delete
+      - name: The web version's own number (the web app needs no download, so it may know at once)
+        run: cp dist/web/version.json dist/web/web-version.json
       - name: Hold back a version whose release isn't out yet
         shell: bash
         run: |

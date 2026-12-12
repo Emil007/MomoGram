@@ -908,12 +908,12 @@ body.dark .player-card { border-color: #4a5563; }
 .chart-tip .down { color: #d6453d; font-weight: 800; }
 .chart-tip .peak-note { color: var(--accent2, #c98a00); }
 
-/* Torus mode: the logo's hourglass rolls around in its frame (sideways, and down at half the speed: what goes out on
-   one side comes in on the other); the stamp slides in, teal-violet */
-.logo-grid.torus-roll .tr-track { animation: torus-roll 7s steps(7) infinite; }
-.logo-grid.torus-roll .tr-y { animation: torus-roll-y 14s steps(7) infinite; }
-@keyframes torus-roll { from { transform: translateX(0); } to { transform: translateX(-77px); } }
-@keyframes torus-roll-y { from { transform: translateY(0); } to { transform: translateY(-77px); } }
+/* Torus mode: the logo's hourglass rolls around in its frame – two steps left, one step up, again and again (what goes
+   out on one side comes in on the other); the stamp slides in, teal-violet */
+.logo-grid.torus-roll .tr-track { animation: torus-roll 12.6s step-end infinite; }
+.logo-grid.torus-roll .tr-y { animation: torus-roll-y 12.6s step-end infinite; }
+@keyframes torus-roll { 0.000% { transform: translateX(0px); } 4.762% { transform: translateX(-11px); } 9.524% { transform: translateX(-22px); } 14.286% { transform: translateX(-22px); } 19.048% { transform: translateX(-33px); } 23.810% { transform: translateX(-44px); } 28.571% { transform: translateX(-44px); } 33.333% { transform: translateX(-55px); } 38.095% { transform: translateX(-66px); } 42.857% { transform: translateX(-66px); } 47.619% { transform: translateX(0px); } 52.381% { transform: translateX(-11px); } 57.143% { transform: translateX(-11px); } 61.905% { transform: translateX(-22px); } 66.667% { transform: translateX(-33px); } 71.429% { transform: translateX(-33px); } 76.190% { transform: translateX(-44px); } 80.952% { transform: translateX(-55px); } 85.714% { transform: translateX(-55px); } 90.476% { transform: translateX(-66px); } 95.238% { transform: translateX(0px); } 100% { transform: translateX(0); } }
+@keyframes torus-roll-y { 0.000% { transform: translateY(0px); } 4.762% { transform: translateY(0px); } 9.524% { transform: translateY(0px); } 14.286% { transform: translateY(-11px); } 19.048% { transform: translateY(-11px); } 23.810% { transform: translateY(-11px); } 28.571% { transform: translateY(-22px); } 33.333% { transform: translateY(-22px); } 38.095% { transform: translateY(-22px); } 42.857% { transform: translateY(-33px); } 47.619% { transform: translateY(-33px); } 52.381% { transform: translateY(-33px); } 57.143% { transform: translateY(-44px); } 61.905% { transform: translateY(-44px); } 66.667% { transform: translateY(-44px); } 71.429% { transform: translateY(-55px); } 76.190% { transform: translateY(-55px); } 80.952% { transform: translateY(-55px); } 85.714% { transform: translateY(-66px); } 90.476% { transform: translateY(-66px); } 95.238% { transform: translateY(-66px); } 100% { transform: translateY(0); } }
 .logo-mega.logo-torus { animation: torus-in .7s cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes torus-in { 0% { transform: rotate(-9deg) translateX(-180%); opacity: 0; } 35% { opacity: 1; } 100% { transform: rotate(-9deg) translateX(0); } }
 /* Colour mode: drops of colour run together into the stamp */
@@ -983,8 +983,8 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .decoder { gap: .35rem; }
 .swatch.letter { --sw: var(--surface); --ink: var(--ink); width: auto; min-width: 2.6rem; padding: 0 .45rem; gap: .15rem; display: inline-flex; font-size: .9rem; }
 .swatch.letter b { font-size: 1rem; }
-.swatch.letter.noted { --sw: #fff4c2; }
-.swatch.letter.given { opacity: .7; }
+.swatch.letter.noted { --sw: #fff4c2; --ink: #2a2410; color: #2a2410; }
+.swatch.letter.given, .swatch.letter.given:disabled { --sw: var(--line); --ink: var(--surface); background: var(--line); color: var(--surface); opacity: 1; cursor: default; }
 .decoder-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
 .decoder-pick .btn.used { opacity: .45; }
 
@@ -1060,3 +1060,63 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 @keyframes v-split { 0% { box-shadow: 0 0 0 #2f4a0a; transform: rotate(-9deg) translate(4px, 4px); } 100% { box-shadow: 4px 4px 0 #2f4a0a; transform: rotate(-9deg); } }
 @keyframes v-decode { 0% { opacity: .2; filter: blur(3px); transform: translateY(-3px); } 50% { opacity: .7; filter: blur(1px); } 100% { opacity: 1; filter: none; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .logo-mega.logo-v, .logo-mega.logo-v i { transition: none; animation: none; } }
+.quit-note { position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%); z-index: 99; background: rgba(20, 26, 34, .92); color: #fff; padding: .6rem 1rem; border-radius: 999px; font-weight: 800; font-size: .9rem; pointer-events: none; }
+/* points and best lists: the mode as a choice (its picture, its name, a caret) – a tap opens the picker */
+.mode-choose { font: inherit; font-weight: 900; font-size: .9rem; display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .8rem .3rem .35rem;
+  border: 2px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--ink); background: var(--surface); box-shadow: 0 3px 0 var(--line); }
+.mode-choose .mode-art { width: 34px; height: 34px; border-radius: 8px; background: var(--ms, var(--ink)); display: grid; place-items: center; }
+.mode-choose .mode-art svg { width: 30px; height: 30px; }
+.mode-choose .mc-caret { color: var(--muted); font-size: .8rem; }
+.mode-choose:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+.mode-choose.ms-zebra .mode-art { background: #1d1d1d; }
+
+/* ---------- the logo's hourglass in the clue-variant modes: each its own colours, its own little loop and its own
+   way of coming in (the entrance replaces the plain wave when the mode is switched to) ---------- */
+.logo-grid i { position: relative; }
+/* Sigma: blue; now and then every row gathers its cells to the left – the row as one sum – and lets them go again */
+.logo.sigma .logo-grid i.on { background: #2f6fe0; animation: sg-loop 5s ease-in-out infinite; animation-delay: calc(var(--y) * 90ms + 1.2s); }
+@keyframes sg-loop { 0%, 55%, 100% { transform: none; } 70%, 82% { transform: translateX(var(--gx)); } }
+.logo.sigma .logo-grid.wave i.on { animation: sg-in .55s cubic-bezier(.3, 1.5, .5, 1) both, sg-loop 5s ease-in-out 1.6s infinite; animation-delay: calc(var(--y) * 70ms + var(--x) * 20ms), calc(var(--y) * 90ms + 1.6s); }
+@keyframes sg-in { from { transform: translateY(-80px); } }
+/* Shuffle: pink; rows trade places (top with bottom, the inner ones too) and go back */
+.logo.shuffle .logo-grid i.on { background: #d94690; animation: sh-loop 4.4s cubic-bezier(.6, 0, .3, 1) infinite 1s; }
+@keyframes sh-loop { 0%, 30%, 100% { transform: none; } 42%, 75% { transform: translateY(var(--sy)); } 87% { transform: none; } }
+.logo.shuffle .logo-grid.wave i.on { animation: sh-in .6s cubic-bezier(.2, 1.2, .4, 1) both, sh-loop 4.4s cubic-bezier(.6, 0, .3, 1) 1.4s infinite; animation-delay: calc(var(--r) * 35ms), 1.4s; }
+@keyframes sh-in { from { transform: translateX(calc((var(--r) - 4.5) * 14px)); opacity: 0; } }
+/* Zebra: white blocks on black; the gaps between two blocks light up yellow, one after another */
+.logo.zebra .logo-grid { background: #111; }
+.logo.zebra .logo-grid i { background: #2a2a2a; }
+.logo.zebra .logo-grid i.on { background: #f4f4f4; }
+.logo.zebra .logo-grid i.zg { animation: zb-gap 3.2s ease-in-out infinite; animation-delay: calc(var(--y) * 160ms + var(--x) * 60ms); }
+@keyframes zb-gap { 0%, 40%, 100% { background: #2a2a2a; } 55%, 70% { background: #ffd21a; } }
+.logo.zebra .logo-grid.wave i { animation: zb-in .5s ease-out both; animation-delay: calc((var(--x) + var(--y)) * 35ms); transform-origin: left; }
+.logo.zebra .logo-grid.wave i.zg { animation: zb-in .5s ease-out both, zb-gap 3.2s ease-in-out 1s infinite; animation-delay: calc((var(--x) + var(--y)) * 35ms), calc(var(--y) * 160ms + 1s); }
+@keyframes zb-in { from { transform: scaleX(0); } }
+/* Joker: red cards; some turn over and show a "?" for a moment */
+.logo.joker .logo-grid i.on { background: #d63a26; }
+.logo.joker .logo-grid i.jq { animation: jk-flip 4s ease-in-out infinite; animation-delay: calc(var(--r) * 330ms + .8s); }
+.logo.joker .logo-grid i.jq::after { content: '?'; position: absolute; inset: 0; display: grid; place-items: center; font: 900 8px/1 Nunito, system-ui, sans-serif; color: #d63a26; opacity: 0;
+  animation: jk-q 4s step-end infinite; animation-delay: inherit; }
+@keyframes jk-flip { 0%, 40%, 100% { transform: none; background: #d63a26; } 46% { transform: rotateY(90deg); background: #d63a26; } 47%, 74% { background: #fff; transform: rotateY(0); } 80% { transform: rotateY(90deg); background: #fff; } 81% { background: #d63a26; } }
+@keyframes jk-q { 0%, 46% { opacity: 0; } 47% { opacity: 1; } 80%, 100% { opacity: 0; } }
+.logo.joker .logo-grid.wave i.on { animation: jk-in .55s cubic-bezier(.2, 1.3, .4, 1) both; animation-delay: calc(var(--d) * 45ms); }
+.logo.joker .logo-grid.wave i.jq { animation: jk-in .55s cubic-bezier(.2, 1.3, .4, 1) both, jk-flip 4s ease-in-out 1.2s infinite; animation-delay: calc(var(--d) * 45ms), calc(var(--r) * 330ms + 1.2s); }
+@keyframes jk-in { from { transform: translate(-40px, -30px) rotate(-60deg) scale(.3); opacity: 0; } }
+/* Duo: green; the rows go in pairs – each pair leans together (one clue for two lines) and apart again */
+.logo.duo .logo-grid i.on { background: #6a9a1e; }
+.logo.duo .logo-grid i.on { animation: duo-loop 3.6s ease-in-out infinite 1s; }
+.logo.duo .logo-grid i.on[style*="--y:0;"], .logo.duo .logo-grid i.on[style*="--y:2;"], .logo.duo .logo-grid i.on[style*="--y:4;"] { --dy: 2px; }
+.logo.duo .logo-grid i.on[style*="--y:1;"], .logo.duo .logo-grid i.on[style*="--y:3;"], .logo.duo .logo-grid i.on[style*="--y:5;"] { --dy: -2px; }
+@keyframes duo-loop { 0%, 35%, 100% { transform: none; } 50%, 70% { transform: translateY(var(--dy, 0)); } }
+.logo.duo .logo-grid.wave i.on { animation: duo-in .6s cubic-bezier(.2, 1.2, .4, 1) both, duo-loop 3.6s ease-in-out 1.4s infinite; animation-delay: calc(var(--y) * 40ms), 1.4s; }
+.logo.duo .logo-grid.wave i.on[style*="--y:1;"], .logo.duo .logo-grid.wave i.on[style*="--y:3;"], .logo.duo .logo-grid.wave i.on[style*="--y:5;"] { animation-name: duo-in-r, duo-loop; }
+@keyframes duo-in { from { transform: translateX(-90px); } }
+@keyframes duo-in-r { from { transform: translateX(90px); } }
+/* Enigma: night blue cells carrying golden letters that flicker now and then like a code being cracked */
+.logo.enigma .logo-grid i.on { background: #2e2a6a; }
+.logo.enigma .logo-grid i.on::after { content: attr(data-l); position: absolute; inset: 0; display: grid; place-items: center; font: 900 7px/1 Nunito, system-ui, sans-serif; color: #ffd76a;
+  animation: en-code 5s steps(1) infinite; animation-delay: calc(var(--r) * 400ms + .5s); }
+@keyframes en-code { 0%, 88%, 100% { content: attr(data-l); opacity: 1; } 90% { content: 'X'; opacity: .6; } 93% { content: 'K'; opacity: .8; } 96% { content: 'Q'; opacity: .6; } }
+.logo.enigma .logo-grid.wave i.on { animation: en-in .9s steps(5) both; animation-delay: calc(var(--r) * 60ms); }
+@keyframes en-in { 0% { opacity: 0; } 20% { opacity: 1; background: #ffd76a; } 40% { opacity: .2; } 60% { opacity: 1; background: #ffd76a; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .logo .logo-grid i, .logo .logo-grid i::after { animation: none !important; } }

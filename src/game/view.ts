@@ -878,18 +878,11 @@ export class BoardView {
     for (let y = vy0; y <= vy1; y++) ctx.fillRect(ox + vx0 * cs, Math.round(oy + y * cs) - 0.5, (vx1 - vx0) * cs, 1);
     ctx.fillStyle = this.line(T.grid5, T.cell);
     const g5 = Math.max(1.5, cs * (T.grid5Width ?? 1 / 12));
-    // (on a rolled torus board the guide lines move with the cells; the board's own edge is drawn dashed)
-    for (let x = vx0; x <= vx1; x++) if (x > 0 && x < b.w && BX(x) % 5 === 0 && BX(x) !== 0) ctx.fillRect(ox + x * cs - g5 / 2, oy + vy0 * cs, g5, (vy1 - vy0) * cs);
-    for (let y = vy0; y <= vy1; y++) if (y > 0 && y < b.h && BY(y) % 5 === 0 && BY(y) !== 0) ctx.fillRect(ox + vx0 * cs, oy + y * cs - g5 / 2, (vx1 - vx0) * cs, g5);
-    if (this.tor && (this.rollX || this.rollY)) {
-      ctx.save();
-      ctx.strokeStyle = T.outline; ctx.lineWidth = Math.max(1.5, cs / 10); ctx.setLineDash([cs / 4, cs / 5]);
-      ctx.beginPath();
-      if (this.rollX) { const x = ox + this.sx(0) * cs; ctx.moveTo(x, oy); ctx.lineTo(x, oy + b.h * cs); }
-      if (this.rollY) { const y = oy + this.sy(0) * cs; ctx.moveTo(ox, y); ctx.lineTo(ox + b.w * cs, y); }
-      ctx.stroke();
-      ctx.restore();
-    }
+    // guide lines every 5 cells. On a torus board they stay where they are on screen while the cells roll under them:
+    // lines tied to the board (or its edge) would show where the picture really starts.
+    const gx5 = (x: number) => (this.tor ? x : BX(x)), gy5 = (y: number) => (this.tor ? y : BY(y));
+    for (let x = vx0; x <= vx1; x++) if (x > 0 && x < b.w && gx5(x) % 5 === 0) ctx.fillRect(ox + x * cs - g5 / 2, oy + vy0 * cs, g5, (vy1 - vy0) * cs);
+    for (let y = vy0; y <= vy1; y++) if (y > 0 && y < b.h && gy5(y) % 5 === 0) ctx.fillRect(ox + vx0 * cs, oy + y * cs - g5 / 2, (vx1 - vx0) * cs, g5);
     if (this.showWrong) {
       ctx.save();
       ctx.strokeStyle = T.mistake; ctx.lineWidth = Math.max(2, cs / 8);
@@ -1131,7 +1124,7 @@ export class BoardView {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, this.clueW - 2, this.clueH - 2);
 
-    if (this.zoomed) this.drawOverview();
+    // (zoomed: the picture in small sits in the top left corner already, no second overview)
 
     if (this.dragAt && this.dragLen > 1) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

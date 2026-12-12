@@ -107,6 +107,9 @@ export const Gamepads = {
    * the menu while playing, or goes back a screen. False on the home screen: nothing left to go back to.
    */
   back(): boolean {
+    // the mode picker is a sheet of its own (not a .modal): back closes it, not the screen under it
+    const pick = document.querySelector<HTMLElement>('.mode-pick:not(.out)');
+    if (pick) { (pick as any).dismiss?.(); return true; }
     const ms = document.querySelectorAll<HTMLElement>('.modal');
     const top = ms[ms.length - 1];
     if (top) { const d = (top as any).dismiss; if (typeof d === 'function') d(); else top.remove(); return true; }

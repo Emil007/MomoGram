@@ -282,7 +282,11 @@ export class Board {
       const rule = (kind === 'r' ? this.variant.rows : this.variant.cols)[k];
       const r = analyzeRule(rule, cells, this.letterDomains());
       // done: the filled cells alone already are what the clue says
-      const whole = analyzeRule(rule, cells.map(v => (v === FILL ? FILL : CROSS)), this.letterDomains()).feasible;
+      // Enigma: only once every letter of the line has a length (given or noted): otherwise "any length"
+      // would grey a line that merely fits some length, and that hints at the letter (or a wrong one)
+      const L = this.variant.letters;
+      const known = rule.k !== 'e' || !L || rule.c.every(id => L.given[id] || this.decoder.has(id));
+      const whole = known && analyzeRule(rule, cells.map(v => (v === FILL ? FILL : CROSS)), this.letterDomains()).feasible;
       const n = (kind === 'r' ? this.variant.rowTok : this.variant.colTok)[k].length;
       let progress = false;
       if (r.feasible) for (let i = 0; i < cells.length && !progress; i++) if (blank(cells[i]) && (!r.canFill[i] || !r.canEmpty[i])) progress = true;

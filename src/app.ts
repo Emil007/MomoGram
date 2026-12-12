@@ -10,7 +10,7 @@ import { BoardView, Sprite, Sprites } from './game/view';
 import { PlayRecorder } from './game/recorder';
 import { setPlayContext, debugButton, reportsDialog } from './debug';
 import { PictureAnimator, thumbnail, PckGetter, addPictures } from './game/picture';
-import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks } from './packs/format';
+import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsOf, roleSongs, setRoleSongs, SongRole, mergePacks, Text as PText } from './packs/format';
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack, replacedPackIds } from './packs/importers/index';
 import { torusCandidate, TORUS_GEN } from './game/torus-check';
@@ -249,10 +249,17 @@ function logo(): HTMLElement {
   logoMode = m;
   const g = h('div', { class: 'logo-grid', 'aria-hidden': 'true' });
   const track = h('div', { class: 'tr-track' }), ty = h('div', { class: 'tr-y' }, track);
+  // per cell what the modes' own logos move by (style.css): place, a scatter value, the place it gathers to in its
+  // row (Sigma), the row it swaps with (Shuffle), a gap between two blocks (Zebra), a joker card, a letter (Enigma)
+  const SWAP: Record<number, number> = { 1: 4, 5: -4, 2: 2, 4: -2 };
   for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
-    const X = x % 7, Y = y % 7, on = rows[Y][X] === '#';
-    const cls = on ? 'on' + ((X + Y * 7 + 1) % 3 === 0 ? ' mg' : '') + ((X + Y) % 4 === 0 ? ' tr-b' : '') : '';
-    track.append(h('i', { class: cls, style: `--d:${X + Y}` + (on && m === 'color' ? `;--k:${(X + Y * 3) % 6}` : '') }));
+    const X = x % 7, Y = y % 7, on = rows[Y][X] === '#', row = rows[Y];
+    const rank = [...row.slice(0, X)].filter(c => c === '#').length;
+    const gap = !on && row.slice(0, X).includes('#') && row.slice(X + 1).includes('#');
+    const cls = (on ? 'on' + ((X + Y * 7 + 1) % 3 === 0 ? ' mg' : '') + ((X + Y) % 4 === 0 ? ' tr-b' : '') + ((X + 2 * Y) % 5 === 1 ? ' jq' : '') : gap ? 'zg' : '');
+    const st = `--d:${X + Y};--x:${X};--y:${Y};--r:${(X * 7 + Y * 3) % 10};--gx:${(rank - X) * 11}px;--sy:${(SWAP[Y] ?? 0) * 11}px`
+      + (on && m === 'color' ? `;--k:${(X + Y * 3) % 6}` : '');
+    track.append(h('i', { class: cls, style: st, 'data-l': on ? 'ABAC'[(X + Y) % 4] : undefined }));
   }
   g.append(h('div', { class: 'tr-win' }, ty));
   if (m === 'torus') g.classList.add('torus-roll');
@@ -314,7 +321,10 @@ async function openRoute() {
     else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], (['normal', 'mega', 'color', 'torus'].includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
     else if (parts[0] === 'game' && find(parts[1])) { const p = find(parts[1])!; await loadExtras(p); packLevels(p); }
     else if (parts[0] === 'puzzle' && find(parts[1])) {
-      const p = find(parts[1])!, lv = p.levels.find(l => l.id === parts[2]), i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
+      const p = find(parts[1])!;
+      // by its folder, else anywhere in the game (folders of a mode are put together by size: see regroup)
+      const lv = p.levels.find(l => l.id === parts[2] && l.puzzles.some(z => z.id === parts[3])) ?? p.levels.find(l => l.puzzles.some(z => z.id === parts[3]));
+      const i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
       await loadExtras(p);
       if (lv && i >= 0) puzzleStart(p, lv, i, () => packLevels(p)); else packLevels(p);
     } else home();
@@ -327,8 +337,11 @@ async function checkUpdate(force = false): Promise<void> {
   if (mine === 'dev' || (!force && Date.now() - lastCheck < 600000)) return;
   lastCheck = Date.now();
   try {
-    const url = isWeb() ? 'version.json' : 'https://emil007.github.io/MomoGram/version.json';
-    const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+    // the web app reads the web build's own number (out as soon as the web build is deployed); the desktop and
+    // Android apps version.json, which waits until their downloads are in the release
+    const url = isWeb() ? 'web-version.json' : 'https://emil007.github.io/MomoGram/version.json';
+    let r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok && isWeb()) r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const v = (await r.json())?.version;
     if (typeof v === 'string' && newer(v, mine)) newVersion = v;
   } catch { /* offline */ }
@@ -343,7 +356,7 @@ function showUpdate(slot: HTMLElement) {
       // fetch them fresh first, so the reload gets the new ones, then let the new service worker take over
       const b = document.querySelector<HTMLButtonElement>('.update-banner');
       if (b) { b.disabled = true; b.querySelector('small')!.textContent = '…'; }
-      try { await Promise.all(['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'version.json'].map(u => fetch(u, { cache: 'reload' }).catch(() => null))); } catch { /* reload anyway */ }
+      try { await Promise.all(['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'version.json', 'web-version.json'].map(u => fetch(u, { cache: 'reload' }).catch(() => null))); } catch { /* reload anyway */ }
       try {
         const sw = navigator.serviceWorker, reg = await sw?.getRegistration();
         if (reg) {
@@ -467,12 +480,17 @@ function modeIcon(): Element {
     + '<path d="M20 12a8 8 0 0 1-13.7 5.6"/><path d="M4 12a8 8 0 0 1 13.7-5.6"/><path d="M18.5 2.8v4h-4"/><path d="M5.5 21.2v-4h4"/></svg>';
   return box;
 }
-/** the home-screen mode button: one tap moves to the next mode. `onPick` receives that next mode. */
+/** the home-screen mode button: one tap moves straight on to the next mode (the picker is a tap on the logo) */
 export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLElement {
-  // a tap opens the ring of modes; with a gamepad or the keyboard the ring is gone over with the arrows
-  const b: HTMLElement = h('button', { class: 'mode-switch ms-' + m, title: t('modePick'), 'aria-label': modeLabel(m) + ' · ' + t('modePick'),
-    onClick: () => modeRing(b, m, onPick) },
+  const next = () => MODES[(MODES.indexOf(m) + 1) % MODES.length];
+  return h('button', { class: 'mode-switch ms-' + m, title: t('modeNext'), 'aria-label': modeLabel(m) + ' · ' + t('modeNext'), onClick: () => onPick(next()) },
     modeIcon(), h('span', { class: 'ms-name' }, modeLabel(m)));
+}
+/** points and best lists: the mode shown, a tap opens the picker (looks like a choice, not like the home switch) */
+export function modePickButton(m: Mode, onPick: (next: Mode) => void): HTMLElement {
+  const b: HTMLElement = h('button', { class: 'mode-choose ms-' + m, title: t('modePick'), 'aria-label': modeLabel(m) + ' · ' + t('modePick'), 'aria-haspopup': 'dialog',
+    onClick: () => modeRing(b, m, onPick) },
+    modeArt(m), h('span', { class: 'ms-name' }, modeLabel(m)), h('span', { class: 'mc-caret', 'aria-hidden': 'true' }, '▾'));
   return b;
 }
 /** a mode's sign (tutorial list) */
@@ -1023,7 +1041,7 @@ function syncChip(): HTMLElement | null {
 /** where a paused puzzle lives: its pack, or (daily puzzles) a pack made of the puzzle stored with the save */
 function quickTarget(q: QuickSave): { pack: Pack; lv: PackLevel; i: number; lone: boolean } | null {
   const pack = allPacks().find(p => p.id === q.packId);
-  const lv = pack?.levels.find(l => l.id === q.levelId);
+  const lv = pack?.levels.find(l => l.id === q.levelId && l.puzzles.some(p => p.id === q.puzzleId)) ?? pack?.levels.find(l => l.puzzles.some(p => p.id === q.puzzleId));
   const i = lv?.puzzles.findIndex(p => p.id === q.puzzleId) ?? -1;
   if (pack && lv && i >= 0) return { pack, lv, i, lone: false };
   if (!q.puzzle) return null;
@@ -1226,6 +1244,56 @@ function bestPoints(rows: string[], mega: RatedKind, p: { medal?: Medal; times?:
 }
 const views = new WeakMap<Pack, Pack>(), megaViews = new WeakMap<Pack, Pack>(), originals = new WeakMap<Pack, Pack>();
 const keep = (levels: PackLevel[]) => levels.filter(l => l.puzzles.length);
+/**
+ * Modes that play only some of a game's puzzles (Color, Torus, the clue modes): its folders are put together so each
+ * holds 20 to 50 puzzles. A group (folder of folders) with at most 50 becomes one folder; small folders next to each
+ * other are joined; a folder of more than 50 is cut into even parts. Never more than the game itself: a game with
+ * fewer than 20 is one folder. (Modes that keep every puzzle use the game's own folders.)
+ */
+const MIN_FOLDER = 20, MAX_FOLDER = 50;
+function joinText(a: PText, b: PText): PText {
+  const out: PText = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof PText>) { const x = a[k] ?? a.en ?? '', y = b[k] ?? b.en ?? ''; out[k] = x === y ? x : `${x} – ${y}`; }
+  return out;
+}
+function regroup(levels: PackLevel[]): PackLevel[] {
+  if (levels.length < 1) return levels;
+  // 1) groups of at most 50 → one folder, named after the group
+  const flat: PackLevel[] = [];
+  for (let i = 0; i < levels.length;) {
+    const g = levels[i].group;
+    let j = i + 1;
+    while (g && j < levels.length && levels[j].group === g) j++;
+    const run = levels.slice(i, j), n = run.reduce((a, l) => a + l.puzzles.length, 0);
+    if (g && run.length > 1 && n <= MAX_FOLDER) flat.push({ ...run[0], id: run.map(l => l.id).join('+'), title: run[0].groupTitle ?? run.map(l => l.title).reduce(joinText), group: undefined, groupTitle: undefined, extra: undefined, puzzles: run.flatMap(l => l.puzzles) });
+    else flat.push(...run);
+    i = j;
+  }
+  // 2) small folders side by side (in the same group) are joined while they stay at most 50
+  const joined: PackLevel[] = [];
+  for (const l of flat) {
+    const last = joined[joined.length - 1];
+    if (last && last.group === l.group && (last.puzzles.length < MIN_FOLDER || l.puzzles.length < MIN_FOLDER) && last.puzzles.length + l.puzzles.length <= MAX_FOLDER)
+      joined[joined.length - 1] = { ...last, id: last.id + '+' + l.id, title: joinText(last.title, l.title), extra: undefined, puzzles: [...last.puzzles, ...l.puzzles] };
+    else joined.push(l);
+  }
+  // 3) more than 50 → even parts
+  const out: PackLevel[] = [];
+  for (const l of joined) {
+    const parts = Math.ceil(l.puzzles.length / MAX_FOLDER);
+    if (parts <= 1) { out.push(l); continue; }
+    const size = Math.ceil(l.puzzles.length / parts);
+    for (let k = 0; k < parts; k++) {
+      const title: PText = {};
+      for (const [lang, v] of Object.entries(l.title)) title[lang as keyof PText] = `${v} ${k + 1}/${parts}`;
+      out.push({ ...l, id: `${l.id}~${k + 1}`, title, unlockAfter: k ? l.unlockAfter : l.unlockAfter, puzzles: l.puzzles.slice(k * size, (k + 1) * size) });
+    }
+  }
+  // a group that is left with one folder needs no group
+  const count = new Map<string, number>();
+  for (const l of out) if (l.group) count.set(l.group, (count.get(l.group) ?? 0) + 1);
+  return out.map(l => (l.group && count.get(l.group) === 1 ? { ...l, group: undefined, groupTitle: undefined } : l));
+}
 export function plainView(p: Pack): Pack {
   if (!p.levels.some(l => l.puzzles.some(z => z.megaOnly || z.colorOnly))) return p;
   let v = views.get(p);
@@ -1249,7 +1317,7 @@ export function colorView(p: Pack): Pack {
   let v = colorViews.get(p);
   if (!v) {
     const ok = modeSet(p, 'color');
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + COLOR, origin: z.origin && z.origin + COLOR })) }))) };
+    v = { ...p, levels: regroup(keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + COLOR, origin: z.origin && z.origin + COLOR })) })))) };
     colorViews.set(p, v); originals.set(v, p);
   }
   return v;
@@ -1279,7 +1347,7 @@ export function variantView(p: Pack, m: Mode): Pack {
   let v = cache.get(p);
   if (!v) {
     const sfx = '@' + m;
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.megaOnly && !z.colorOnly && !!z.modes?.includes(letter)).map(z => ({ ...z, mega: undefined, id: z.id + sfx, origin: z.origin && z.origin + sfx })) }))) };
+    v = { ...p, levels: regroup(keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.megaOnly && !z.colorOnly && !!z.modes?.includes(letter)).map(z => ({ ...z, mega: undefined, id: z.id + sfx, origin: z.origin && z.origin + sfx })) })))) };
     cache.set(p, v); originals.set(v, p);
   }
   return v;
@@ -1345,7 +1413,7 @@ export function torusView(p: Pack): Pack {
   let v = torusViews.get(p);
   if (!v) {
     const ok = modeSet(p, 'torus');
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + TORUS, origin: z.origin && z.origin + TORUS })) }))) };
+    v = { ...p, levels: regroup(keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => ok.has(z)).map(z => ({ ...z, mega: undefined, id: z.id + TORUS, origin: z.origin && z.origin + TORUS })) })))) };
     torusViews.set(p, v); originals.set(v, p);
   }
   return v;

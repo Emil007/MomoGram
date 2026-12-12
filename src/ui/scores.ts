@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Medal, Mode, activeProfile, bonusTotal, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeSwitchButton, rulesName, screen, setMode, setRoute } from '../app';
+import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modePickButton, rulesName, screen, setMode, setRoute } from '../app';
 import { playerScreen } from './player';
 
 /**
@@ -98,7 +98,7 @@ export async function scoresScreen() {
     // one list, sorted by PixELO or points: a switch, not two pages
     const sortName = (v: 'elo' | 'points') => (v === 'elo' ? 'PixELO' : t('pointsTab'));
     body.append(h('div', { class: 'score-switches' },
-      modeSwitchButton(mode, next => { setMode(next); draw(); }),
+      modePickButton(mode, next => { setMode(next); draw(); }),
       h('button', { class: 'btn sort-switch', title: t('sortBy'), onClick: () => { scoreSort = scoreSort === 'elo' ? 'points' : 'elo'; draw(); } },
         h('small', {}, t('sortBy')), h('b', {}, sortName(scoreSort)), h('span', { class: 'sw-icon', 'aria-hidden': 'true' }, '⇅'))));
     if (!users.some(u => u.solved)) { body.append(h('p', { class: 'fine' }, t('noScores'))); if (note) body.append(h('p', { class: 'fine' }, note)); return; }
