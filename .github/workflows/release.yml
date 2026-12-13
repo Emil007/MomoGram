@@ -134,6 +134,14 @@ jobs:
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           # the light buzz when the tool changes (navigator.vibrate in the app's web view needs this)
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          # cars: a game for Android Auto (Android 15+) and Android Automotive OS, played only while parked (the system
+          # covers it while driving; no distractionOptimized). appCategory game, CAR_LAUNCHER next to LAUNCHER,
+          # automotive not required (phones still install it)
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<application android:appCategory="game"#' $M
+          sed -i 's#\(<category android:name="android.intent.category.LAUNCHER" */>\)#\1\n                <category android:name="android.intent.category.CAR_LAUNCHER" />#' $M
+          sed -i 's#</manifest>#    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />\n</manifest>#' $M
+          grep -q CAR_LAUNCHER $M && grep -q 'appCategory="game"' $M
           cd android
           sed -i "s/versionName \".*\"/versionName \"$V\"/" app/build.gradle
           # Android only installs updates with a higher versionCode: 1.2.3 -> 10203

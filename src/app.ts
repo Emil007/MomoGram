@@ -2224,7 +2224,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
       puzzle: pz, level: { title: lv.title, rules: lv.rules }, packTitle: pack.title });
   }
   const onHide = () => {
-    away = document.visibilityState === 'hidden';
+    away = document.visibilityState === 'hidden' || !!(window as any).__appAway;
     board.rec?.(away ? 'h' : 'v');
     last = performance.now();
     if (away && board.elapsedMs > 0) keepBoard();

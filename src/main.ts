@@ -46,6 +46,10 @@ async function leaveAsked(): Promise<boolean> {
 if (cap?.isNativePlatform?.()) {
   const App = cap.Plugins?.App ?? cap.registerPlugin?.('App');
   App?.addListener?.('backButton', async () => { if (!Gamepads.back() && await leaveAsked()) (App.minimizeApp ?? App.exitApp)?.call(App); });
+  // the app is paused without its page being hidden (Android Auto covers a game when the car starts moving): treat it
+  // like a hidden page – sound stops, the clock stops, the board is kept – until it comes back
+  App?.addListener?.('pause', () => { (window as any).__appAway = true; document.dispatchEvent(new Event('visibilitychange')); });
+  App?.addListener?.('resume', () => { (window as any).__appAway = false; document.dispatchEvent(new Event('visibilitychange')); });
 } else {
   // the browser (and the web app installed on Android or iPhone). Chrome skips history entries a page added
   // without a tap (so no page can trap its users), so one entry re-added after each back was skipped and the

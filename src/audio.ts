@@ -74,7 +74,7 @@ window.addEventListener('pointerdown', unlock);
 // app in the background (other app, locked phone, hidden tab): pause all sound, continue when it comes back
 document.addEventListener('visibilitychange', () => {
   if (!ac) return;
-  if (document.hidden) { ac.suspend().catch(() => {}); sfxAc?.suspend().catch(() => {}); }
+  if (document.hidden || (window as any).__appAway) { ac.suspend().catch(() => {}); sfxAc?.suspend().catch(() => {}); }
   else { if (!paused) ac.resume().then(flushPending).catch(() => {}); sfxAc?.resume().catch(() => {}); }
 });
 window.addEventListener('pagehide', () => { ac?.suspend().catch(() => {}); sfxAc?.suspend().catch(() => {}); });
