@@ -328,7 +328,7 @@ export class Board {
       const items = this.bands.get(key) ?? [];
       const cur = (l: number) => (kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, l)) : [...Array(this.h)].map((_, y) => this.at(l, y)));
       const r = analyzeBand(items, cur(first), cur(first + 1), v => v === FILL, v => v === CROSS);
-      li = { feasible: r.feasible, done: items.map(() => r.done), progress: r.progress };
+      li = { feasible: r.feasible, done: r.itemDone ?? items.map(() => r.done), progress: r.progress };
       this.cache.set(key, li);
     }
     return li;

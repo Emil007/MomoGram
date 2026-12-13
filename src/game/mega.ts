@@ -70,6 +70,8 @@ export interface BandInfo {
   canFill: Uint8Array; canEmpty: Uint8Array;
   /** every open cell of the band is decided: all its numbers are done */
   done: boolean;
+  /** per number: its block is in the same place in every solution, and drawn */
+  itemDone?: boolean[];
   /** an open cell is forced by the band's clue and the marks alone */
   progress: boolean;
 }
@@ -121,12 +123,17 @@ export function analyzeBand(items: BandItem[], cellA: ArrayLike<number>, cellB: 
   const canFill = new Uint8Array(2 * n), canEmpty = new Uint8Array(2 * n);
   let good = new Set([...reach[n]].filter(accept));
   const feasible = good.size > 0;
+  // per position, what the solutions have there: (item, pattern) while inside an item, -1 between items. One value
+  // for all of them: the position is fixed.
+  const at: Array<Set<number>> = [...Array(n)].map(() => new Set<number>());
   if (feasible) {
     for (let i = n - 1; i >= 0; i--) {
       const g = new Set<number>();
       for (const s of reach[i]) for (const p of pats[i]) {
         const t = next(s, p);
         if (t < 0 || !good.has(t)) continue;
+        const d = dec(t);
+        at[i].add(d.inside ? d.k * 4 + p : -1);
         g.add(s);
         if (p & 1) canFill[i] = 1; else canEmpty[i] = 1;
         if (p & 2) canFill[n + i] = 1; else canEmpty[n + i] = 1;
@@ -152,7 +159,20 @@ export function analyzeBand(items: BandItem[], cellA: ArrayLike<number>, cellB: 
     }
   }
   void open;
-  return { feasible, canFill, canEmpty, done, progress };
+  // one number is done (greyed) when its block lies in the same place in every solution and is drawn there, like a
+  // plain line's number that has only one place left
+  const itemDone = items.map(() => done);
+  if (feasible && !done) {
+    const fixed = items.map(() => true), seen = items.map(() => false);
+    for (let i = 0; i < n; i++) for (const v of at[i]) {
+      if (v < 0) continue;
+      const k = v >> 2, p = v & 3;
+      seen[k] = true;
+      if (at[i].size !== 1 || ((p & 1) && !filled(cellA[i])) || ((p & 2) && !filled(cellB[i]))) fixed[k] = false;
+    }
+    items.forEach((_, k) => { itemDone[k] = seen[k] && fixed[k]; });
+  }
+  return { feasible, canFill, canEmpty, done, progress, itemDone };
 }
 
 /** for each line, the pair it belongs to: the pair's first line, or -1 */

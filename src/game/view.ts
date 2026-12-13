@@ -999,7 +999,7 @@ export class BoardView {
     // a mega number: drawn over both lines of its pair, in a rounded box
     const megaBox = (cx: number, cy: number, bw: number, bh: number, n: number, col: string, st: 'n' | 'd' | 'c') => {
       ctx.save();
-      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14);
+      ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14));
       ctx.fillStyle = T.clueArea ?? T.bg; ctx.globalAlpha = 0.9;
       const r = Math.min(bw, bh) * 0.28;
       ctx.beginPath(); ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, r); ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
@@ -1014,8 +1014,8 @@ export class BoardView {
       ctx.save();
       switch (tk.s) {
         case 'n': ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
-        case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
-        case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.2, cs / 14); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
         case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = T.clueArea ?? T.bg; ctx.fillText(tk.v, x, y); break;
         case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
         case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.6; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
@@ -1031,7 +1031,7 @@ export class BoardView {
     };
     /** Duo: a bracket round the pool of a pair of lines */
     const pairBox = (x0: number, y0: number, bw: number, bh: number, col: string) => {
-      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1, cs / 16);
+      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.min(2.5, Math.max(1, cs / 16));
       ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, Math.min(bw, bh) * 0.2); ctx.stroke(); ctx.restore();
     };
     // include one cell past the scroll edge so mega pairs that straddle the viewport still draw full boxes
@@ -1051,14 +1051,16 @@ export class BoardView {
       const band = b.colBand(x);
       if (band) {
         if (b.colPair[x] !== x && x !== cx0) continue; // drawn with the pair's first column
-        const x0 = b.colPair[x], done = b.colDone(x0)[0] ?? true, blue = this.logicHints && b.colCanProgress(x0);
+        const x0 = b.colPair[x], dn = b.colDone(x0), done = dn.length ? dn.every(Boolean) : true, blue = this.logicHints && b.colCanProgress(x0);
         const col = this.ink(done ? T.clueDone : x0 === cueX || x0 + 1 === cueX ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done);
         const slots = bandSlots(band), st = done ? 'd' : x0 === cueX || x0 + 1 === cueX || blue ? 'c' : 'n';
+        // a single number whose block is certainly done greys out on its own
+        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, this.clueBgOf(x0, cueX), true), 'd'] : [col, st]; };
         slots.forEach((sl, k) => {
           const y = this.clueH - gap - (slots.length - k - 0.5) * stepV + 1;
-          if (sl.m !== undefined) megaBox(ox + (x0 + 1) * cs, y, cs * 1.7, stepV * 0.95, sl.m, col, st);
-          if (sl.a !== undefined) clueNum(sl.a, ox + x0 * cs + cs / 2, y, col, st);
-          if (sl.b !== undefined) clueNum(sl.b, ox + (x0 + 1) * cs + cs / 2, y, col, st);
+          if (sl.m !== undefined) megaBox(ox + (x0 + 1) * cs, y, cs * 1.7, stepV * 0.95, sl.m, ...one(sl, 'm'));
+          if (sl.a !== undefined) clueNum(sl.a, ox + x0 * cs + cs / 2, y, ...one(sl, 'a'));
+          if (sl.b !== undefined) clueNum(sl.b, ox + (x0 + 1) * cs + cs / 2, y, ...one(sl, 'b'));
         });
         if (!slots.length) clueNum(0, ox + (x0 + 1) * cs, this.clueH - gap - stepV / 2 + 1, col, st);
         continue;
@@ -1095,15 +1097,16 @@ export class BoardView {
       const band = b.rowBand(y);
       if (band) {
         if (b.rowPair[y] !== y && y !== cy0) continue;
-        const y0 = b.rowPair[y], done = b.rowDone(y0)[0] ?? true, blue = this.logicHints && b.rowCanProgress(y0);
+        const y0 = b.rowPair[y], dn = b.rowDone(y0), done = dn.length ? dn.every(Boolean) : true, blue = this.logicHints && b.rowCanProgress(y0);
         const col = this.ink(done ? T.clueDone : y0 === cueY || y0 + 1 === cueY ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done);
         const slots = bandSlots(band), u = slotUnits(slots, true), st = done ? 'd' : y0 === cueY || y0 + 1 === cueY || blue ? 'c' : 'n';
+        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, this.clueBgOf(y0, cueY), true), 'd'] : [col, st]; };
         slots.forEach((sl, k) => {
           // two-digit mega numbers get a wider place (they stand side by side in a row clue)
           const x = this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH;
-          if (sl.m !== undefined) megaBox(x, oy + (y0 + 1) * cs, stepH * (u.size[k] - 0.05), cs * 1.7, sl.m, col, st);
-          if (sl.a !== undefined) clueNum(sl.a, x, oy + y0 * cs + cs / 2 + 1, col, st);
-          if (sl.b !== undefined) clueNum(sl.b, x, oy + (y0 + 1) * cs + cs / 2 + 1, col, st);
+          if (sl.m !== undefined) megaBox(x, oy + (y0 + 1) * cs, stepH * (u.size[k] - 0.05), cs * 1.7, sl.m, ...one(sl, 'm'));
+          if (sl.a !== undefined) clueNum(sl.a, x, oy + y0 * cs + cs / 2 + 1, ...one(sl, 'a'));
+          if (sl.b !== undefined) clueNum(sl.b, x, oy + (y0 + 1) * cs + cs / 2 + 1, ...one(sl, 'b'));
         });
         if (!slots.length) clueNum(0, this.clueW - gap - stepH / 2, oy + (y0 + 1) * cs + 1, col, st);
         continue;

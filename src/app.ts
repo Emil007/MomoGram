@@ -1769,7 +1769,9 @@ export const DAILY_BONUS = 0.5;
 function dailyBonusChip(): HTMLElement {
   const today = dayKey(new Date()) + '|';
   let got = 0;
-  for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today)) got += v;
+  // the mode being played only: every mode has its own daily nonograms, and its own points
+  const mode = settings.mode;
+  for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today) && modeOf(k.slice(k.indexOf('|') + 1)) === mode) got += v;
   return h('small', { class: 'bonus-chip', title: t('dailyBonusHelp') }, got ? t('bonusGot', { n: got }) : t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));
 }
 async function daily(date = dayKey(new Date())) {
