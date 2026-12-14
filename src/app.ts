@@ -1973,12 +1973,13 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   const trialLabel = trialBtn?.querySelector('small') ?? h('small');
   if (board.trial && trialBtn) { trialLabel.textContent = t('keep') + '?'; trialBtn.classList.add('on'); } // resumed in a trial
   // logic hints (blue clue numbers): switched in the game menu
-  let logicOn = settings.logicHints && (rules !== 'free' || !!restore?.usedHints);
+  // (on at the start when the option says so – on Gold too, which then gives no platinum – or when this puzzle had them)
+  let logicOn = settings.logicDefault || !!restore?.usedHints;
   async function setLogic(on: boolean) {
     // on Hard, the first switch-on of a puzzle costs the platinum medal: asked first
     if (on && rules === 'free' && !usedHints && !(await confirmBox(t('logicHardAsk'), t('logicHardYes')))) return false;
+    // (this puzzle only: the default stays what the options say)
     logicOn = on; view.logicHints = on; if (on) usedHints = true; board.rec?.('g', on ? 1 : 0);
-    settings.logicHints = on; saveSettings();
     view.invalidate();
     return true;
   }
@@ -2855,7 +2856,7 @@ function optionsScreen() {
       h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs')))),
     card(t('secPlay'),
       row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
-      row(t('logicDefault'), toggle('logicHints')),
+      row(t('logicDefault'), toggle('logicDefault')),
       row(t('lazyOpt'), toggle('lazy'), t('lazyHelp')),
       row(t('blindOpt'), toggle('blind'), t('blindHelp')),
       row(t('unlockAll'), toggle('unlockAll'))),

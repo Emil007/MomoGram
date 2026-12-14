@@ -254,7 +254,7 @@
  "ask": "Preguntar",
  "always": "Siempre",
  "never": "Nunca",
- "logicDefault": "Pistas lógicas activadas por defecto",
+ "logicDefault": "Pistas lógicas desde el principio (sin platino en Oro)",
  "unlockAll": "Desbloquear todos los niveles",
  "look": "Aspecto",
  "lookAuto": "Auto",

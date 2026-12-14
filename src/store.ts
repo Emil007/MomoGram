@@ -209,7 +209,10 @@ export interface Settings {
   /** the tutorials already offered (basic, mega, color): never asked again, on any device */
   tutAsked?: string[];
   difficulty: 'auto' | 'easy' | 'normal' | 'hard'; // auto = the level's own rules
+  /** old: was also switched by the game menu's toggle, so it says nothing any more (logicDefault replaced it) */
   logicHints: boolean;
+  /** logic hints on when a puzzle starts (only the options set it); on Gold that means no platinum */
+  logicDefault: boolean;
   /** finished lines get their crosses filled in. Silver at best. */
   lazy: boolean;
   toolsRight: boolean;
@@ -236,7 +239,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   lang: '', music: true, musicVolume: 0.7, sfx: true, hints: 'ask', unlockAll: false,
   normalStyle: 'stage_jazz_SEQ', freeStyle: 'stage_musicbox_SEQ', lefty: false, showTimer: true,
-  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: false, musicMode: 'random-pack', mega: false, blind: false,
+  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, logicDefault: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: false, musicMode: 'random-pack', mega: false, blind: false,
 };
 
 function readJson<T>(k: string, def: T): T {

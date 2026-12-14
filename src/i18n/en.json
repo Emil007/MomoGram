@@ -254,7 +254,7 @@
  "ask": "Ask",
  "always": "Always",
  "never": "Never",
- "logicDefault": "Logic hints on by default",
+ "logicDefault": "Logic hints from the start (no platinum on Gold then)",
  "unlockAll": "Unlock every level",
  "look": "Look",
  "lookAuto": "Auto",

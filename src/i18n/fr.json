@@ -254,7 +254,7 @@
  "ask": "Demander",
  "always": "Toujours",
  "never": "Jamais",
- "logicDefault": "Indices logiques activés par défaut",
+ "logicDefault": "Indices logiques dès le début (pas de platine en Or alors)",
  "unlockAll": "Débloquer tous les niveaux",
  "look": "Apparence",
  "lookAuto": "Auto",

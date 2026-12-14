@@ -254,7 +254,7 @@
  "ask": "たずねる",
  "always": "いつも",
  "never": "使わない",
- "logicDefault": "ロジックヒントを最初からオン",
+ "logicDefault": "最初からロジックヒント（ゴールドではプラチナなし）",
  "unlockAll": "すべてのレベルを解放",
  "look": "テーマ",
  "lookAuto": "自動",
