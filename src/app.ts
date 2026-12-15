@@ -1824,9 +1824,11 @@ async function daily(date = dayKey(new Date())) {
       drawBySize(rand, b, 5, seen, true, mode).map(e => ({ ...e.lv.puzzles[e.i], id: `daily-${seed}-${patternId(e.lv.puzzles[e.i].rows)}` + sfx, from: fromText(e), origin: `${e.pack.id}/${e.lv.puzzles[e.i].id}`, name: undefined })))).filter(l => l.puzzles.length);
   }
   if (!levels.length) return;
-  // each size from the easiest to the hardest (by par time, in this mode)
+  // each size from the easiest to the hardest (by par time, in this mode); puzzles of a game this device doesn't have
+  // yet (difficulty unknown until it is downloaded) come last
   const kind = modeOf('x' + sfx);
-  levels = levels.map(l => ({ ...l, puzzles: [...l.puzzles].sort((a, b) => puzzleRating(a.rows, kind).par - puzzleRating(b.rows, kind).par) }));
+  const rank = (z: PackPuzzle) => (dailyNeeds.has(z.id) ? Infinity : puzzleRating(z.rows, kind).par);
+  levels = levels.map(l => ({ ...l, puzzles: [...l.puzzles].sort((a, b) => rank(a) - rank(b) || 0) }));
   // coloured pictures of the games the puzzles come from
   for (const p of libraryPacks()) if (p.theme?.pictures) await loadExtras(p);
   const today = date === dayKey(new Date());
