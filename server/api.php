@@ -44,6 +44,15 @@ function fail(string $error, int $code = 400, array $extra = []): void { out(['e
 function body(): array { $b = json_decode((string)file_get_contents('php://input'), true); return is_array($b) ? $b : []; }
 
 // details go to the server's error log only, never to the app
+// warnings and notices never go into the answer (they'd break the JSON); a fatal error (memory, time) still answers
+ini_set('display_errors', '0');
+register_shutdown_function(function () {
+  $e = error_get_last();
+  if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+    error_log('momogram: ' . $e['message'] . ' in ' . $e['file'] . ':' . $e['line']);
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: application/json; charset=utf-8'); echo '{"error":"server"}'; }
+  }
+});
 set_exception_handler(function (Throwable $e) { error_log('momogram: ' . $e); fail('server', 500); });
 
 // ---- database (tables are made on first use) ----
@@ -116,12 +125,15 @@ try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAU
 function dailyDraw(string $dataDir, string $date, array $modes): array {
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
   $packs = [];                  // number → [pack id, title, importer's letters]
-  $where = [];                  // puzzle number → pack << 32 | level << 16 | place
+  $where = [];                  // puzzle number → pack << 40 | level << 20 | place
   $levels = [];                 // pack number → level number → level id; puzzle ids alike
   $dims = ''; $prints = '';
   $pool = [];
   foreach ($modes as $m) $pool[$m] = [5 => [], 10 => [], 15 => [], 0 => []];
-  foreach (q('SELECT pack_id, file FROM momo_packs ORDER BY pack_id')->fetchAll() as $r) {
+  // in the same order on SQLite and MySQL (their sorting of letter case differs)
+  $rows = q('SELECT pack_id, file FROM momo_packs')->fetchAll();
+  usort($rows, fn($a, $b) => strcmp((string)$a['pack_id'], (string)$b['pack_id']));
+  foreach ($rows as $r) {
     if (strncmp((string)$r['pack_id'], 'my-', 3) === 0) continue;
     $f = "$dataDir/packs/{$r['file']}";
     $json = null;
@@ -133,8 +145,10 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
     $letters = is_array($pk['modeGen'] ?? null);
     $pi = count($packs); $packs[] = [(string)$r['pack_id'], $pk['title'] ?? null, $letters];
     foreach ($pk['levels'] as $li => $lv) {
-      if (!is_array($lv['puzzles'] ?? null)) continue;
+      // (a list: a broken pack with named keys, or more than a million puzzles in a folder, is skipped)
+      if (!is_int($li) || $li >= 1 << 20 || !is_array($lv['puzzles'] ?? null)) continue;
       foreach ($lv['puzzles'] as $zi => $pz) {
+        if (!is_int($zi) || $zi >= 1 << 20) continue;
         $rows = $pz['rows'] ?? null;
         if (!is_array($rows) || !$rows) continue;
         $w = 0; $any = false;
@@ -155,7 +169,7 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
           else $ok = $plain && $letters && strpos($ml, MODE_LETTER[$m]) !== false;
           if (!$ok) continue;
           if ($idx < 0) {
-            $idx = count($where); $where[] = ($pi << 32) | ((int)$li << 16) | (int)$zi;
+            $idx = count($where); $where[] = ($pi << 40) | ($li << 20) | $zi;
             $levels[$pi][$li] = (string)($lv['id'] ?? ''); $levels[$pi]["$li/$zi"] = (string)($pz['id'] ?? '');
             $dims .= chr(min(255, $w)) . chr(min(255, count($rows)));
             $prints .= md5(implode('/', $rows), true);
@@ -177,11 +191,12 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
       $want = $m === 'color' ? 15 : 5;
       for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
         $k = mt_rand(0, count($list) - 1);
-        $i = $list[$k]; array_splice($list, $k, 1);
+        // (taken out by moving the last one into its place: no shifting of a list of 100 000)
+        $i = $list[$k]; $list[$k] = $list[count($list) - 1]; array_pop($list);
         $fp = substr($prints, $i * 16, 16);
         if (isset($seen[$fp])) continue;
         $seen[$fp] = true;
-        $pi = $where[$i] >> 32; $li = ($where[$i] >> 16) & 0xffff; $zi = $where[$i] & 0xffff;
+        $pi = $where[$i] >> 40; $li = ($where[$i] >> 20) & 0xfffff; $zi = $where[$i] & 0xfffff;
         $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
         // colour: the importer checked it (the app needn't); five of those are enough
         if ($m === 'color' && $packs[$pi][2]) { $e['sure'] = true; $sure++; }
@@ -208,18 +223,61 @@ function sweepBlobs(): void {
     if (!isset($used[$h]) && filemtime($f) < time() - 86400) @unlink($f);
   }
 }
+/** pack files no pack lists any more (a replaced version whose removal failed, an upload given up after its rename) */
+function sweepPacks(): void {
+  global $dataDir;
+  $used = [];
+  foreach (q('SELECT file FROM momo_packs')->fetchAll() as $r) $used[$r['file']] = true;
+  foreach (q('SELECT id FROM momo_uploads')->fetchAll() as $r) $used[$r['id'] . '.part'] = true;
+  foreach (glob("$dataDir/packs/*") ?: [] as $f) if (!isset($used[basename($f)]) && filemtime($f) < time() - 86400) @unlink($f);
+}
+/**
+ * Who may replace a pack on the server: anyone the first time; then the one who uploaded it and the admin. A pack's
+ * revision is the time it was made (io.ts newRev): one more than a day ahead of the server's clock is refused (it would
+ * block every real update after it).
+ */
+function mayReplace($have, array $u, string $id): void {
+  if ($have && (int)$have['user_id'] !== (int)$u['id'] && empty($u['admin'])) fail('owner', 403, ['by' => $have['name'] ?? null]);
+}
+function revOk(int $rev): void { if ($rev > (time() + 86400) * 1000) fail('future', 400); }
 const HASH_RE = '/^[0-9a-f]{40}$/';
 
 $now = gmdate('Y-m-d\TH:i:s\Z');
 function q(string $sql, array $args = []): PDOStatement { global $db; $s = $db->prepare($sql); $s->execute($args); return $s; }
 
 // ---- accounts ----
-function clientIp(): string { return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64); }
+/** Cloudflare's addresses (cloudflare.com/ips): behind its proxy the player's own address comes in CF-Connecting-IP */
+const CF_RANGES = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14',
+  '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+  '2a06:98c0::/29', '2c0f:f248::/32'];
+function inRange(string $ip, string $cidr): bool {
+  [$net, $bits] = explode('/', $cidr);
+  $a = @inet_pton($ip); $b = @inet_pton($net);
+  if ($a === false || $b === false || strlen($a) !== strlen($b)) return false;
+  $bits = (int)$bits; $full = intdiv($bits, 8); $rest = $bits % 8;
+  if (substr($a, 0, $full) !== substr($b, 0, $full)) return false;
+  if (!$rest) return true;
+  $mask = (0xff << (8 - $rest)) & 0xff;
+  return (ord($a[$full]) & $mask) === (ord($b[$full]) & $mask);
+}
+/** the player's address: Cloudflare's header only when the request really comes from Cloudflare (anyone else could send it) */
+function clientIp(): string {
+  $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+  $cf = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+  if ($cf !== '' && filter_var($cf, FILTER_VALIDATE_IP)) foreach (CF_RANGES as $r) if (inRange($ip, $r)) { $ip = $cf; break; }
+  return substr($ip, 0, 64);
+}
+/** a hash of the right length for a password check of a name that doesn't exist (the answer takes as long) */
+const DUMMY_HASH = '$2y$10$3.Fans2iPOtz79emVBKNdudfg/z.7Yh2YmMWF6Cqg9jAZGZDVaUla';
 
 /** one writer at a time (register, and the login-failure counter) */
 function withLock(string $name, callable $fn) {
-  global $db, $mysql;
+  global $db, $mysql, $cfg;
   if ($mysql) {
+    // MySQL locks are server-wide: named after this installation's database, so two MomoGram servers sharing a
+    // database server don't wait for each other
+    $name .= '_' . substr(md5((string)($cfg['dsn'] ?? '')), 0, 10);
     $lk = $db->prepare('SELECT GET_LOCK(?, 8)');
     $lk->execute([$name]);
     if ((string)$lk->fetchColumn() !== '1') fail('slow', 429);
@@ -255,16 +313,21 @@ function putAtomic(string $path, string $data): void {
   if (@file_put_contents($tmp, $data) === false) return;
   if (!@rename($tmp, $path)) @unlink($tmp);
 }
-function tooManyFails(): bool {
-  return withLock('momogram_rl', function () {
+/** failed logins are counted per address (20 in 15 minutes) and per account name (10: guessing one account's password
+ *  from many addresses) */
+function nameKey(string $name): string { return 'n:' . md5(mb_strtolower(trim($name))); }
+function tooManyFails(string $name = ''): bool {
+  return withLock('momogram_rl', function () use ($name) {
     q('DELETE FROM momo_fails WHERE at < ?', [time() - 900]);
-    return (int)q('SELECT COUNT(*) AS n FROM momo_fails WHERE ip = ?', [clientIp()])->fetch()['n'] >= 20;
+    if ((int)q('SELECT COUNT(*) AS n FROM momo_fails WHERE ip = ?', [clientIp()])->fetch()['n'] >= 20) return true;
+    return $name !== '' && (int)q('SELECT COUNT(*) AS n FROM momo_fails WHERE ip = ?', [nameKey($name)])->fetch()['n'] >= 10;
   });
 }
-function noteFail(): void {
-  withLock('momogram_rl', function () {
+function noteFail(string $name = ''): void {
+  withLock('momogram_rl', function () use ($name) {
     q('DELETE FROM momo_fails WHERE at < ?', [time() - 900]);
     q('INSERT INTO momo_fails (ip, at) VALUES (?, ?)', [clientIp(), time()]);
+    if ($name !== '') q('INSERT INTO momo_fails (ip, at) VALUES (?, ?)', [nameKey($name), time()]);
   });
 }
 function assetNameOk(string $n): bool {
@@ -310,8 +373,10 @@ switch ($a) {
     if (!hash_equals((string)$cfg['invite'], (string)($b['invite'] ?? ''))) { noteFail(); fail('invite', 403); }
     $name = trim((string)($b['name'] ?? ''));
     $pass = (string)($b['password'] ?? '');
-    if ($name === '' || mb_strlen($name) > 64) fail('name');
-    if (strlen($pass) < 6 || strlen($pass) > 1024) fail('password');
+    // printable only (no control or invisible formatting characters: names are shown to everyone)
+    if ($name === '' || mb_strlen($name) > 64 || !preg_match('/^[^\p{C}]+$/u', $name)) fail('name');
+    // bcrypt reads 72 bytes: a longer password would be cut off without anyone knowing
+    if (strlen($pass) < 6 || strlen($pass) > 72) fail('password');
     $hash = password_hash($pass, PASSWORD_DEFAULT);
     // the empty-table check and the insert stay in one lock, so two signups can't both become admin
     $u = withLock('momogram_reg', function () use ($name, $hash) {
@@ -327,10 +392,12 @@ switch ($a) {
 
   case 'login': {
     $b = body();
-    if (tooManyFails()) fail('slow', 429);
-    $u = q('SELECT * FROM momo_users WHERE LOWER(name) = LOWER(?)', [trim((string)($b['name'] ?? ''))])->fetch();
+    $name = trim((string)($b['name'] ?? ''));
+    if (tooManyFails($name)) fail('slow', 429);
+    $u = q('SELECT * FROM momo_users WHERE LOWER(name) = LOWER(?)', [$name])->fetch();
     $pass = (string)($b['password'] ?? '');
-    if (strlen($pass) > 1024 || !$u || !password_verify($pass, $u['pass'])) { noteFail(); fail('wrong', 403); }
+    $ok = strlen($pass) <= 1024 && password_verify($pass, $u ? $u['pass'] : DUMMY_HASH);
+    if (!$u || !$ok) { noteFail($name); fail('wrong', 403); }
     if (!empty($u['locked'])) fail('locked', 403);
     if (password_needs_rehash($u['pass'], PASSWORD_DEFAULT)) q('UPDATE momo_users SET pass = ? WHERE id = ?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $u['id']]);
     out(['token' => newToken((int)$u['id']), 'user' => userOut($u)]);
@@ -348,7 +415,7 @@ switch ($a) {
     if (tooManyFails()) fail('slow', 429);
     $row = q('SELECT pass FROM momo_users WHERE id = ?', [$u['id']])->fetch();
     if (strlen((string)($b['old'] ?? '')) > 1024 || !password_verify((string)($b['old'] ?? ''), $row['pass'])) { noteFail(); fail('wrong', 403); }
-    if (strlen((string)($b['password'] ?? '')) < 6 || strlen((string)($b['password'] ?? '')) > 1024) fail('password');
+    if (strlen((string)($b['password'] ?? '')) < 6 || strlen((string)($b['password'] ?? '')) > 72) fail('password');
     q('UPDATE momo_users SET pass = ? WHERE id = ?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $u['id']]);
     // every other device's login dies with the old password; this response carries a fresh one
     q('DELETE FROM momo_tokens WHERE user_id = ?', [$u['id']]);
@@ -547,7 +614,11 @@ switch ($a) {
         $bonus = 0;
         foreach ($m as &$x) $x['bonus'] = 0;
         unset($x);
+        $perDay = [];
         foreach ((is_array($s['bonus'] ?? null) ? $s['bonus'] : []) as $k => $v) if (is_numeric($v) && $v > 0 && $v <= 5000 && preg_match('/^\d{4}-\d{2}-\d{2}\|/', (string)$k)) {
+          // a day has 20 daily puzzles per mode: more entries than that aren't real
+          $slot = substr((string)$k, 0, 10) . modeOf(substr((string)$k, strpos((string)$k, '|') + 1));
+          if (($perDay[$slot] = ($perDay[$slot] ?? 0) + 1) > 20) continue;
           $bonus += (int)$v;
           // and per mode, by the puzzle it was for (daily puzzles are normal ones)
           $m[modeOf(substr((string)$k, strpos((string)$k, '|') + 1))]['bonus'] += (int)$v;
@@ -630,9 +701,11 @@ switch ($a) {
 
   case 'pack': {
     user();
-    $r = q('SELECT file, size FROM momo_packs WHERE pack_id = ?', [(string)($_GET['id'] ?? '')])->fetch();
+    $r = q('SELECT file, size, assets FROM momo_packs WHERE pack_id = ?', [(string)($_GET['id'] ?? '')])->fetch();
     $f = $r ? "$dataDir/packs/{$r['file']}" : '';
     if (!$r || !is_file($f)) fail('missing', 404);
+    // a split pack's file is its pack.json, not a zip: fetched with pack_split
+    if ($r['assets'] !== null) fail('split', 409);
     header('Content-Type: application/zip');
     header('Content-Length: ' . filesize($f));
     while (ob_get_level()) ob_end_clean();
@@ -651,8 +724,8 @@ switch ($a) {
     // the server keeps only the newest version of a pack: an older or the same one isn't sent at all
     $rev = (int)($b['meta']['rev'] ?? 1);
     $have = q('SELECT p.meta, p.user_id, u.name FROM momo_packs p LEFT JOIN momo_users u ON u.id = p.user_id WHERE p.pack_id = ?', [$id])->fetch();
-    // a pack made in the editor is only replaced by the one who uploaded it (game packs are the same game for everyone)
-    if ($have && strncmp($id, 'my-', 3) === 0 && (int)$have['user_id'] !== (int)$u['id']) fail('owner', 403, ['by' => $have['name']]);
+    revOk($rev);
+    mayReplace($have, $u, $id);
     if ($have && (int)(json_decode($have['meta'], true)['rev'] ?? 1) >= $rev) fail('have', 409, ['rev' => (int)(json_decode($have['meta'], true)['rev'] ?? 1)]);
     if ((int)q('SELECT COUNT(*) AS n FROM momo_uploads WHERE user_id = ?', [$u['id']])->fetch()['n'] >= 4) fail('busy', 429);
     $metaJson = json_encode($b['meta'] ?? new stdClass, JSON_UNESCAPED_UNICODE);
@@ -671,11 +744,16 @@ switch ($a) {
     $up = q('SELECT * FROM momo_uploads WHERE id = ? AND user_id = ?', [(string)($_GET['upload'] ?? ''), $u['id']])->fetch();
     if (!$up) fail('upload', 404);
     $i = (int)($_GET['i'] ?? -1);
-    if ($i !== (int)$up['parts']) fail('order', 409, ['next' => (int)$up['parts']]);
-    $data = (string)file_get_contents('php://input');
+    $data = (string)file_get_contents('php://input', false, null, 0, PART_MAX + 1);
     if (strlen($data) > PART_MAX) fail('part', 413);
-    writeCapped("$dataDir/packs/{$up['id']}.part", $data, PACK_MAX, $i !== 0);
-    q('UPDATE momo_uploads SET parts = parts + 1 WHERE id = ?', [$up['id']]);
+    // one part at a time per upload (a part sent twice at once, after a timeout, must not be written twice)
+    fileLock("$dataDir/packs/{$up['id']}.lock", function () use ($up, $i, $data, $dataDir) {
+      $parts = (int)q('SELECT parts FROM momo_uploads WHERE id = ?', [$up['id']])->fetch()['parts'];
+      if ($i !== $parts) fail('order', 409, ['next' => $parts]);
+      writeCapped("$dataDir/packs/{$up['id']}.part", $data, PACK_MAX, $i !== 0);
+      q('UPDATE momo_uploads SET parts = parts + 1 WHERE id = ?', [$up['id']]);
+    });
+    @unlink("$dataDir/packs/{$up['id']}.lock");
     out(['next' => $i + 1]);
   }
 
@@ -688,7 +766,7 @@ switch ($a) {
     if ($magic !== 'PK') { unlink($part); fail('zip'); }
     $meta = json_decode($up['meta'], true);
     $have = q('SELECT meta, user_id FROM momo_packs WHERE pack_id = ?', [$up['pack_id']])->fetch();
-    if ($have && strncmp($up['pack_id'], 'my-', 3) === 0 && (int)$have['user_id'] !== (int)$u['id']) { unlink($part); q('DELETE FROM momo_uploads WHERE id = ?', [$up['id']]); fail('owner', 403); }
+    if ($have && (int)$have['user_id'] !== (int)$u['id'] && empty($u['admin'])) { unlink($part); q('DELETE FROM momo_uploads WHERE id = ?', [$up['id']]); fail('owner', 403); }
     if ($have && (int)(json_decode($have['meta'], true)['rev'] ?? 1) >= (int)($meta['rev'] ?? 1)) {
       unlink($part); q('DELETE FROM momo_uploads WHERE id = ?', [$up['id']]); fail('have', 409);
     }
@@ -697,10 +775,12 @@ switch ($a) {
     $old = q('SELECT file FROM momo_packs WHERE pack_id = ?', [$up['pack_id']])->fetch();
     $db->beginTransaction();
     q('DELETE FROM momo_packs WHERE pack_id = ?', [$up['pack_id']]);
-    q('INSERT INTO momo_packs (pack_id, file, meta, size, user_id, updated, assets) VALUES (?, ?, ?, ?, ?, ?, NULL)', [$up['pack_id'], $file, $up['meta'], filesize("$dataDir/packs/$file"), $u['id'], $now]);
+    // (it stays the uploader's pack when the admin brings a new version)
+    q('INSERT INTO momo_packs (pack_id, file, meta, size, user_id, updated, assets) VALUES (?, ?, ?, ?, ?, ?, NULL)', [$up['pack_id'], $file, $up['meta'], filesize("$dataDir/packs/$file"), $have ? (int)$have['user_id'] : $u['id'], $now]);
     q('DELETE FROM momo_uploads WHERE id = ?', [$up['id']]);
     $db->commit();
     if ($old && $old['file'] !== $file) @unlink("$dataDir/packs/{$old['file']}");
+    sweepPacks();
     out(['ok' => true]);
   }
 
@@ -712,10 +792,20 @@ switch ($a) {
     if ($r['assets'] === null) out(['kind' => 'zip']);
     $f = "$dataDir/packs/{$r['file']}";
     if (!is_file($f)) fail('missing', 404);
-    $pack = json_decode((string)file_get_contents($f), true);
     $assets = json_decode((string)$r['assets'], true);
-    if (!is_array($pack) || !is_array($assets)) fail('broken', 500);
-    out(['kind' => 'split', 'pack' => $pack, 'assets' => $assets]);
+    if (!is_array($assets)) fail('broken', 500);
+    // the pack.json goes out as stored (checked when it was put): not read into memory and encoded again (a big
+    // game's is tens of MB)
+    $fh = fopen($f, 'rb');
+    $head = (string)fread($fh, 1);
+    if ($head !== '{') { fclose($fh); fail('broken', 500); }
+    header('Content-Type: application/json; charset=utf-8');
+    while (ob_get_level()) ob_end_clean();
+    echo '{"kind":"split","now":"' . gmdate('Y-m-d\TH:i:s\Z') . '","assets":' . json_encode($assets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ',"pack":{';
+    fpassthru($fh);
+    fclose($fh);
+    echo '}';
+    exit;
   }
 
   case 'blobs_missing': {
@@ -776,6 +866,18 @@ switch ($a) {
     exit;
   }
 
+  // before an upload: may this version go up? (the files aren't sent for nothing)
+  case 'upload_check': {
+    $u = user();
+    $id = (string)($_GET['id'] ?? ''); $rev = (int)($_GET['rev'] ?? 1);
+    if ($id === '' || strlen($id) > 190) fail('id');
+    revOk($rev);
+    $have = q('SELECT p.meta, p.user_id, u.name FROM momo_packs p LEFT JOIN momo_users u ON u.id = p.user_id WHERE p.pack_id = ?', [$id])->fetch();
+    mayReplace($have, $u, $id);
+    if ($have && (int)(json_decode($have['meta'], true)['rev'] ?? 1) >= $rev) fail('have', 409, ['rev' => (int)(json_decode($have['meta'], true)['rev'] ?? 1)]);
+    out(['ok' => true]);
+  }
+
   // a split pack: its pack.json and file list; every file must be on the server already
   case 'pack_put': {
     $u = user(); $b = body();
@@ -784,7 +886,8 @@ switch ($a) {
     $meta = (array)($b['meta'] ?? []);
     $rev = (int)($meta['rev'] ?? 1);
     $have = q('SELECT p.meta, p.user_id, p.file, u.name FROM momo_packs p LEFT JOIN momo_users u ON u.id = p.user_id WHERE p.pack_id = ?', [$id])->fetch();
-    if ($have && strncmp($id, 'my-', 3) === 0 && (int)$have['user_id'] !== (int)$u['id']) fail('owner', 403, ['by' => $have['name']]);
+    revOk($rev);
+    mayReplace($have, $u, $id);
     if ($have && (int)(json_decode($have['meta'], true)['rev'] ?? 1) >= $rev) fail('have', 409, ['rev' => (int)(json_decode($have['meta'], true)['rev'] ?? 1)]);
     $list = (array)($b['assets'] ?? []);
     if (count($list) > ASSETS_MAX) fail('size', 413);
@@ -809,10 +912,11 @@ switch ($a) {
     $size += strlen($json);
     $db->beginTransaction();
     q('DELETE FROM momo_packs WHERE pack_id = ?', [$id]);
-    q('INSERT INTO momo_packs (pack_id, file, meta, size, user_id, updated, assets) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $file, $metaJson, $size, $u['id'], $now, json_encode($assets)]);
+    q('INSERT INTO momo_packs (pack_id, file, meta, size, user_id, updated, assets) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $file, $metaJson, $size, $have ? (int)$have['user_id'] : $u['id'], $now, json_encode($assets)]);
     $db->commit();
     if ($have && $have['file'] !== $file) @unlink("$dataDir/packs/{$have['file']}");
     sweepBlobs();
+    sweepPacks();
     out(['ok' => true]);
   }
 

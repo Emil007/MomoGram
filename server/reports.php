@@ -26,6 +26,15 @@ function out(array $data, int $code = 200): void {
   exit;
 }
 function fail(string $error, int $code = 400): void { out(['error' => $error], $code); }
+// warnings and notices never go into the answer (they'd break the JSON); a fatal error (memory, time) still answers
+ini_set('display_errors', '0');
+register_shutdown_function(function () {
+  $e = error_get_last();
+  if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+    error_log('momogram reports: ' . $e['message'] . ' in ' . $e['file'] . ':' . $e['line']);
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: application/json; charset=utf-8'); echo '{"error":"server"}'; }
+  }
+});
 set_exception_handler(function (Throwable $e) { error_log('momogram reports: ' . $e); fail('server', 500); });
 
 // the same data folder and database as api.php (only read here: who is logged in)

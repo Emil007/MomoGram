@@ -348,7 +348,10 @@ export async function downloadBlob(hash: string, signal?: AbortSignal): Promise<
  * Upload as pack.json + files: only the files the server doesn't have yet are sent (the same song in nine packs
  * goes up once). `files` gives each file's data on demand, so they aren't all in memory together.
  */
-export async function uploadPackSplit(id: string, meta: ServerPack['meta'], pack: unknown, files: Array<{ name: string; hash: string; size: number; music: boolean; data: () => Promise<Uint8Array | undefined> }>, progress?: (done: number) => void) {
+export async function uploadPackSplit(id: string, meta: ServerPack['meta'], pack: unknown, files: Array<{ name: string; hash: string; size: number; music: boolean; data: () => Promise<Uint8Array | undefined> }>, progress?: (done: number) => void): Promise<'sent' | 'same' | 'newer'> {
+  // the server has this version or a newer one already: nothing is sent at all
+  try { await call('upload_check', { args: { id, rev: meta.rev ?? 1 } }); }
+  catch (e) { if (e instanceof ServerError && e.code === 'have') { progress?.(1); return haveNewer(e, meta); } if (!(e instanceof ServerError && e.code === 'unknown')) throw e; }
   const { missing } = await call('blobs_missing', { json: { hashes: [...new Set(files.map(f => f.hash))] } }) as { missing: string[] };
   const need = files.filter((f, i) => missing.includes(f.hash) && files.findIndex(g => g.hash === f.hash) === i);
   const part = 4 << 20;
@@ -365,8 +368,14 @@ export async function uploadPackSplit(id: string, meta: ServerPack['meta'], pack
     }
   }
   try { await call('pack_put', { json: { id, meta, pack, assets: files.map(({ name, hash, music }) => ({ name, hash, music })) } }); }
-  catch (e) { if (e instanceof ServerError && e.code === 'have') { progress?.(1); return; } throw e; }
+  catch (e) { if (e instanceof ServerError && e.code === 'have') { progress?.(1); return haveNewer(e, meta); } throw e; }
   progress?.(1);
+  return 'sent';
+}
+/** the server already has this version (nothing to do) or a newer one (the player should know: theirs wasn't sent) */
+function haveNewer(e: ServerError, meta: ServerPack['meta']): 'same' | 'newer' {
+  const theirs = Number((e as any).data?.rev ?? 0);
+  return theirs > (meta.rev ?? 1) ? 'newer' : 'same';
 }
 /** the server's API version (2: split packs) */
 let apiVersion = 0;
@@ -376,12 +385,12 @@ export async function serverApi(): Promise<number> {
   try { apiVersion = (await call('info')).api ?? 1; return apiVersion; } catch { return 1; }
 }
 export async function deleteServerPack(id: string) { await call('pack_delete', { method: 'POST', args: { id } }); }
-export async function uploadPack(id: string, meta: ServerPack['meta'], zip: Uint8Array, progress?: (done: number) => void) {
+export async function uploadPack(id: string, meta: ServerPack['meta'], zip: Uint8Array, progress?: (done: number) => void): Promise<'sent' | 'same' | 'newer'> {
   let b: any;
   try { b = await call('upload_begin', { json: { id, meta } }); }
   catch (e) {
     // the server already has this version or a newer one: nothing to send
-    if (e instanceof ServerError && e.code === 'have') { progress?.(1); return; }
+    if (e instanceof ServerError && e.code === 'have') { progress?.(1); return haveNewer(e, meta); }
     throw e;
   }
   const part: number = b.part || 4 << 20;
@@ -391,6 +400,7 @@ export async function uploadPack(id: string, meta: ServerPack['meta'], zip: Uint
     progress?.((i + 1) / parts);
   }
   await call('upload_end', { method: 'POST', args: { upload: b.upload } });
+  return 'sent';
 }
 
 // ---- opt-in play recordings (game/recorder.ts): telemetry.php beside api.php, its own files, not the database ----

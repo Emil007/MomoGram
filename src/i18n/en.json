@@ -165,8 +165,8 @@
  "err.wrong": "Wrong name or password.",
  "err.invite": "Wrong invite code.",
  "err.taken": "That name is already taken.",
- "err.password": "The password needs at least 6 characters.",
- "err.name": "Please enter a name.",
+ "err.password": "The password needs 6 to 72 characters.",
+ "err.name": "Please enter a name (up to 64 characters, no control characters).",
  "err.closed": "This server has no invite code yet, so accounts can't be created (see config.php).",
  "err.slow": "Too many attempts. Try again in a few minutes.",
  "err.noserver": "Enter the server address first.",
@@ -174,7 +174,7 @@
  "err.server": "The server reported an error.",
  "err.other": "Error: {code}",
  "err.full": "This server already has its 10 players.",
- "err.owner": "Someone else made this pack, so only they can replace it on the server. Your changes stay on this device.",
+ "err.owner": "Someone else put this pack on the server, so only they or the admin can replace it there. Your changes stay on this device.",
  "syncedNow": "synced",
  "syncedAgo": "synced {n} ago",
  "thisWeek": "+{n} this week",
@@ -612,5 +612,8 @@
  "langAuto": "Automatic",
  "confirmResetMode": "Start this game from scratch in {mode}? Your times and medals in this mode will be gone (the other modes stay).",
  "edDeleteAsk": "Delete this puzzle?",
- "edNoImage": "That isn't a picture that can be opened."
+ "edNoImage": "That isn't a picture that can be opened.",
+ "upNewer": "Not uploaded, the server already has a newer version: {list}. Download it to get that one.",
+ "upTheirs": "Not uploaded, someone else put these packs on the server (only they or the admin can replace them): {list}",
+ "err.future": "This pack's version is in the future (the clock of the device that made it is wrong). Read the game again on a device with the right time."
 }

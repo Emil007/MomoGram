@@ -165,8 +165,8 @@
  "err.wrong": "Nom ou mot de passe incorrect.",
  "err.invite": "Code d’invitation incorrect.",
  "err.taken": "Ce nom est déjà pris.",
- "err.password": "Le mot de passe doit avoir au moins 6 caractères.",
- "err.name": "Veuillez entrer un nom.",
+ "err.password": "Le mot de passe doit avoir de 6 à 72 caractères.",
+ "err.name": "Veuillez saisir un nom (64 caractères maximum, sans caractères de contrôle).",
  "err.closed": "Ce serveur n’a pas encore de code d’invitation, on ne peut donc pas créer de compte (voir config.php).",
  "err.slow": "Trop de tentatives. Réessayez dans quelques minutes.",
  "err.noserver": "Entrez d’abord l’adresse du serveur.",
@@ -174,7 +174,7 @@
  "err.server": "Le serveur a signalé une erreur.",
  "err.other": "Erreur : {code}",
  "err.full": "Ce serveur a déjà ses 10 joueurs.",
- "err.owner": "Quelqu’un d’autre a créé ce pack, lui seul peut le remplacer sur le serveur. Vos modifications restent sur cet appareil.",
+ "err.owner": "Quelqu'un d'autre a mis ce pack sur le serveur : seule cette personne ou l'admin peut le remplacer. Vos modifications restent sur cet appareil.",
  "syncedNow": "synchronisé",
  "syncedAgo": "synchronisé il y a {n}",
  "thisWeek": "+{n} cette semaine",
@@ -612,5 +612,8 @@
  "langAuto": "Automatique",
  "confirmResetMode": "Recommencer ce jeu à zéro en mode {mode} ? Vos temps et médailles dans ce mode seront effacés (les autres modes restent).",
  "edDeleteAsk": "Supprimer cette grille ?",
- "edNoImage": "Ce n'est pas une image lisible."
+ "edNoImage": "Ce n'est pas une image lisible.",
+ "upNewer": "Non envoyé, le serveur a déjà une version plus récente : {list}. Téléchargez-la pour l'avoir.",
+ "upTheirs": "Non envoyé, quelqu'un d'autre a mis ces packs sur le serveur (seule cette personne ou l'admin peut les remplacer) : {list}",
+ "err.future": "La version de ce pack est dans le futur (l'horloge de l'appareil qui l'a créé est fausse). Relisez le jeu sur un appareil à l'heure."
 }

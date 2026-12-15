@@ -26,6 +26,15 @@ function out(array $data, int $code = 200): void {
   exit;
 }
 function fail(string $error, int $code = 400): void { out(['error' => $error], $code); }
+// warnings and notices never go into the answer (they'd break the JSON); a fatal error (memory, time) still answers
+ini_set('display_errors', '0');
+register_shutdown_function(function () {
+  $e = error_get_last();
+  if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+    error_log('momogram telemetry: ' . $e['message'] . ' in ' . $e['file'] . ':' . $e['line']);
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: application/json; charset=utf-8'); echo '{"error":"server"}'; }
+  }
+});
 set_exception_handler(function (Throwable $e) { error_log('momogram telemetry: ' . $e); fail('server', 500); });
 
 // the same data folder and database as api.php (only read here: who is logged in)
@@ -49,9 +58,35 @@ $dir = "$dataDir/telemetry";
 if (!is_dir($dir) && !@mkdir($dir, 0770, true)) fail('setup', 500);
 /** every recording file, oldest first */
 $files = function () use ($dir): array { $f = glob("$dir/*.ndjson.gz") ?: []; sort($f); return $f; };
-/** the lines of one file (gzip members one after another read as one stream) */
-$lines = function (string $f): array { $l = @gzfile($f); return $l ? array_values(array_filter(array_map(fn($x) => rtrim($x, "\n"), $l), fn($x) => $x !== '')) : []; };
+
 $lock = fopen("$dir/.lock", 'c');
+/** recordings are kept 24 months: older monthly files go (with their counts) */
+const KEEP_MONTHS = 24;
+/** how many recordings each player has per monthly file, kept in counts.json so `count` never reads them all.
+ *  Made again from the files (read line by line, not whole) when it's missing. Call with the lock held. */
+$counts = function () use ($dir, $files): array {
+  $c = is_file("$dir/counts.json") ? json_decode((string)@file_get_contents("$dir/counts.json"), true) : null;
+  if (is_array($c)) return $c;
+  $c = [];
+  foreach ($files() as $f) {
+    $month = basename($f, '.ndjson.gz'); $c[$month] = [];
+    $h = @gzopen($f, 'rb');
+    if (!$h) continue;
+    while (($l = gzgets($h, 64 * 1024)) !== false) {
+      if (!preg_match('/^\{"user":("(?:[^"\\\\]|\\\\.)*"),/', $l, $m)) continue;
+      $who = (string)json_decode($m[1]);
+      $c[$month][$who] = ($c[$month][$who] ?? 0) + 1;
+    }
+    gzclose($h);
+  }
+  file_put_contents("$dir/counts.json", json_encode($c, JSON_UNESCAPED_UNICODE));
+  return $c;
+};
+$prune = function (array $c) use ($dir, $files): array {
+  $oldest = gmdate('Y-m', strtotime(gmdate('Y-m-01') . ' -' . (KEEP_MONTHS - 1) . ' months'));
+  foreach ($files() as $f) { $month = basename($f, '.ndjson.gz'); if ($month < $oldest) { @unlink($f); unset($c[$month]); } }
+  return $c;
+};
 // an admin can stop taking recordings: they are answered and dropped (nothing kept, nothing queued on the devices)
 $paused = is_file("$dir/.paused");
 
@@ -59,7 +94,7 @@ switch ((string)($_GET['a'] ?? '')) {
   case 'add': {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('method', 405);
     if ($paused) out(['ok' => true, 'paused' => true]);
-    $raw = (string)file_get_contents('php://input');
+    $raw = (string)file_get_contents('php://input', false, null, 0, REC_MAX + 1);
     if (strlen($raw) > REC_MAX) fail('size', 413);
     $rec = json_decode($raw, true);
     if (!is_array($rec) || !isset($rec['rows'], $rec['ev']) || !is_array($rec['rows']) || !is_array($rec['ev'])) fail('json');
@@ -67,7 +102,13 @@ switch ((string)($_GET['a'] ?? '')) {
     $rec = ['user' => (string)$user['name'], 'got' => gmdate('Y-m-d\TH:i:s\Z')] + $rec;
     $line = json_encode($rec, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
     flock($lock, LOCK_EX);
-    $ok = file_put_contents("$dir/" . gmdate('Y-m') . '.ndjson.gz', gzencode($line, 6), FILE_APPEND);
+    $month = gmdate('Y-m');
+    $c = $prune($counts()); // (before this one is written: a rebuilt count would hold it already)
+    $ok = file_put_contents("$dir/$month.ndjson.gz", gzencode($line, 6), FILE_APPEND);
+    if ($ok !== false) {
+      $c[$month][(string)$user['name']] = ($c[$month][(string)$user['name']] ?? 0) + 1;
+      file_put_contents("$dir/counts.json", json_encode($c, JSON_UNESCAPED_UNICODE));
+    }
     flock($lock, LOCK_UN);
     if ($ok === false) fail('write', 500);
     out(['ok' => true]);
@@ -75,11 +116,12 @@ switch ((string)($_GET['a'] ?? '')) {
   case 'count': {
     // yours; for an admin also all of them, per player
     $n = 0; $per = [];
-    foreach ($files() as $f) foreach ($lines($f) as $l) {
-      if (!preg_match('/^\{"user":("(?:[^"\\\\]|\\\\.)*"),/', $l, $m)) continue;
-      $who = (string)json_decode($m[1]);
-      if ($who === (string)$user['name']) $n++;
-      $per[$who] = ($per[$who] ?? 0) + 1;
+    flock($lock, LOCK_EX);
+    $c = $counts();
+    flock($lock, LOCK_UN);
+    foreach ($c as $month => $whos) foreach ($whos as $who => $k) {
+      if ((string)$who === (string)$user['name']) $n += $k;
+      $per[(string)$who] = ($per[(string)$who] ?? 0) + $k;
     }
     $res = ['n' => $n, 'paused' => $paused];
     if (!empty($user['admin'])) { arsort($per); $res += ['total' => array_sum($per), 'users' => count($per), 'per' => (object)$per]; }

@@ -145,10 +145,10 @@
  "err.wrong": "Name oder Passwort falsch.",
  "err.invite": "Falscher Einladungscode.",
  "err.full": "Dieser Server hat schon seine 10 Spieler.",
- "err.owner": "Dieses Pack hat jemand anderes erstellt, nur er kann es auf dem Server ersetzen. Deine Änderungen bleiben auf diesem Gerät.",
+ "err.owner": "Dieses Pack hat jemand anderes auf den Server gestellt, nur diese Person oder der Admin kann es dort ersetzen. Deine Änderungen bleiben auf diesem Gerät.",
  "err.taken": "Diesen Namen gibt es schon.",
- "err.password": "Das Passwort braucht mindestens 6 Zeichen.",
- "err.name": "Bitte gib einen Namen ein.",
+ "err.password": "Das Passwort braucht 6 bis 72 Zeichen.",
+ "err.name": "Bitte gib einen Namen ein (bis 64 Zeichen, keine Steuerzeichen).",
  "err.closed": "Auf diesem Server ist noch kein Einladungscode gesetzt, daher können keine Konten erstellt werden (siehe config.php).",
  "err.slow": "Zu viele Versuche. Probier es in ein paar Minuten noch einmal.",
  "err.noserver": "Gib zuerst die Serveradresse ein.",
@@ -612,5 +612,8 @@
  "langAuto": "Automatisch",
  "confirmResetMode": "Dieses Spiel im Modus {mode} neu beginnen? Deine Zeiten und Medaillen in diesem Modus sind dann weg (die anderen Modi bleiben).",
  "edDeleteAsk": "Dieses Rätsel löschen?",
- "edNoImage": "Das ist kein Bild, das sich öffnen lässt."
+ "edNoImage": "Das ist kein Bild, das sich öffnen lässt.",
+ "upNewer": "Nicht hochgeladen, der Server hat schon eine neuere Version: {list}. Lade sie herunter, um sie zu bekommen.",
+ "upTheirs": "Nicht hochgeladen, diese Packs hat jemand anderes auf den Server gestellt (nur diese Person oder der Admin kann sie ersetzen): {list}",
+ "err.future": "Die Version dieses Packs liegt in der Zukunft (die Uhr des Geräts, das es gemacht hat, geht falsch). Lies das Spiel auf einem Gerät mit richtiger Uhr neu ein."
 }

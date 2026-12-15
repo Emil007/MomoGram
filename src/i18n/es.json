@@ -165,8 +165,8 @@
  "err.wrong": "Nombre o contraseña incorrectos.",
  "err.invite": "Código de invitación incorrecto.",
  "err.taken": "Ese nombre ya está en uso.",
- "err.password": "La contraseña necesita al menos 6 caracteres.",
- "err.name": "Introduce un nombre.",
+ "err.password": "La contraseña necesita de 6 a 72 caracteres.",
+ "err.name": "Introduce un nombre (hasta 64 caracteres, sin caracteres de control).",
  "err.closed": "Este servidor aún no tiene código de invitación, así que no se pueden crear cuentas (ver config.php).",
  "err.slow": "Demasiados intentos. Vuelve a probar en unos minutos.",
  "err.noserver": "Introduce primero la dirección del servidor.",
@@ -174,7 +174,7 @@
  "err.server": "El servidor informó de un error.",
  "err.other": "Error: {code}",
  "err.full": "Este servidor ya tiene sus 10 jugadores.",
- "err.owner": "Este pack lo creó otra persona, así que solo ella puede reemplazarlo en el servidor. Tus cambios se quedan en este dispositivo.",
+ "err.owner": "Otra persona puso este pack en el servidor: solo esa persona o el admin pueden reemplazarlo. Tus cambios se quedan en este dispositivo.",
  "syncedNow": "sincronizado",
  "syncedAgo": "sincronizado hace {n}",
  "thisWeek": "+{n} esta semana",
@@ -612,5 +612,8 @@
  "langAuto": "Automático",
  "confirmResetMode": "¿Empezar este juego de cero en el modo {mode}? Tus tiempos y medallas en este modo se borrarán (los demás modos se quedan).",
  "edDeleteAsk": "¿Borrar este puzle?",
- "edNoImage": "No es una imagen que se pueda abrir."
+ "edNoImage": "No es una imagen que se pueda abrir.",
+ "upNewer": "No se ha subido, el servidor ya tiene una versión más nueva: {list}. Descárgala para tenerla.",
+ "upTheirs": "No se ha subido, otra persona puso estos packs en el servidor (solo esa persona o el admin pueden reemplazarlos): {list}",
+ "err.future": "La versión de este pack está en el futuro (el reloj del dispositivo que lo creó está mal). Vuelve a leer el juego en un dispositivo con la hora correcta."
 }

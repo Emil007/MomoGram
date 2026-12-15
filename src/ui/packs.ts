@@ -152,6 +152,8 @@ export function openPackManager(pm: PM) {
     go.onclick = async () => {
       const pick = checks.filter(([, c]) => c.checked).map(([p]) => p);
       go.disabled = true;
+      // packs that weren't sent: the server has a newer version, or the pack is someone else's there
+      const newer: string[] = [], theirs: string[] = [];
       try {
         for (let i = 0; i < pick.length; i++) {
           const p = pick[i];
@@ -170,11 +172,16 @@ export function openPackManager(pm: PM) {
               const hash = await sha1(data);
               files.push({ name, hash, size: data.length, music: musicFiles.has(name), data: async () => data });
             }
-            await Sync.uploadPackSplit(p.id, meta, json, files, prog);
-          } else await Sync.uploadPack(p.id, meta, await momopackOf(p), prog);
+            try { if (await Sync.uploadPackSplit(p.id, meta, json, files, prog) === 'newer') newer.push(pickAny(p.title, lang())); }
+            catch (e) { if (e instanceof Sync.ServerError && e.code === 'owner') theirs.push(pickAny(p.title, lang())); else throw e; }
+          } else {
+            try { if (await Sync.uploadPack(p.id, meta, await momopackOf(p), prog) === 'newer') newer.push(pickAny(p.title, lang())); }
+            catch (e) { if (e instanceof Sync.ServerError && e.code === 'owner') theirs.push(pickAny(p.title, lang())); else throw e; }
+          }
         }
         upSlot.replaceChildren();
         await loadServer();
+        if (newer.length || theirs.length) await message([newer.length ? t('upNewer', { list: newer.join(', ') }) : '', theirs.length ? t('upTheirs', { list: theirs.join(', ') }) : ''].filter(Boolean).join('\n\n'));
       } catch (e) { bad(e); go.disabled = false; }
     };
     box.append(h('div', { class: 'bar-outer' }, bar), go);
