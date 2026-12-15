@@ -112,6 +112,9 @@ try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAU
  */
 function dailyDraw(string $dataDir, string $date, array $modes): array {
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
+  // every puzzle is kept once (its picture as one string, what the modes need beside it), and each mode's pool only
+  // holds numbers pointing at it: with 100 000+ puzzles in up to ten modes, a copy per mode ran out of memory
+  $all = [];
   $pool = [];
   foreach ($modes as $m) $pool[$m] = [5 => [], 10 => [], 15 => [], 0 => []];
   $titles = [];
@@ -122,6 +125,7 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
     if (substr($f, -5) === '.json') $json = @file_get_contents($f);
     elseif (class_exists('ZipArchive')) { $z = new ZipArchive(); if ($z->open($f) === true) { $json = $z->getFromName('pack.json'); $z->close(); } }
     $pk = $json ? json_decode($json, true) : null;
+    unset($json);
     if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
     $titles[$r['pack_id']] = $pk['title'] ?? null;
     $letters = is_array($pk['modeGen'] ?? null);
@@ -137,6 +141,7 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
         $b = $mx <= 5 ? 5 : ($mx <= 10 ? 10 : ($mx <= 15 ? 15 : 0));
         $ml = (string)($pz['modes'] ?? '');
         $plain = empty($pz['megaOnly']) && empty($pz['colorOnly']);
+        $idx = -1;
         foreach ($modes as $m) {
           // which puzzles a mode plays (app.ts megaView / colorView / torusView)
           if ($m === 'normal') $ok = $plain;
@@ -146,17 +151,21 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
           // the clue variants: only packs whose importer marked them
           else $ok = $plain && $letters && strpos($ml, MODE_LETTER[$m]) !== false;
           if (!$ok) continue;
-          $e = ['pack' => (string)$r['pack_id'], 'level' => (string)($lv['id'] ?? ''), 'puzzle' => (string)($pz['id'] ?? ''), 'rows' => $rows, 'key' => implode('/', $rows)];
-          // what the app needs to play it in the mode without the game: its colours, the game's own Mega numbers
-          if ($m === 'color') { $e['color'] = $pz['color']; if (!empty($pz['colorGame'])) $e['colorGame'] = true; if ($letters) $e['sure'] = true; }
-          if ($m === 'mega' && isset($pz['mega'])) $e['mega'] = $pz['mega'];
-          // a clue variant's data (lines shown plain, hidden numbers, pairs, given letters)
-          if (isset(MODE_LETTER[$m]) && $m !== 'color' && $m !== 'torus' && is_string($pz['mx'][MODE_LETTER[$m]] ?? null)) $e['mx'] = $pz['mx'][MODE_LETTER[$m]];
-          $pool[$m][$b][] = $e;
+          if ($idx < 0) {
+            // what the modes may need of it: its colours (Colour), the game's own Mega numbers, the clue variants' data
+            $e = ['p' => (string)$r['pack_id'], 'l' => (string)($lv['id'] ?? ''), 'z' => (string)($pz['id'] ?? ''), 'r' => implode('/', $rows)];
+            if (is_array($pz['color'] ?? null)) $e['c'] = $pz['color'];
+            if (!empty($pz['colorGame'])) $e['cg'] = true;
+            if ($letters) $e['s'] = true;
+            if (isset($pz['mega'])) $e['m'] = $pz['mega'];
+            if (is_array($pz['mx'] ?? null)) $e['x'] = $pz['mx'];
+            $idx = count($all); $all[] = $e;
+          }
+          $pool[$m][$b][] = $idx;
         }
       }
     }
-    unset($pk, $json);
+    unset($pk);
   }
   $res = [];
   foreach ($modes as $m) {
@@ -169,9 +178,13 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
       $want = $m === 'color' ? 15 : 5;
       for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
         $k = mt_rand(0, count($list) - 1);
-        $e = $list[$k]; array_splice($list, $k, 1);
-        if (isset($seen[$e['key']])) continue;
-        $seen[$e['key']] = true; unset($e['key']);
+        $p = $all[$list[$k]]; array_splice($list, $k, 1);
+        if (isset($seen[$p['r']])) continue;
+        $seen[$p['r']] = true;
+        $e = ['pack' => $p['p'], 'level' => $p['l'], 'puzzle' => $p['z'], 'rows' => explode('/', $p['r'])];
+        if ($m === 'color') { $e['color'] = $p['c'] ?? null; if (!empty($p['cg'])) $e['colorGame'] = true; if (!empty($p['s'])) $e['sure'] = true; }
+        if ($m === 'mega' && isset($p['m'])) $e['mega'] = $p['m'];
+        if (isset(MODE_LETTER[$m]) && $m !== 'color' && $m !== 'torus' && is_string($p['x'][MODE_LETTER[$m]] ?? null)) $e['mx'] = $p['x'][MODE_LETTER[$m]];
         $e['title'] = $titles[$e['pack']] ?? null;
         $pick[] = $e;
         if (!empty($e['sure']) && count(array_filter($pick, fn($x) => !empty($x['sure']))) >= 5 && count($pick) >= 5) break;
