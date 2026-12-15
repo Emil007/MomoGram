@@ -1490,6 +1490,7 @@ function megaLevelBadge(lv: PackLevel): HTMLElement | null {
 /** the pairs a puzzle is played with in Mega mode: the game's own, else MomoGram's (kept on this device) */
 const MEGA_KEY = 'momogram.megaPairs';
 let megaCache: Record<string, MegaPairs | null> = (() => { try { return JSON.parse(localStorage.getItem(MEGA_KEY) || '{}'); } catch { return {}; } })();
+let megaWrite = 0;
 export function megaPairsOf(pz: PackPuzzle): MegaPairs | null {
   if (!pz.id.endsWith(MEGA)) return null;
   if (pz.mega) return pz.mega;
@@ -1499,7 +1500,10 @@ export function megaPairsOf(pz: PackPuzzle): MegaPairs | null {
   const k = `${MEGA_GEN}:${pz.width}x${pz.height}:${(hsh >>> 0).toString(36)}`;
   if (!(k in megaCache)) {
     megaCache[k] = generateMega(pz.rows);
-    try { localStorage.setItem(MEGA_KEY, JSON.stringify(megaCache)); } catch { /* full */ }
+    // a cache, not a record: the oldest go once it's big (they are made again when needed), written in one go
+    const ks = Object.keys(megaCache);
+    if (ks.length > 3000) for (const old of ks.slice(0, ks.length - 2500)) delete megaCache[old];
+    if (!megaWrite) megaWrite = window.setTimeout(() => { megaWrite = 0; try { localStorage.setItem(MEGA_KEY, JSON.stringify(megaCache)); } catch { /* full */ } }, 2000);
   }
   return megaCache[k];
 }
@@ -1871,7 +1875,8 @@ async function dailyNow(date: string, gen: number) {
       }).filter(z => dailyNeeds.has(z.id) || playable(z)).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
-  if (!levels.length) {
+  const local = !levels.length;
+  if (local) {
     // without a server (or offline): drawn from this device's games
     const rand = rng(seed), seen = new Set<string>();
     levels = ([5, 10, 15, 0] as const).map(b => level(b,
@@ -1892,10 +1897,10 @@ async function dailyNow(date: string, gen: number) {
   const today = date === dayKey(new Date());
   const name = t('daily') + (mode === 'normal' ? '' : ' · ' + modeLabel(mode));
   const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? name : `${name} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
-  dailyDate = date; dailyPack = pack;
+  dailyDate = date; dailyPack = pack; dailyLocal = local;
   packLevels(pack, home);
 }
-let dailyDate = '', dailyPack: Pack | null = null;
+let dailyDate = '', dailyPack: Pack | null = null, dailyLocal = false;
 
 /** the calendar: an earlier day's daily puzzles */
 function dailyCalendar() {
@@ -2462,7 +2467,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     // a daily puzzle solved on its day: half its points once more, on the bonus account (store.ts addDailyBonus)
     const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{8})-(s5|s10|s15|big)$/) : null;
     const today = dayKey(new Date());
-    const bonus = dm && dm[1] === today.replace(/-/g, '') ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
+    // (not for the draw made on this device: that's not everyone's daily, and offline anyone could pick their own)
+    const bonus = dm && !dailyLocal && dm[1] === today.replace(/-/g, '') ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
     const after = localStats(mode);
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();
@@ -2737,9 +2743,11 @@ function profileDialog(after: () => void) {
   const opts: Array<[string, () => void]> = profiles().map(p => [(p.id === me.id ? '✓ ' : '') + p.name, () => { switchProfile(p.id); }]);
   opts.push(['✚ ' + t('newProfile'), async () => { const n = await askText(t('profileName'), ''); if (n) createProfile(n); }]);
   opts.push(['✎ ' + t('renameProfile'), async () => { const n = await askText(t('profileName'), me.name); if (n) renameProfile(n); }]);
-  if (profiles().length > 1) opts.push(['🗑 ' + t('deleteProfile', { name: me.name }), async () => { if (await confirmBox(t('deleteProfile', { name: me.name }) + '?', t('delete'), true)) deleteProfile(me.id); }]);
+  if (profiles().length > 1) opts.push(['🗑 ' + t('deleteProfile', { name: me.name }), async () => { if (await confirmBox(t('deleteProfile', { name: me.name }) + '?', t('delete'), true)) { if (Sync.account()) await Sync.signOut(); deleteProfile(me.id); } }]);
   opts.push([t('back'), () => {}]);
-  choose(t('profile'), opts).then(() => { after(); if (Sync.account()) Sync.sync().then(c => { if (c) after(); }); });
+  // each profile has its own settings: its language and look come along
+  const settle = () => { const want = (settings.lang || navigator.language.slice(0, 2)) as Lang; setLang((want in LANG_NAMES ? want : 'en') as Lang); applyLook(); after(); };
+  choose(t('profile'), opts).then(() => { settle(); if (Sync.account()) Sync.sync().then(c => { if (c) settle(); }); });
 }
 
 // ---------------------------------------------------------------- options

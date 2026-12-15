@@ -210,7 +210,6 @@ export interface Settings {
   tutAsked?: string[];
   difficulty: 'auto' | 'easy' | 'normal' | 'hard'; // auto = the level's own rules
   /** old: was also switched by the game menu's toggle, so it says nothing any more (logicDefault replaced it) */
-  logicHints: boolean;
   /** logic hints on when a puzzle starts (only the options set it); on Gold that means no platinum */
   logicDefault: boolean;
   /** finished lines get their crosses filled in. Silver at best. */
@@ -239,7 +238,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   lang: '', music: true, musicVolume: 0.7, sfx: true, hints: 'ask', unlockAll: false,
   normalStyle: 'stage_jazz_SEQ', freeStyle: 'stage_musicbox_SEQ', lefty: false, showTimer: true,
-  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicHints: false, logicDefault: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: false, musicMode: 'random-pack', mega: false, blind: false,
+  packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicDefault: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: false, musicMode: 'random-pack', mega: false, blind: false,
 };
 
 function readJson<T>(k: string, def: T): T {
@@ -249,9 +248,40 @@ function readJson<T>(k: string, def: T): T {
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
 const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
-export function saveSettings() {
-  const old = localStorage.getItem('momogram.settings');
+// The shared settings belong to the profile (and its account): momogram.settings.<profile>, with their time in
+// momogram.settingstime.<profile>. momogram.settings keeps the device's own ones (and a copy of the rest).
+const SKEY_P = () => pk('settings'), STIME = () => pk('settingstime');
+function writeSettings() {
   localStorage.setItem('momogram.settings', JSON.stringify(settings));
+  localStorage.setItem(SKEY_P(), JSON.stringify(sharedSettings(true)));
+}
+/** put the active profile's shared settings in place (at start and on a profile switch) */
+function loadProfileSettings() {
+  const id = activeProfile().id;
+  let mine: Record<string, unknown> | null = null;
+  try { const raw = localStorage.getItem(SKEY_P()); mine = raw ? JSON.parse(raw) : null; } catch { mine = null; }
+  if (!mine) {
+    // before 0.65 the settings were the device's: every profile starts from that copy; the recording consent and
+    // the settings' time stay with the profile that was active then (it's that player's, not everyone's)
+    const first = !localStorage.getItem('momogram.settingsSplit');
+    if (first) localStorage.setItem('momogram.settingsSplit', id);
+    mine = sharedSettings(true) as Record<string, unknown>;
+    if (!first) { delete mine.telemetry; delete mine.telemetryAsked; }
+    localStorage.setItem(SKEY_P(), JSON.stringify(mine));
+    const was = localStorage.getItem('momogram.settingstime');
+    if (first && was) localStorage.setItem(STIME(), was);
+  }
+  for (const k of new Set([...Object.keys(DEFAULTS), ...Object.keys(settings), ...Object.keys(mine)])) {
+    if (DEVICE_SETTINGS.includes(k as keyof Settings)) continue;
+    const v = k in mine ? mine[k] : (DEFAULTS as any)[k];
+    if (v === undefined) delete (settings as any)[k]; else (settings as any)[k] = typeof v === 'object' && v ? JSON.parse(JSON.stringify(v)) : v;
+  }
+  for (const k of RETIRED) delete (settings as any)[k];
+  setColorAssist(settings.colorAssist === true);
+}
+export function saveSettings() {
+  const old = localStorage.getItem(SKEY_P());
+  writeSettings();
   // only a change of a shared setting counts for syncing
   try {
     // compared with the defaults filled in: a fresh device, or a setting added in a newer version, has nothing
@@ -259,7 +289,7 @@ export function saveSettings() {
     const was = { ...DEFAULTS, ...(old ? JSON.parse(old) : {}) };
     // which tutorials were offered is joined, not timed (offering one on a new device must not override the account)
     if (Object.keys(settings).some(k => !DEVICE_SETTINGS.includes(k as keyof Settings) && k !== 'tutAsked' && JSON.stringify((was as any)[k]) !== JSON.stringify((settings as any)[k]))) {
-      localStorage.setItem('momogram.settingstime', nowIso());
+      localStorage.setItem(STIME(), nowIso());
       changed();
     }
   } catch { /* ignore */ }
@@ -301,9 +331,12 @@ export function setSongMark(key: string, m: { broken?: boolean; note?: string } 
   changed();
 }
 
-function sharedSettings(): Partial<Settings> {
+/** settings of older versions, no longer used: not sent, and dropped from what's stored */
+const RETIRED = ['logicHints', 'torusUsed', 'have'];
+/** the settings that go with the profile; `local` keeps the recording consent (it's never sent: each device asks) */
+function sharedSettings(local = false): Partial<Settings> {
   const out: any = {};
-  for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings)) out[k] = v;
+  for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && !RETIRED.includes(k) && (local || k !== 'telemetry')) out[k] = v;
   return out;
 }
 
@@ -346,11 +379,17 @@ export function activeProfile(): Profile {
 const pk = (k: string) => `momogram.${k}.${activeProfile().id}`;
 
 let progress: ProgressMap = {};
+let progressOwner = '';
 /** per pack: when its progress last changed (ISO date) — decides what an import may overwrite */
 let packTimes: Record<string, string> = {};
 /** per pack: when its progress was last reset — an older clear elsewhere must not bring it back */
 let resetTimes: Record<string, string> = {};
+/** the progress of this profile could not be written (storage full): what's in memory is newer than what's stored */
+const unsaved = () => !!(window as any).__storageFailed?.has(pk('progress')) || !!(window as any).__storageFailed?.has(pk('packtimes'));
 function loadActive() {
+  // never replace the newer copy in memory with the older one stored (the next solve would drop the last one)
+  if (unsaved() && progressOwner === activeProfile().id) return;
+  progressOwner = activeProfile().id;
   try { resetTimes = JSON.parse(localStorage.getItem(pk('resets')) || '{}'); } catch { resetTimes = {}; }
   try { progress = JSON.parse(localStorage.getItem(pk('progress')) || '{}'); } catch { progress = {}; }
   try { packTimes = JSON.parse(localStorage.getItem(pk('packtimes')) || '{}'); } catch { packTimes = {}; }
@@ -383,6 +422,7 @@ function dropCopies(m: Record<string, PuzzleProgress>): string[] {
   return [...packs];
 }
 loadActive();
+loadProfileSettings();
 // keep this tab's copy current when another tab (or the installed web app) saves
 window.addEventListener('storage', e => { if (e.key?.startsWith('momogram.progress.') || e.key?.startsWith('momogram.packtimes.')) loadActive(); });
 function persist(touched?: string[]) {
@@ -397,6 +437,7 @@ export function switchProfile(id: string) {
   if (loadProfiles().some(p => p.id === id)) {
     localStorage.setItem('momogram.profile', id);
     loadActive();
+    loadProfileSettings();
     packProgressChanged(null);
   }
 }
@@ -766,11 +807,17 @@ function packsOf(p: ProgressMap): SaveFile['packs'] {
   return out;
 }
 
+/** the saved boards worth sending (boards of the old daily ids, 'daily|…', can't be opened any more) */
+function liveBoards() {
+  const b = loadBoards();
+  for (const k of Object.keys(b)) if (k.startsWith('daily|')) delete b[k];
+  return b;
+}
 export function makeSave(): SaveFile {
   const me = activeProfile();
   return {
-    format: 'momogram-save', version: 2, profile: { id: me.id, name: me.name }, saved: nowIso(), packs: packsOf(progress), quick: getQuickSave(), boards: loadBoards(),
-    settings: sharedSettings(), quickSaved: latestBoard(loadBoards())?.saved, settingsSaved: localStorage.getItem('momogram.settingstime') ?? undefined,
+    format: 'momogram-save', version: 2, profile: { id: me.id, name: me.name }, saved: nowIso(), packs: packsOf(progress), quick: getQuickSave(), boards: liveBoards(),
+    settings: sharedSettings(), quickSaved: latestBoard(loadBoards())?.saved, settingsSaved: localStorage.getItem(STIME()) ?? undefined,
     practice: practiceBests(), bonus: bonusLog(),
     library: libPrefs(), librarySaved: localStorage.getItem(pk('librarytime')) ?? undefined,
     songs: songMap(), songsSaved: localStorage.getItem(pk('songstime')) ?? undefined,
@@ -854,14 +901,15 @@ export function mergeSave(s: SaveFile): boolean {
   else if (s.quick && s.quickSaved) any = mergeBoards({ [bkey(s.quick.packId, s.quick.levelId, s.quick.puzzleId)]: { q: s.quick, saved: s.quickSaved } }) || any;
   any = mergeLibrary(s) || any;
   any = mergeSongs(s) || any;
-  const st = localStorage.getItem('momogram.settingstime');
+  const st = localStorage.getItem(STIME());
   const asked = [...new Set([...(settings.tutAsked ?? []), ...((s.settings as Partial<Settings> | undefined)?.tutAsked ?? [])])];
-  if (asked.length !== (settings.tutAsked ?? []).length) { settings.tutAsked = asked; localStorage.setItem('momogram.settings', JSON.stringify(settings)); any = true; }
+  if (asked.length !== (settings.tutAsked ?? []).length) { settings.tutAsked = asked; writeSettings(); any = true; }
   if (s.settings && s.settingsSaved && (!st || s.settingsSaved > st)) {
-    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && k in DEFAULTS && k !== 'tutAsked') (settings as any)[k] = v;
+    // the recording consent is never taken from elsewhere: it's given on this device, for this profile
+    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && k in DEFAULTS && k !== 'tutAsked' && k !== 'telemetry') (settings as any)[k] = v;
     setColorAssist(settings.colorAssist === true);
-    localStorage.setItem('momogram.settings', JSON.stringify(settings));
-    localStorage.setItem('momogram.settingstime', s.settingsSaved);
+    writeSettings();
+    localStorage.setItem(STIME(), s.settingsSaved);
     any = true;
   }
   return any;

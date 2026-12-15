@@ -6,7 +6,7 @@ import { replacedPackIds } from './packs/importers/index';
 import { noteCall } from './debug';
 import './packs/importers/all';
 
-export interface Account { name: string; token: string; admin: boolean; rev: number; synced?: string }
+export interface Account { name: string; token: string; admin: boolean; rev: number; synced?: string; /** a fingerprint of the save last sent or received at `rev` */ sent?: string }
 export interface ServerPack {
   id: string; size: number; updated: string; by: string | null; meta: { title?: any; puzzles?: number; platform?: string; icon?: any; rev?: number; torus?: number };
   /** stored as pack.json + files (servers from API 2 on): `music` bytes of `size` can be left out */
@@ -41,28 +41,49 @@ function endpoint(a: string, args: Record<string, string | number> = {}): string
   return api + '?' + new URLSearchParams({ a, ...Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v)])) });
 }
 
-async function call(a: string, opts: { method?: string; json?: unknown; body?: BodyInit; args?: Record<string, string | number>; raw?: boolean; keepalive?: boolean; token?: string; signal?: AbortSignal } = {}): Promise<any> {
+/** gzip a text (null where the browser can't) */
+async function gzip(text: string): Promise<Uint8Array | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try { return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); } catch { return null; }
+}
+/** a short fingerprint of a save's content (its time left out) */
+function fingerprint(s: SaveFile): string {
+  const text = JSON.stringify({ ...s, saved: '' });
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; }
+  return a.toString(36) + b.toString(36) + text.length.toString(36);
+}
+
+async function call(a: string, opts: { method?: string; json?: unknown; body?: BodyInit; args?: Record<string, string | number>; raw?: boolean; keepalive?: boolean; token?: string; signal?: AbortSignal; gzip?: boolean; gzipped?: boolean } = {}): Promise<any> {
   const headers: Record<string, string> = {};
   const tok = opts.token ?? account()?.token;
   if (tok) headers['X-Momo-Token'] = tok;
   let body = opts.body;
-  if (opts.json !== undefined) { body = JSON.stringify(opts.json); headers['Content-Type'] = 'application/json'; }
+  if (opts.json !== undefined) {
+    const text = JSON.stringify(opts.json), packed = opts.gzip ? await gzip(text) : null;
+    if (packed) { body = packed as BodyInit; headers['X-Momo-Gzip'] = '1'; } else body = text;
+    headers['Content-Type'] = 'application/json';
+  }
+  else if (opts.gzipped) { headers['Content-Type'] = 'application/json'; headers['X-Momo-Gzip'] = '1'; }
   else if (body) headers['Content-Type'] = 'application/octet-stream';
   // a request that never answers (phone put away mid-request) must not block all later syncs
   const ctl = new AbortController();
-  opts.signal?.addEventListener('abort', () => ctl.abort());
+  const outer = () => ctl.abort();
+  opts.signal?.addEventListener('abort', outer, { once: true });
+  // whose login this is: a 401 logs out that profile, even if the player switched meanwhile
+  const who = activeProfile().id;
   // pack_split embeds the full pack.json (large libraries); blob / upload_part / blob_part transfers can be many MB
   const long = opts.raw || a === 'upload_part' || a === 'blob_part' || a === 'pack_split' || a === 'pack_put';
   const timeout = window.setTimeout(() => ctl.abort(), long ? 300000 : 30000);
   let r: Response;
   const started = performance.now();
   try { r = await fetch(endpoint(a, opts.args), { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, keepalive: opts.keepalive, signal: ctl.signal }); }
-  catch { window.clearTimeout(timeout); noteCall(a, 0, performance.now() - started); throw new ServerError('offline', 0); }
+  catch { window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); noteCall(a, 0, performance.now() - started); throw new ServerError('offline', 0); }
   noteCall(a, r.status, performance.now() - started);
-  try { return await readResponse(r, opts.raw); } finally { window.clearTimeout(timeout); }
+  try { return await readResponse(r, opts.raw, tok ? { who, tok } : undefined); } finally { window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); }
 }
 
-async function readResponse(r: Response, raw?: boolean): Promise<any> {
+async function readResponse(r: Response, raw?: boolean, sent?: { who: string; tok: string }): Promise<any> {
   const opts = { raw };
   if (opts.raw && r.ok) {
     const buf = new Uint8Array(await r.arrayBuffer());
@@ -76,7 +97,12 @@ async function readResponse(r: Response, raw?: boolean): Promise<any> {
   if (data?.now) setServerTime(data.now);
   if (!r.ok) {
     // the server doesn't know this login any more: say so instead of quietly stopping to sync
-    if (r.status === 401) { const a = account(); if (a) localStorage.setItem('momogram.loggedout.' + activeProfile().id, a.name); storeAccount(null); emit(); }
+    // (only the profile whose token it was, and only if it still has that token: not a newer login)
+    if (r.status === 401 && sent) {
+      let a: Account | null = null;
+      try { a = JSON.parse(localStorage.getItem(akey(sent.who)) || 'null'); } catch { a = null; }
+      if (a && a.token === sent.tok) { localStorage.setItem('momogram.loggedout.' + sent.who, a.name); storeAccount(null, sent.who); emit(); }
+    }
     throw new ServerError(data?.error || 'http' + r.status, r.status, data);
   }
   return data;
@@ -131,12 +157,14 @@ export function sync(): Promise<boolean> {
   if (running) { again = true; return running; }
   running = (async () => {
     let changedHere = false;
+    // a change made while this sync runs may not be in what it sent: it stays to be sent
+    const seen = changes;
     try {
       do {
         again = false;
         changedHere = (await syncOnce()) || changedHere;
       } while (again);
-      lastError = ''; state = 'idle'; dirty = false;
+      lastError = ''; state = 'idle'; if (changes === seen) dirty = false;
       await refreshScores().catch(() => {});
     } catch (e: any) {
       lastError = e instanceof ServerError ? e.code : String(e?.message || e); state = 'error';
@@ -153,7 +181,9 @@ async function syncOnce(): Promise<boolean> {
   const profileId = activeProfile().id;
   let changed = false;
   for (let tries = 0; tries < 4; tries++) {
-    const got = await call('save');
+    // nothing new on the server since the last sync: it only says so (servers before 0.65 send the save anyway)
+    const known = tries === 0 && a.rev && a.sent ? a.rev : 0;
+    const got = await call('save', known ? { args: { have: known } } : {});
     // another profile became active meanwhile: its data must not go to this account
     if (activeProfile().id !== profileId) return changed;
     if (isSaveFile(got.data) && got.data.profile.id === profileId) changed = mergeSave(got.data) || changed;
@@ -162,10 +192,12 @@ async function syncOnce(): Promise<boolean> {
     // nothing new here: don't write the same thing back
     // signed out (or in again) while the request ran: don't bring the old login back
     const still = () => account()?.token === a.token && activeProfile().id === profileId;
-    if (got.rev && isSaveFile(got.data) && sameContent(got.data, mine)) { if (still()) storeAccount({ ...a, rev: got.rev, synced: new Date().toISOString() }, profileId); return changed; }
+    const print = fingerprint(mine);
+    if (got.same && print === a.sent) { if (still()) storeAccount({ ...a, synced: new Date().toISOString() }, profileId); return changed; }
+    if (got.rev && isSaveFile(got.data) && sameContent(got.data, mine)) { if (still()) storeAccount({ ...a, rev: got.rev, sent: print, synced: new Date().toISOString() }, profileId); return changed; }
     try {
-      const put = await call('save', { method: 'PUT', json: mine, args: { rev: got.rev } });
-      if (still()) storeAccount({ ...a, rev: put.rev, synced: new Date().toISOString() }, profileId);
+      const put = await call('save', { method: 'PUT', json: mine, args: { rev: got.rev }, gzip: true });
+      if (still()) storeAccount({ ...a, rev: put.rev, sent: print, synced: new Date().toISOString() }, profileId);
       return changed;
     } catch (e) {
       if (e instanceof ServerError && e.code === 'changed') continue; // another device saved meanwhile: merge again
@@ -181,10 +213,10 @@ function sameContent(a: SaveFile, b: SaveFile): boolean {
 }
 
 // sync a few seconds after something changed, when the app goes to the background and when it starts
-let timer = 0, dirty = false;
+let timer = 0, dirty = false, changes = 0;
 export function startAutoSync(onRemoteChange: () => void) {
   const run = () => { timer = 0; if (account()) sync().then(c => { if (c) onRemoteChange(); }); };
-  onLocalChange(() => { if (!account()) return; dirty = true; clearTimeout(timer); timer = window.setTimeout(run, 4000); });
+  onLocalChange(() => { changes++; if (!account()) return; dirty = true; clearTimeout(timer); timer = window.setTimeout(run, 4000); });
   document.addEventListener('visibilitychange', () => {
     // put away: send what changed since the last sync (only then)
     if (document.visibilityState === 'hidden') { clearTimeout(timer); timer = 0; if (dirty) flush(); }
@@ -194,13 +226,16 @@ export function startAutoSync(onRemoteChange: () => void) {
   run();
 }
 /** last chance to send before the app is put away: a plain upload that survives the page closing */
-function flush() {
+async function flush() {
   const a = account();
   if (!a) return;
-  const body = JSON.stringify(makeSave());
-  if (body.length > 60000) { sync(); return; } // too big for a keepalive request: try normally
-  call('save', { method: 'PUT', body, args: { rev: a.rev }, keepalive: true })
-    .then(r => { if (account()?.token === a.token) storeAccount({ ...a, rev: r.rev, synced: new Date().toISOString() }); })
+  const save = makeSave(), text = JSON.stringify(save);
+  // compressed, a save fits the 64 KB a keepalive request may carry (one of 250 KB is about 30 KB)
+  const packed = await gzip(text);
+  const size = packed?.length ?? text.length;
+  if (size > 60000) { sync(); return; } // still too big for a keepalive request: try normally
+  call('save', { method: 'PUT', body: (packed ?? text) as BodyInit, args: { rev: a.rev }, keepalive: true, gzipped: !!packed })
+    .then(r => { if (account()?.token === a.token) storeAccount({ ...a, rev: r.rev, sent: fingerprint(save), synced: new Date().toISOString() }); })
     .catch(() => sync());
 }
 

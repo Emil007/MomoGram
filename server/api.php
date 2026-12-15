@@ -420,8 +420,14 @@ switch ($a) {
   case 'save': {
     $u = user();
     $row = q('SELECT rev, data, updated FROM momo_saves WHERE user_id = ?', [$u['id']])->fetch();
-    if ($_SERVER['REQUEST_METHOD'] === 'GET') out($row ? ['rev' => (int)$row['rev'], 'updated' => $row['updated'], 'data' => json_decode($row['data'])] : ['rev' => 0, 'data' => null]);
-    $data = (string)file_get_contents('php://input');
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+      // the app already has this revision: no need to send the whole save again
+      if ($row && isset($_GET['have']) && (int)$_GET['have'] === (int)$row['rev']) out(['rev' => (int)$row['rev'], 'updated' => $row['updated'], 'same' => true]);
+      out($row ? ['rev' => (int)$row['rev'], 'updated' => $row['updated'], 'data' => json_decode($row['data'])] : ['rev' => 0, 'data' => null]);
+    }
+    $data = (string)file_get_contents('php://input', false, null, 0, SAVE_MAX + 1);
+    // sent gzip-compressed (a save is mostly repeated keys: a fifth of the size, small enough for a keepalive upload)
+    if (($_SERVER['HTTP_X_MOMO_GZIP'] ?? '') === '1') { $data = @gzdecode($data, SAVE_MAX + 1); if ($data === false) fail('json'); }
     if (strlen($data) > SAVE_MAX) fail('size', 413);
     if (!is_array(json_decode($data, true))) fail('json');
     $rev = (int)($_GET['rev'] ?? -1);

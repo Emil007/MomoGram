@@ -51,6 +51,7 @@ export function openPackManager(pm: PM) {
     for (const p of ps) {
       await storage.deletePack(p.id);
       await storage.deleteAssets(p.id).catch(() => {});
+      setExpected(p.id, []);
     }
     const drop = new Set(ps.map(p => p.id));
     pm.setPacks(pm.packs().filter(x => !drop.has(x.id)));
@@ -262,6 +263,7 @@ export function openPackManager(pm: PM) {
             if (!(await confirmBox(t('delete') + ': ' + title + '?', t('delete'), true))) return;
             await storage.deletePack(p.id);
             await storage.deleteAssets(p.id).catch(() => {});
+            setExpected(p.id, []);
             pm.setPacks(pm.packs().filter(x => x.id !== p.id));
             render();
           } }, '🗑'));
@@ -646,7 +648,6 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
   }
   const ps = [...merged.values()];
   unchanged.clear();
-  for (const p of ps) setExpected(p.id, []);
   for (let i = 0; i < ps.length; i++) {
     const p = ps[i];
     // Torus mode: the answers of the stored version stay (same picture), the rest is checked now, before the
@@ -670,6 +671,7 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
         const { scan: _s, ...oldSrc } = old.source;
         const kept: Pack = { ...old, source: { ...oldSrc, scans: joinScans(scansOf(old), scansOf(p)) } };
         await storage.savePack(kept);
+        setExpected(p.id, []); // (only once the new version is stored: a failed save keeps the check)
         unchanged.add(p.id);
         ps[i] = kept;
         continue;
@@ -680,6 +682,7 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
     for (const f of drop) await storage.deleteAsset(p.id, f).catch(() => {});
     delete (p as any).assets;
     await storage.savePack(rest as Pack);
+    setExpected(p.id, []);
   }
   // files a new version of a pack replaced
   await storage.sweepAssets().catch(() => {});

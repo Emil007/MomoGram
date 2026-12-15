@@ -14,9 +14,20 @@ Gamepads.start();
 {
   const set = Storage.prototype.setItem;
   let told = false;
+  const full = (e: any) => e?.name === 'QuotaExceededError' || e?.code === 22 || e?.name === 'NS_ERROR_DOM_QUOTA_REACHED';
+  // what can be thrown away and made again: caches of things computed or fetched (never progress, boards, settings)
+  const caches = (k: string) => k === 'momogram.megaPairs' || k === 'momogram.songLength' || k === 'momogram.trackHash2' ||
+    k.startsWith('momogram.daily.') || k.startsWith('momogram.scores.') || k.startsWith('momogram.serverpacks.');
+  // keys whose last write failed: the store keeps its copy in memory as the truth for them (store.ts loadActive)
+  const failed = new Set<string>(); (window as any).__storageFailed = failed;
   Storage.prototype.setItem = function (k: string, v: string) {
-    try { set.call(this, k, v); } catch (e: any) {
-      if (e?.name !== 'QuotaExceededError' && e?.code !== 22 && e?.name !== 'NS_ERROR_DOM_QUOTA_REACHED') throw e;
+    try { set.call(this, k, v); failed.delete(k); } catch (e: any) {
+      if (!full(e)) throw e;
+      if (this === localStorage) {
+        for (const c of Object.keys(localStorage)) if (caches(c) && c !== k) localStorage.removeItem(c);
+        try { set.call(this, k, v); failed.delete(k); return; } catch (e2: any) { if (!full(e2)) throw e2; }
+      }
+      failed.add(k);
       console.warn('storage full', k);
       if (!told) { told = true; void message(t('storageFull')); }
     }
