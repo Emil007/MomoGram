@@ -947,7 +947,7 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
 
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
-  if (pack.id === 'daily' && dailyNeeds.has(lv.puzzles[i].id) && !ctx.packs.some(p => p.id === dailyNeeds.get(lv.puzzles[i].id)!.pack)) {
+  if (pack.id === 'daily' && dailyNeeds.has(lv.puzzles[i].id)) {
     const want = lv.puzzles[i].id;
     // downloaded: the daily list again (now with the game), straight on to the puzzle
     void needPack(lv.puzzles[i]).then(async ok => {
@@ -1756,7 +1756,7 @@ function dailyToGames() {
 /** a date as YYYY-MM-DD (local) */
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** daily puzzles whose game isn't on this device: puzzle id → the server pack it is in */
-const dailyNeeds = new Map<string, { pack: string; title: string }>();
+const dailyNeeds = new Map<string, { pack: string; title: string; update?: boolean }>();
 /** extra points for a daily puzzle solved on its day, by size */
 /** a daily puzzle solved on its day: this share of its points once more, on the bonus account */
 export const DAILY_BONUS = 0.5;
@@ -1798,6 +1798,8 @@ async function daily(date = dayKey(new Date())) {
       levels = d.sizes.map(sz => level(sz.size, sz.puzzles.map(e => {
         let packId = e.pack, puzzleId = e.puzzle;
         let mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
+        // (the game here may keep it in another folder)
+        if (mine && !z) for (const l of mine.levels) { const q = l.puzzles.find(x => x.id === e.puzzle); if (q) { lv = l; z = q; break; } }
         const now = replaced[e.pack];
         if (!z && now && plain.get(now)) {
           // the game under its new id: the puzzle by its picture (older answers) or by its id
@@ -1808,7 +1810,9 @@ async function daily(date = dayKey(new Date())) {
         // where it is – the same before and after the game is downloaded
         const id = `daily-${seed}-${e.rows ? patternId(e.rows) : patternId([`${e.pack}/${e.puzzle}`])}` + sfx;
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
-        if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
+        // the game isn't here, or this copy of it doesn't have the puzzle (an older version): it is downloaded first.
+        // Never played from the empty stand-in board (that would count as solved at once).
+        if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title, update: !!mine }); else dailyNeeds.delete(id);
         // the picture: from this device's copy of the game; until it is downloaded an empty board of its size
         const w = e.w ?? (e.rows ? Math.max(...e.rows.map(r => r.length)) : z?.width ?? (sz.size || 20)), hgt = e.h ?? e.rows?.length ?? z?.height ?? w;
         const rows = z?.rows ?? e.rows ?? Array.from({ length: hgt }, () => '.'.repeat(w));
@@ -1854,16 +1858,25 @@ function dailyCalendar() {
 /** a daily puzzle from a game this device doesn't have: download it first (asked) */
 async function needPack(pz: PackPuzzle): Promise<boolean> {
   const need = dailyNeeds.get(pz.id);
-  if (!need || ctx.packs.some(p => p.id === need.pack)) return true;
-  // (the whole game is downloaded – puzzles, pictures and, if wanted, its music, as in the list of packs)
-  const sp = await Sync.serverPacks().then(l => l.find(x => x.id === need.pack)).catch(() => undefined);
-  const ok = await confirmDownload(t('dailyNeedPack', { name: need.title }), t('download'), sp?.music);
+  if (!need) return true;
+  if (needBusy) return false;
+  needBusy = true;
+  try {
+    // (the whole game is downloaded – puzzles, pictures and, if wanted, its music, as in the list of packs)
+    const sp = await Sync.serverPacks().then(l => l.find(x => x.id === need.pack)).catch(() => undefined);
+    // the server no longer has it, or has no newer version than this one: nothing to get
+    if (!sp || (need.update && ctx.packs.some(p => p.id === need.pack && packRev(p) >= (sp.meta?.rev ?? 1)))) { await message(t('dailyGone', { name: need.title })); return false; }
+    return await needPackGet(pz, need, sp);
+  } finally { needBusy = false; }
+}
+let needBusy = false;
+async function needPackGet(pz: PackPuzzle, need: { pack: string; title: string; update?: boolean }, sp: Sync.ServerPack): Promise<boolean> {
+  const ok = await confirmDownload(t(need.update ? 'dailyNeedUpdate' : 'dailyNeedPack', { name: need.title }), t(need.update ? 'update' : 'download'), sp.music);
   if (!ok) return false;
   const note = h('p', { class: 'update-note' }, '⬇ ' + need.title + ' …');
   const box = h('div', { class: 'modal' }, h('div', { class: 'card' }, note));
   document.body.append(box);
   try {
-    if (!sp) throw new Error(t('downloadBroken'));
     await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, [sp], text => { note.textContent = '⬇ ' + need.title + ' · ' + text; }, ok.music);
     dailyNeeds.delete(pz.id);
     return true;
@@ -1895,6 +1908,8 @@ function randomPuzzle() {
 /** design "random": every puzzle a new one, out of the designs the design list shows (each look once); its
  *  board graphics are loaded before the board is shown (else the plain numbers showed first and then popped) */
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
+  // a board without a single filled cell is no puzzle (a stand-in): it would count as solved at once
+  if (!lv.puzzles[index]?.rows.some(r => r.includes('#'))) { void message(t('dailyGone', { name: pickAny(pack.title, lang()) })); return; }
   if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
     const gs = designGroups();
     rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;

@@ -630,7 +630,7 @@
  "tZA1": "2, hueco 1, hueco 1, 2: dos huecos son tres bloques, el del medio sin número pero de al menos 1. En total: 2 + 1 + 1 + 1 + 2 = 7, justo la fila. Así que todo es seguro: llena los bloques y marca los dos huecos con ✕.",
  "tZA2": "2, hueco 2, un bloque sin número, hueco 1 y luego 3. Son al menos 2 + 2 + 1 + 1 + 3 = 9 casillas: en diez solo queda una casilla de margen. Con tan poco margen hay mucho seguro, igual que con los solapamientos: imagínalo todo empujado a la izquierda y luego a la derecha.",
  "tZAEnd": "Suma los bloques, los huecos y 1 por cada bloque sin número. Lo que falta hasta la longitud de la línea es el margen: cuanto más pequeño, más casillas seguras.",
- "tJA1": "El ? es un bloque de al menos 1. Así que 6 y ? necesitan al menos 6 + 1 + 1 = 8 casillas. El 6 solo puede empezar en una de las cuatro primeras casillas: de la tercera a la sexta siempre forman parte de él. Llénalas.",
+ "tJA1": "El ? es un bloque de al menos 1. Así que 6 y ? necesitan al menos 6 + 1 + 1 = 8 casillas. El 6 solo puede empezar en una de las tres primeras casillas: de la tercera a la sexta siempre forman parte de él. Llénalas.",
  "tJA2": "2, ?, 2 en siete casillas: 2 + 1 + (al menos 1) + 1 + 2 = 7. No sobra sitio: el ? tiene que ser exactamente 1, y todo es seguro. Llena los bloques y marca los huecos con ✕.",
  "tJAEnd": "Cuenta primero cada ? como 1. Si no sobra sitio, ya sabes su longitud; si sobra, igualmente te ayuda a acotar los demás bloques.",
  "tDA1": "El recuadro vale para las dos filas juntas: dos 5 repartidos entre ellas. ¿Los dos en la misma fila? 5 + 1 + 5 = 11, demasiado para seis casillas. Así que cada fila tiene un 5, que en seis casillas siempre cubre las cuatro del centro. Llénalas en las dos filas.",
@@ -648,5 +648,7 @@
  "filterNew": "Nuevos en el servidor",
  "nothingFound": "No se encontró nada.",
  "notInstalled": "no instalado",
- "exportPack": "Guardar como archivo .momopack"
+ "exportPack": "Guardar como archivo .momopack",
+ "dailyNeedUpdate": "Este puzle está en una versión más reciente de {name}. ¿Actualizar ahora?",
+ "dailyGone": "Este puzle no está disponible ahora mismo ({name})."
 }

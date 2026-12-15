@@ -1141,3 +1141,4 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .pack-add > summary::-webkit-details-marker { display: none; }
 .pack-add[open] > summary { display: none; }
 .pack-top .row { justify-content: center; }
+body.dark .swatch.letter.given, body.dark .swatch.letter.given:disabled { --sw: #c9d2db; --ink: #10151b; background: #c9d2db; color: #10151b; }

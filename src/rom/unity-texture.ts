@@ -97,6 +97,18 @@ const RGB_BPP: Record<number, number> = {
  * end of the object (path=="" means the pixels are inline, no .resS).
  * Returns null for formats we cannot decode or when the tail doesn't add up.
  */
+/** m_StreamData at the end of a texture: offset (4 or 8 bytes), size, path (length, bytes, padded to 4) – exactly up
+ *  to the object's end, or null */
+function streamData(dv: DataView, at: number): { size: number; path: boolean } | null {
+  for (const off of [8, 4]) {
+    const s = at + off, l = s + 4;
+    if (l + 4 > dv.byteLength) continue;
+    const size = dv.getUint32(s, true), len = dv.getUint32(l, true);
+    if (len > 1024) continue;
+    if (((l + 4 + len + 3) & ~3) === ((dv.byteLength + 3) & ~3)) return { size, path: len > 0 };
+  }
+  return null;
+}
 export function textureRgb24(o: UObject, w: number, h: number, format = 3, complete?: number): Uint8Array | null {
   const d = o.data;
   const area = w * h;
@@ -112,10 +124,23 @@ export function textureRgb24(o: UObject, w: number, h: number, format = 3, compl
     // image data is a byte array (length, then bytes). In 2019+ m_StreamData follows it, so the
     // last place where the length is followed by that many bytes is the start; for older files
     // that is exactly the end of the object again.
+    // A place counts only when what follows the bytes is nothing (older files) or a whole m_StreamData (offset,
+    // size, path); when that says the pixels are in a separate .resS file, there is no image here at all.
     const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-    let start = d.length - complete;
-    for (let p = d.length - complete - 4; p >= 0; p--) if (dv.getUint32(p, true) === complete) { start = p + 4; break; }
-    if (start + want <= d.length) px = d.subarray(start, start + want);
+    // (no place found although the size is known: the pixels aren't in this object)
+    let start = -1;
+    if (complete >= want) for (let p = d.length - complete - 4; p >= 0; p--) {
+      if (dv.getUint32(p, true) !== complete) continue;
+      const end = p + 4 + complete, tail = d.length - end;
+      // (nothing after it but the padding to 4 bytes)
+      if (tail < 4 && d.subarray(end).every(b => b === 0)) { start = p + 4; break; }
+      const sd = streamData(dv, (end + 3) & ~3);
+      if (!sd) continue;
+      if (sd.size > 0 || sd.path) return null;
+      start = p + 4; break;
+    }
+    if (start >= 0 && start + want <= d.length) px = d.subarray(start, start + want);
+    else return null;
   }
   if (!px) {
     const tailStart = d.length - want;

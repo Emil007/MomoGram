@@ -1,6 +1,6 @@
 // Connection to a MomoGram server (server/api.php): accounts, the synced save and the shared pack shelf.
 // The server address is set per device; every profile can log in to its own account.
-import { Mode, activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime } from './store';
+import { Mode, activeProfile, makeSave, mergeSave, onLocalChange, isSaveFile, profiles, switchProfile, createProfile, rekeyProfile, SaveFile, setServerTime, nowIso } from './store';
 import { sha1 } from './util/files';
 import { replacedPackIds } from './packs/importers/index';
 import { noteCall } from './debug';
@@ -240,7 +240,7 @@ export async function daily(date: string, mode = 'normal'): Promise<DailyDay> {
   try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v?.sizes) return v; } catch { /* none */ }
   const r: DailyDay = await call('daily', { args: mode === 'normal' ? { date } : { date, mode } });
   // (tomorrow's may still change on the server: only today and earlier are kept)
-  if (r?.sizes && date <= new Date().toISOString().slice(0, 10)) { try { pruneDaily(date); localStorage.setItem(key, JSON.stringify(r)); } catch { /* full */ } }
+  if (r?.sizes && date <= serverToday()) { try { pruneDaily(date); localStorage.setItem(key, JSON.stringify(r)); } catch { /* full */ } }
   return r;
 }
 /**
@@ -257,9 +257,12 @@ export function dailyAll(date: string): Promise<Record<string, DailyDay> | null>
       // a server that couldn't answer it (an older one, or one that fails on it) isn't asked again that day: each
       // mode is fetched (and kept) on its own instead, without first waiting for this one to fail again
       if (sessionStorage.getItem(key + '.failed')) return null;
-      const r = await call('daily', { args: { date, all: 1 } }).catch(() => null);
-      if (!r?.modes) { try { sessionStorage.setItem(key + '.failed', '1'); } catch { /* none */ } return null; }
-      try {
+      let offline = false;
+      const r = await call('daily', { args: { date, all: 1 } }).catch(e => { offline = e instanceof ServerError && e.code === 'offline'; return null; });
+      // (being offline once says nothing about the server: asked again next time)
+      if (!r?.modes) { if (!offline) try { sessionStorage.setItem(key + '.failed', '1'); } catch { /* none */ } return null; }
+      // a day the server hasn't fixed yet (after local midnight it is still yesterday in UTC): not kept, it may change
+      if (date <= serverToday()) try {
         pruneDaily(date);
         localStorage.setItem(key, JSON.stringify(r));
       } catch { /* full */ }
@@ -270,6 +273,8 @@ export function dailyAll(date: string): Promise<Record<string, DailyDay> | null>
   }
   return p;
 }
+/** today in UTC by the server's clock (the server fixes a day's draw from then on) */
+const serverToday = () => nowIso().slice(0, 10);
 /** only the last few days' dailies are kept */
 function pruneDaily(date: string) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('momogram.daily.') && /\d{4}-\d\d-\d\d$/.test(k) && k.slice(-10) < dayBefore(date, 3)) localStorage.removeItem(k);

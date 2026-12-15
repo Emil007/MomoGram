@@ -239,6 +239,22 @@ function withLock(string $name, callable $fn) {
     if (!$ok) { try { $db->exec('ROLLBACK'); } catch (Throwable $e) { /* already ended */ } }
   }
 }
+/** one at a time per lock file (other requests aren't held up); a caller waiting longer than a minute gets "slow" */
+function fileLock(string $path, callable $fn) {
+  $h = @fopen($path, 'c');
+  if (!$h) return $fn();
+  try {
+    $until = time() + 60;
+    while (!flock($h, LOCK_EX | LOCK_NB)) { if (time() > $until) fail('slow', 429); usleep(200000); }
+    return $fn();
+  } finally { @flock($h, LOCK_UN); @fclose($h); }
+}
+/** a file written whole or not at all (a reader never sees half of it) */
+function putAtomic(string $path, string $data): void {
+  $tmp = $path . '.tmp' . getmypid();
+  if (@file_put_contents($tmp, $data) === false) return;
+  if (!@rename($tmp, $path)) @unlink($tmp);
+}
 function tooManyFails(): bool {
   return withLock('momogram_rl', function () {
     q('DELETE FROM momo_fails WHERE at < ?', [time() - 900]);
@@ -573,7 +589,9 @@ switch ($a) {
     // a day's file from before a mode was added is made again (the modes it has stay as they were)
     $complete = function (string $f) use ($all) { if (!is_file($f)) return false; if (!$all) return true; $d = json_decode((string)file_get_contents($f), true); return is_array($d['modes'] ?? null) && !array_diff(MODES, array_keys($d['modes'])); };
     if ($complete($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
-    $out = withLock('daily', function () use ($dataDir, $date, $cache, $mode, $all, $fileOf, $complete) {
+    // (a lock file, not the database: the draw reads every pack for seconds, and a database lock held that long made
+    // every other request of the morning wait and fail)
+    $out = fileLock("$dataDir/daily/.lock", function () use ($dataDir, $date, $cache, $mode, $all, $fileOf, $complete) {
       if ($complete($cache)) return json_decode((string)file_get_contents($cache), true);
       $modes = $all ? MODES : [$mode];
       $res = [];
@@ -582,11 +600,11 @@ switch ($a) {
       foreach ($modes as $m) { $f = $fileOf($m); if (is_file($f) && ($d = json_decode((string)file_get_contents($f), true))) $res[$m] = $d; else $todo[] = $m; }
       if ($todo) foreach (dailyDraw($dataDir, $date, $todo) as $m => $d) {
         $res[$m] = $d;
-        if ($date <= gmdate('Y-m-d')) file_put_contents($fileOf($m), json_encode($d, JSON_UNESCAPED_UNICODE));
+        if ($date <= gmdate('Y-m-d')) putAtomic($fileOf($m), json_encode($d, JSON_UNESCAPED_UNICODE));
       }
       $o = $all ? ['date' => $date, 'modes' => $res] : $res[$mode];
       // a date in the past or today is fixed; tomorrow's may still change with new packs
-      if ($all && $date <= gmdate('Y-m-d')) file_put_contents($cache, json_encode($o, JSON_UNESCAPED_UNICODE));
+      if ($all && $date <= gmdate('Y-m-d')) putAtomic($cache, json_encode($o, JSON_UNESCAPED_UNICODE));
       return $o;
     });
     out($out);

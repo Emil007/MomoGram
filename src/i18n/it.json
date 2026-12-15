@@ -630,7 +630,7 @@
  "tZA1": "2, spazio 1, spazio 1, 2: due spazi vuol dire tre blocchi, quello in mezzo senza numero ma lungo almeno 1. In tutto: 2 + 1 + 1 + 1 + 2 = 7, proprio la riga. Quindi è tutto sicuro: riempi i blocchi e segna i due spazi con una ✕.",
  "tZA2": "2, spazio 2, un blocco senza numero, spazio 1, poi 3. Sono almeno 2 + 2 + 1 + 1 + 3 = 9 caselle: su dieci resta una sola casella di margine. Con così poco margine molto è sicuro, come con le sovrapposizioni: immagina tutto spinto a sinistra, poi tutto a destra.",
  "tZAEnd": "Somma i blocchi, gli spazi e 1 per ogni blocco senza numero. Quello che manca alla lunghezza della linea è il margine: più è piccolo, più caselle sono sicure.",
- "tJA1": "Il ? è un blocco lungo almeno 1. Quindi 6 e ? richiedono almeno 6 + 1 + 1 = 8 caselle. Il 6 può iniziare solo in una delle prime quattro caselle: dalla terza alla sesta fanno sempre parte del blocco. Riempile.",
+ "tJA1": "Il ? è un blocco lungo almeno 1. Quindi 6 e ? richiedono almeno 6 + 1 + 1 = 8 caselle. Il 6 può iniziare solo in una delle prime tre caselle: dalla terza alla sesta fanno sempre parte del blocco. Riempile.",
  "tJA2": "2, ?, 2 in sette caselle: 2 + 1 + (almeno 1) + 1 + 2 = 7. Non avanza spazio: il ? deve essere esattamente 1, e tutto è sicuro. Riempi i blocchi e segna gli spazi con una ✕.",
  "tJAEnd": "Conta prima ogni ? come 1. Se non avanza posto, sai la sua lunghezza; altrimenti ti aiuta comunque a delimitare gli altri blocchi.",
  "tDA1": "Il riquadro vale per entrambe le righe insieme: due 5, divisi tra le due righe. Tutti e due nella stessa riga? 5 + 1 + 5 = 11, troppo lungo per sei caselle. Quindi ogni riga ha un 5, che in sei caselle copre sempre le quattro centrali. Riempile in entrambe le righe.",
@@ -648,5 +648,7 @@
  "filterNew": "Nuovi sul server",
  "nothingFound": "Nessun risultato.",
  "notInstalled": "non installato",
- "exportPack": "Salva come file .momopack"
+ "exportPack": "Salva come file .momopack",
+ "dailyNeedUpdate": "Questo puzzle è in una versione più recente di {name}. Aggiornare ora?",
+ "dailyGone": "Questo puzzle non è disponibile al momento ({name})."
 }

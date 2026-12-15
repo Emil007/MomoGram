@@ -630,7 +630,7 @@
  "tZA1": "2, Lücke 1, Lücke 1, 2: Zwei Lücken heißt drei Blöcke, der mittlere ohne Zahl, aber mindestens 1 lang. Zusammen: 2 + 1 + 1 + 1 + 2 = 7, genau die Zeile. Damit steht alles fest: Füll die Blöcke und kreuz die beiden Lücken an.",
  "tZA2": "2, Lücke 2, ein Block ohne Zahl, Lücke 1, dann 3. Das sind mindestens 2 + 2 + 1 + 1 + 3 = 9 Felder – in zehn bleibt nur ein einziges Feld Spiel. Mit so wenig Spiel ist vieles sicher, wie beim Überlappen: Denk dir alles ganz nach links und ganz nach rechts geschoben.",
  "tZAEnd": "Zähl die Blöcke, die Lücken und je 1 für jeden Block ohne Zahl zusammen. Was zur Länge der Linie fehlt, ist der Spielraum – je kleiner, desto mehr steht fest.",
- "tJA1": "Das ? ist ein Block, mindestens 1 lang. 6 und ? brauchen also mindestens 6 + 1 + 1 = 8 Felder. Damit kann die 6 nur in den ersten vier Feldern anfangen – das dritte bis sechste Feld ist immer dabei. Füll sie.",
+ "tJA1": "Das ? ist ein Block, mindestens 1 lang. 6 und ? brauchen also mindestens 6 + 1 + 1 = 8 Felder. Damit kann die 6 nur in den ersten drei Feldern anfangen – das dritte bis sechste Feld ist immer dabei. Füll sie.",
  "tJA2": "2, ?, 2 in sieben Feldern: 2 + 1 + (mindestens 1) + 1 + 2 = 7. Es bleibt kein Platz übrig – das ? muss genau 1 sein, und alles steht fest. Füll die Blöcke und kreuz die Lücken an.",
  "tJAEnd": "Rechne jedes ? erst einmal als 1. Bleibt dann kein Platz mehr, kennst du seine Länge; sonst hilft es dir trotzdem, die anderen Blöcke einzugrenzen.",
  "tDA1": "Die Klammer gilt für beide Zeilen zusammen: zwei 5er, auf die zwei Zeilen verteilt. Beide in einer Zeile? 5 + 1 + 5 = 11 – viel zu lang für sechs Felder. Also hat jede Zeile einen 5er, und der überdeckt in sechs Feldern immer die vier mittleren. Füll sie in beiden Zeilen.",
@@ -648,5 +648,7 @@
  "filterNew": "Neu auf dem Server",
  "nothingFound": "Nichts gefunden.",
  "notInstalled": "nicht installiert",
- "exportPack": "Als .momopack-Datei speichern"
+ "exportPack": "Als .momopack-Datei speichern",
+ "dailyNeedUpdate": "Dieses Rätsel ist in einer neueren Version von {name}. Jetzt aktualisieren?",
+ "dailyGone": "Dieses Rätsel ist gerade nicht verfügbar ({name})."
 }

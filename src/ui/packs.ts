@@ -192,7 +192,7 @@ export function openPackManager(pm: PM) {
       for (const sp of l) if (local.has(sp.id) && await missingFiles(sp.id)) inc.add(sp.id);
       if (gen !== loadGen) return;
       serverList = l; incomplete = inc; serverError_ = null;
-      notePackUpdates(l, pm.packs(), inc);
+      notePackUpdates(l, pm.packs());
     } catch (e) { if (gen !== loadGen) return; serverError_ = serverError(e); msg.textContent = serverError_; msg.classList.add('bad'); }
     render();
   }
@@ -433,27 +433,31 @@ export function openPackManager(pm: PM) {
 const UPD_KEY = 'momogram.packUpdates';
 /** the number known last (kept, so the dot shows at once on the next start) */
 export function packUpdateCount(): number { return Number(localStorage.getItem(UPD_KEY + '.' + Sync.serverHost()) || 0) || 0; }
-/** from a server list: installed packs with a newer version there (or missing files) */
-export function notePackUpdates(list: Sync.ServerPack[], packs: Pack[], incomplete: Set<string> = new Set()) {
+/** from a server list: installed packs with a newer version there (only those: a new game the player doesn't have is
+ *  no reason for the dot; missing files show in the list itself) */
+export function notePackUpdates(list: Sync.ServerPack[], packs: Pack[]) {
   const local = new Map(packs.map(p => [p.id, p]));
-  const n = list.filter(sp => { const p = local.get(sp.id); return p && ((sp.meta?.rev ?? 1) > packRev(p) || incomplete.has(sp.id)); }).length;
+  const n = list.filter(sp => { const p = local.get(sp.id); return p && (sp.meta?.rev ?? 1) > packRev(p); }).length;
   if (n === packUpdateCount()) return;
   try { localStorage.setItem(UPD_KEY + '.' + Sync.serverHost(), String(n)); } catch { /* full */ }
-  window.dispatchEvent(new Event('momo-pack-updates'));
+  refreshDots();
 }
 /** asks the server (at the start, and now and then): quiet when offline or not logged in */
 export async function checkPackUpdates(packs: Pack[]) {
   if (!Sync.account()) return;
   try { notePackUpdates(await Sync.serverPacks(), packs); } catch { /* offline: the last number stays */ }
 }
-/** a small dot on a button while there are pack updates (kept up to date) */
+// the buttons showing the dot: one place keeps them up to date (buttons of screens gone are dropped there)
+const dots = new Set<HTMLElement>();
+function refreshDots() {
+  const on = !!Sync.account() && packUpdateCount() > 0;
+  for (const b of dots) { if (!b.isConnected) { dots.delete(b); continue; } b.classList.toggle('has-dot', on); }
+}
+/** a small dot on a button while an installed pack has an update */
 export function updateDot(btn: HTMLElement): HTMLElement {
-  const set = () => btn.classList.toggle('has-dot', !!Sync.account() && packUpdateCount() > 0);
-  set();
-  window.addEventListener('momo-pack-updates', set);
-  // (a button thrown away with its screen: the listener goes with the next check that finds it gone)
-  const off = () => { if (!btn.isConnected) window.removeEventListener('momo-pack-updates', set); };
-  window.addEventListener('momo-pack-updates', off);
+  for (const b of dots) if (!b.isConnected) dots.delete(b);
+  dots.add(btn);
+  btn.classList.toggle('has-dot', !!Sync.account() && packUpdateCount() > 0);
   return btn;
 }
 
