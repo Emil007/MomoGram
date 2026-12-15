@@ -137,8 +137,14 @@ function practiceRun(game: PracticeGame, back: () => void) {
   const SPRINT_MS = 60_000;
   let round = 0, penalty = 0, solvedN = 0, board!: Board, view: BoardView | null = null, prev = new Uint8Array(0), prevC = new Uint8Array(0), left = 0;
   let wanted = new Map<number, [number, number]>(), lineOnly: { kind: 'r' | 'c'; k: number } | null = null, peeking = false;
-  const t0 = performance.now();
-  const elapsed = () => performance.now() - t0 + penalty;
+  // the clock stands still while the app is in the background (a phone call doesn't cost the sprint)
+  let t0 = performance.now(), hiddenAt = document.hidden ? t0 : -1;
+  const elapsed = () => (hiddenAt >= 0 ? hiddenAt : performance.now()) - t0 + penalty;
+  const onVis = () => {
+    if (document.hidden) { if (hiddenAt < 0) hiddenAt = performance.now(); }
+    else if (hiddenAt >= 0) { t0 += performance.now() - hiddenAt; hiddenAt = -1; }
+  };
+  document.addEventListener('visibilitychange', onVis);
   const timeEl = h('b', { class: 'p-time' }, '00:00');
   const roundEl = h('span', { class: 'p-round' });
   const taskEl = h('p', { class: 'tut-text p-task' });
@@ -147,7 +153,7 @@ function practiceRun(game: PracticeGame, back: () => void) {
   const palette = h('div', { class: 'palette' });
   const toolBtn = h('button', { class: 'rbtn tool-toggle', title: t('fill'), 'aria-label': t('fill'), onClick: () => setTool(view?.tool === 'fill' ? 'cross' : 'fill') }, toolSwitchArt());
   let tool: 'fill' | 'cross' = 'fill', color = 0;
-  function setTool(x: 'fill' | 'cross') { tool = x; if (view) view.tool = x; toolBtn.classList.toggle('crossing', x === 'cross'); drawPalette(); }
+  function setTool(x: 'fill' | 'cross') { tool = x; if (view) view.tool = x; toolBtn.classList.toggle('crossing', x === 'cross'); toolBtn.title = t(x); toolBtn.setAttribute('aria-label', t(x)); drawPalette(); }
   function drawPalette() {
     const cp = board?.color;
     if (!cp) { palette.replaceChildren(); toolBtn.style.removeProperty('--tf'); return; }
@@ -166,7 +172,7 @@ function practiceRun(game: PracticeGame, back: () => void) {
   }, 200);
   const ro = new ResizeObserver(() => { if (view && (wrap.clientWidth !== view.width || wrap.clientHeight !== view.height)) view.resize(wrap.clientWidth, wrap.clientHeight); });
   let over = false;
-  const stop = () => { over = true; clearInterval(tick); ro.disconnect(); view?.destroy(); view = null; };
+  const stop = () => { over = true; clearInterval(tick); document.removeEventListener('visibilitychange', onVis); ro.disconnect(); view?.destroy(); view = null; };
   const leave = () => { stop(); back(); };
   const wrong = () => { penalty += game === 'sprint' ? 5000 : 10_000; Snd.sfx('mistake'); taskEl.classList.remove('shake'); void taskEl.offsetWidth; taskEl.classList.add('shake'); setTimeout(() => taskEl.classList.remove('shake'), 600); };
   const apply = (b: Board, steps: Step[]) => { for (const [i, v, c] of steps) { b.cells[i] = v; b.colors[i] = c; } };
@@ -233,7 +239,7 @@ function practiceRun(game: PracticeGame, back: () => void) {
       apply(board, all.filter(([, v]) => v === FILL));
       peeking = true;
       let s = 3;
-      const count = () => { if (over) return; taskEl.textContent = t('p_memoryLook', { n: s }); if (s-- > 0) setTimeout(count, 1000); else { board.cells.fill(EMPTY); board.colors.fill(0); board.touch(); view?.invalidate(); peeking = false; taskEl.textContent = t('p_memoryTask'); prev = board.cells.slice(); prevC = board.colors.slice(); } };
+      const count = () => { if (over) return; if (s > 0) { taskEl.textContent = t('p_memoryLook', { n: s-- }); setTimeout(count, 1000); } else { board.cells.fill(EMPTY); board.colors.fill(0); board.touch(); view?.invalidate(); peeking = false; taskEl.textContent = t('p_memoryTask'); prev = board.cells.slice(); prevC = board.colors.slice(); } };
       setTimeout(count, 0);
     }
     board.touch();

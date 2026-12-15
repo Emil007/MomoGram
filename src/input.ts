@@ -16,6 +16,8 @@ interface PlayHandlers {
 
 let play: PlayHandlers | null = null;
 const modals: HTMLElement[] = [];
+/** what had the focus before each window opened (it gets it back when the window closes) */
+const focusBefore = new Map<HTMLElement, HTMLElement | null>();
 const prev = new Map<number, boolean[]>();
 const repeatAt = new Map<string, number>();
 let started = false;
@@ -49,9 +51,13 @@ function moveFocus(dx: number, dy: number) {
   best?.scrollIntoView({ block: 'nearest' });
 }
 
+// polled only while a controller is there: an idle loop every frame costs battery on phones without one
+let polling = false;
+function wake() { if (started && !polling) { polling = true; requestAnimationFrame(poll); } }
 function poll() {
-  requestAnimationFrame(poll);
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  if (!pads.some(p => p)) { polling = false; prev.clear(); return; }
+  requestAnimationFrame(poll);
   const now = performance.now();
   for (const p of pads) {
     if (!p) continue;
@@ -88,28 +94,53 @@ function poll() {
     } else {
       for (const [i, dx, dy] of dirs) if (rep(i)) moveFocus(dx, dy);
       if (pressed(0)) (document.activeElement as HTMLElement)?.click();
-      if (pressed(1)) {
-        const back = (modals[modals.length - 1] ?? document).querySelector<HTMLElement>('.back, .dialog button:last-child');
-        back?.click();
-      }
+      // B is "back" everywhere: it closes the top window as its cancel would (never "some last button")
+      if (pressed(1)) Gamepads.back();
     }
     prev.set(p.index, btn);
   }
 }
 
 export const Gamepads = {
-  start() { if (!started) { started = true; poll(); } },
+  start() { if (!started) { started = true; wake(); } },
   onPlay(h: PlayHandlers): () => void { play = h; return () => { if (play === h) play = null; }; },
-  pushModal(el: HTMLElement) { modals.push(el); focusables(el)[0]?.focus(); },
-  popModal() { modals.pop(); },
+  pushModal(el: HTMLElement) {
+    focusBefore.set(el, document.activeElement as HTMLElement | null);
+    modals.push(el);
+    focusables(el)[0]?.focus();
+  },
+  /** the window closed (the top one when none is named): focus goes back to where it was */
+  popModal(el?: HTMLElement) {
+    const i = el ? modals.lastIndexOf(el) : modals.length - 1;
+    if (i < 0) return;
+    const [gone] = modals.splice(i, 1);
+    const before = focusBefore.get(gone);
+    focusBefore.delete(gone);
+    if (before?.isConnected && document.body.classList.contains('kbd')) before.focus({ preventScroll: true });
+  },
+  /**
+   * A window built by hand (not with dialog.ts): Esc, B and the back button do `dismiss`, arrows and the d-pad stay
+   * inside it, and removing it gives the focus back.
+   */
+  modal(el: HTMLElement, dismiss: () => void, focusIn: HTMLElement = el) {
+    (el as any).dismiss = dismiss;
+    Gamepads.pushModal(focusIn);
+    const remove = el.remove.bind(el);
+    el.remove = () => { remove(); Gamepads.popModal(focusIn); };
+  },
   /**
    * "Back" (Android back button, the browser's back, Esc): closes the top window (as its cancel would), opens
    * the menu while playing, or goes back a screen. False on the home screen: nothing left to go back to.
    */
   back(): boolean {
-    // the mode picker is a sheet of its own (not a .modal): back closes it, not the screen under it
-    const pick = document.querySelector<HTMLElement>('.mode-pick:not(.out)');
-    if (pick) { (pick as any).dismiss?.(); return true; }
+    // the top window: its own dismiss (dialogs, the mode picker, windows made with modal())
+    for (let i = modals.length - 1; i >= 0; i--) {
+      const m = modals[i];
+      if (!m.isConnected) { modals.splice(i, 1); continue; }
+      const owner = [m, m.parentElement, m.closest('.modal, .mode-pick')].find(x => x && typeof (x as any).dismiss === 'function');
+      if (owner) { (owner as any).dismiss(); return true; }
+      break;
+    }
     const ms = document.querySelectorAll<HTMLElement>('.modal');
     const top = ms[ms.length - 1];
     if (top) { const d = (top as any).dismiss; if (typeof d === 'function') d(); else top.remove(); return true; }
@@ -134,4 +165,4 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && (!play || document.querySelector('.modal'))) { Gamepads.back(); e.preventDefault(); }
 });
 window.addEventListener('pointerdown', () => document.body.classList.remove('kbd'));
-window.addEventListener('gamepadconnected', () => document.body.classList.add('kbd'));
+window.addEventListener('gamepadconnected', () => { document.body.classList.add('kbd'); wake(); });

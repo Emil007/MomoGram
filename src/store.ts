@@ -543,14 +543,26 @@ export function applyRatingRebuild(updates: Array<{ key: string; rated: NonNulla
   if (packs.size) persist([...packs]);
 }
 
-export function resetProgress(packId: string) {
+/** a game's entries solved before a reset of it (or of their mode) keep only their rated solve */
+function dropBeforeResets(packId: string, entries: Record<string, PuzzleProgress>) {
+  const whole = resetTimes[packId];
+  for (const [pz, v] of Object.entries(entries)) {
+    const m = modeOf(pz), r = [whole, resetTimes[`${packId}@${m}`]].filter(Boolean).sort().pop();
+    if (!r || (v.at && v.at > r)) continue;
+    if (!v.cleared && !v.best && v.pts === undefined && !v.medal) continue; // already only its rated solve
+    if (v.rated && Object.keys(v.rated).length) entries[pz] = { rated: v.rated }; else delete entries[pz];
+  }
+}
+/** reset a game's progress: in one mode (its list is a mode's), or all of it */
+export function resetProgress(packId: string, mode?: Mode) {
   loadActive();
   // the rated (first) solves stay: they still count for PixELO, and solving the pictures again must not rate them anew
   for (const [k, v] of Object.entries(progress)) {
     if (!k.startsWith(packId + '/')) continue;
+    if (mode && modeOf(k.slice(packId.length + 1)) !== mode) continue;
     if (v.rated && Object.keys(v.rated).length) progress[k] = { rated: v.rated }; else delete progress[k];
   }
-  resetTimes[packId] = nowIso();
+  resetTimes[mode ? `${packId}@${mode}` : packId] = nowIso();
   localStorage.setItem(pk('resets'), JSON.stringify(resetTimes));
   persist([packId]);
   packProgressChanged(packId);
@@ -587,20 +599,30 @@ function storeBoards(b: Boards) {
   localStorage.setItem(pk('boards'), JSON.stringify(out));
 }
 /** keep a board to come back to */
+// A board belongs to its puzzle, whatever folder it was in: a mode's folders are put together by size (regroup) and
+// change their ids when the puzzles of a mode change. The key keeps the folder (older versions read it), but a
+// board is found, replaced and cleared by pack and puzzle.
+const samePuzzle = (k: string, packId: string, puzzleId: string) => k.startsWith(packId + '|') && k.endsWith('|' + puzzleId);
 export function saveBoard(q: QuickSave) {
-  const b = loadBoards();
-  b[bkey(q.packId, q.levelId, q.puzzleId)] = { q, saved: nowIso() };
+  const b = loadBoards(), now = nowIso(), key = bkey(q.packId, q.levelId, q.puzzleId);
+  for (const k of Object.keys(b)) if (k !== key && b[k].q && samePuzzle(k, q.packId, q.puzzleId)) b[k] = { q: null, saved: now };
+  b[key] = { q, saved: now };
   storeBoards(b); changed();
 }
-/** the puzzle was solved, restarted or given up: its board is gone */
+/** the puzzle was solved, restarted or given up: its board is gone (in every folder it was kept under) */
 export function clearBoard(packId: string, levelId: string, puzzleId: string) {
-  const b = loadBoards(), k = bkey(packId, levelId, puzzleId);
-  if (!b[k]?.q) return;
-  b[k] = { q: null, saved: nowIso() };
+  const b = loadBoards(), now = nowIso();
+  let any = false;
+  for (const k of Object.keys(b)) if (b[k].q && (k === bkey(packId, levelId, puzzleId) || samePuzzle(k, packId, puzzleId))) { b[k] = { q: null, saved: now }; any = true; }
+  if (!any) return;
   storeBoards(b); changed();
 }
 export function getBoard(packId: string, levelId: string, puzzleId: string): QuickSave | null {
-  return loadBoards()[bkey(packId, levelId, puzzleId)]?.q ?? null;
+  const b = loadBoards(), exact = b[bkey(packId, levelId, puzzleId)];
+  if (exact?.q) return exact.q;
+  let best: Boards[string] | null = null;
+  for (const [k, v] of Object.entries(b)) if (v.q && samePuzzle(k, packId, puzzleId) && (!best || v.saved > best.saved)) best = v;
+  return best?.q ?? null;
 }
 /** the board played last */
 export function getQuickSave(mode?: Mode): QuickSave | null { return latestBoard(loadBoards(), mode)?.q ?? null; }
@@ -645,7 +667,8 @@ export interface SaveFile {
   format: 'momogram-save'; version: 2;
   profile: { id: string; name: string };
   saved: string;
-  packs: Record<string, { updated: string; progress: Record<string, PuzzleProgress>; reset?: string; gone?: string[]; have?: string[] }>;
+  /** reset: the whole game's last reset; resets: per mode (only that mode's puzzles were reset) */
+  packs: Record<string, { updated: string; progress: Record<string, PuzzleProgress>; reset?: string; resets?: Partial<Record<Mode, string>>; gone?: string[]; have?: string[] }>;
   quick: QuickSave | null;
   settings?: Partial<Settings>;
   quickSaved?: string; // when the quick save was last set or cleared (older versions)
@@ -725,7 +748,11 @@ function packsOf(p: ProgressMap): SaveFile['packs'] {
     (out[id] ??= { updated: packTimes[id] ?? '1970-01-01T00:00:00.000Z', progress: {} }).progress[k.slice(i + 1)] = v;
   }
   for (const id of Object.keys(packTimes)) out[id] ??= { updated: packTimes[id], progress: {} }; // reset packs too
-  for (const [id, r] of Object.entries(resetTimes)) if (out[id]) out[id].reset = r;
+  for (const [key, r] of Object.entries(resetTimes)) {
+    const at = key.lastIndexOf('@'), id = at > 0 ? key.slice(0, at) : key;
+    if (!out[id]) continue;
+    if (at > 0) (out[id].resets ??= {})[key.slice(at + 1) as Mode] = r; else out[id].reset = r;
+  }
   // progress of puzzles the installed pack no longer lists (an importer that reads a game differently now): the
   // server leaves them out of the high scores. They stay in the save, so nothing is deleted. Only those are named,
   // nearly always none (MomoGram < 0.52 sent every puzzle id of every pack as "have", about 1 MB).
@@ -801,18 +828,18 @@ export function mergeSave(s: SaveFile): boolean {
     const local = packTimes[id];
     const mine: Record<string, PuzzleProgress> = {};
     for (const [k, v] of Object.entries(progress)) if (k.startsWith(id + '/')) mine[k.slice(id.length + 1)] = v;
-    // a reset on one side drops what the other side did before it; otherwise both sides are joined puzzle by puzzle.
-    // a puzzle the pack no longer lists is kept too: a bad import must not delete its record
-    let merged: Record<string, PuzzleProgress>;
-    // no local time for the pack (very old saves, or a write that failed) is not "nothing here": then both are joined
-    if (rp.reset && (!local || rp.reset > local)) merged = { ...rp.progress };
-    else if (local && resetTimes[id] && resetTimes[id] > rp.updated) merged = mine;
-    else {
-      merged = { ...mine };
-      for (const [pz, v] of Object.entries(rp.progress)) merged[pz] = bestOf(merged[pz], v);
-    }
+    // both sides are joined puzzle by puzzle; then every reset (of the whole game, or of one mode, from either side)
+    // drops what was solved before it, puzzle by puzzle – whatever else moved the pack's time (a rating rebuild, a
+    // points update) – and keeps the rated solves. A puzzle the pack no longer lists is kept: a bad import must not
+    // delete its record.
+    const merged: Record<string, PuzzleProgress> = { ...mine };
+    for (const [pz, v] of Object.entries(rp.progress)) merged[pz] = bestOf(merged[pz], v);
+    const newer = (key: string, r?: string) => { if (r && (!resetTimes[key] || r > resetTimes[key])) { resetTimes[key] = r; any = true; } };
+    newer(id, rp.reset);
+    for (const [m, r] of Object.entries(rp.resets ?? {})) newer(`${id}@${m}`, r);
+    dropBeforeResets(id, merged);
+    void local;
     const same = (x: Record<string, PuzzleProgress>) => JSON.stringify(sortKeys(x)) === JSON.stringify(sortKeys(merged));
-    if (rp.reset && (!resetTimes[id] || rp.reset > resetTimes[id])) { resetTimes[id] = rp.reset; any = true; }
     if (same(mine) && local) continue;
     for (const k of Object.keys(mine)) delete progress[id + '/' + k];
     for (const [pz, v] of Object.entries(merged)) progress[id + '/' + pz] = { ...v };

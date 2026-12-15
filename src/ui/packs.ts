@@ -89,7 +89,7 @@ export function openPackManager(pm: PM) {
   let search = '';
   const top = h('div', { class: 'pack-top' });
   const chips = h('div', { class: 'pack-chips' });
-  const searchBox = h('input', { type: 'search', class: 'pack-search', placeholder: '🔍 ' + t('search'), onInput: () => { search = searchBox.value.trim().toLowerCase(); render(); } }) as HTMLInputElement;
+  const searchBox = h('input', { type: 'search', class: 'pack-search', placeholder: '🔍 ' + t('search'), 'aria-label': t('search'), onInput: () => { search = searchBox.value.trim().toLowerCase(); render(); } }) as HTMLInputElement;
   const upSlot = h('div', { class: 'up-slot' });
   const msg = h('p', { class: 'fine server-msg' });
   const bad = (e: unknown) => { msg.textContent = serverError(e); msg.classList.add('bad'); };
@@ -215,7 +215,7 @@ export function openPackManager(pm: PM) {
     items.sort((x, y) => order[x.st] - order[y.st] || x.title.localeCompare(y.title, lang()));
     const n = { all: items.length, updates: items.filter(i => i.st === 'update').length, installed: items.filter(i => i.p).length, server: items.filter(i => i.st === 'new').length };
     chips.replaceChildren(...(['all', 'updates', 'installed', 'server'] as const).filter(k => k === 'all' || k === 'installed' || serverList).map(k =>
-      h('button', { class: 'chip' + (filter === k ? ' on' : ''), disabled: n[k] || k === 'all' ? undefined : true, onClick: () => { filter = k; render(); } },
+      h('button', { class: 'chip' + (filter === k ? ' on' : ''), 'aria-pressed': String(filter === k), disabled: n[k] || k === 'all' ? undefined : true, onClick: () => { filter = k; render(); } },
         `${t(k === 'all' ? 'filterAll' : k === 'updates' ? 'filterUpdates' : k === 'installed' ? 'filterInstalled' : 'filterNew')} (${n[k]})`)));
     if (filter !== 'all' && !n[filter]) filter = 'all';
     pickBar.replaceChildren();

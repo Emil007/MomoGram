@@ -286,7 +286,10 @@ export class Board {
       // would grey a line that merely fits some length, and that hints at the letter (or a wrong one)
       const L = this.variant.letters;
       const known = rule.k !== 'e' || !L || rule.c.every(id => L.given[id] || this.decoder.has(id));
-      const whole = known && analyzeRule(rule, cells.map(v => (v === FILL ? FILL : CROSS)), this.letterDomains()).feasible;
+      // …and nothing open can still be filled (a Joker "?" or Zebra's middle blocks fit a correct part already: the
+      // line isn't done then, and lazy mode would cross cells of the picture)
+      const whole = known && analyzeRule(rule, cells.map(v => (v === FILL ? FILL : CROSS)), this.letterDomains()).feasible
+        && r.feasible && cells.every((v, i) => !blank(v) || !r.canFill[i]);
       const n = (kind === 'r' ? this.variant.rowTok : this.variant.colTok)[k].length;
       let progress = false;
       if (r.feasible) for (let i = 0; i < cells.length && !progress; i++) if (blank(cells[i]) && (!r.canFill[i] || !r.canEmpty[i])) progress = true;

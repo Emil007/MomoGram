@@ -38,6 +38,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
   let shown = 200;
 
   const draw = () => {
+    const byId = new Map(storedPacks().map(p => [p.id, p]));
     setRoute(['player', name, m].map(encodeURIComponent).join('/'));
     const sc = Sync.scores();
     const u = sc?.users.find(x => x.name === name);
@@ -115,7 +116,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
 
     // ---- every solved puzzle, with the time to beat
     const label = (s: Solve) => {
-      const f = findPuzzle(s.pack, s.pz), orig = storedPacks().find(p => p.id === s.pack);
+      const f = findPuzzle(s.pack, s.pz), orig = byId.get(s.pack);
       const id = orig ? shortId(orig, s.pz) : '?';
       // a puzzle's name gives its picture away: only shown once you solved it yourself
       const nm = f && getProgress(s.pack, s.pz).cleared ? pickText(f.pz.name, packLang()) : '';
@@ -127,7 +128,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     if (self && listShow !== 'all') listShow = 'all';
     if (self && listSort === 'gap') listSort = 'game';
     const packOrder = new Map(storedPacks().map((p, i) => [p.id, i]));
-    const num = (s: Solve) => { const o = storedPacks().find(p => p.id === s.pack); const id = o ? shortId(o, s.pz) : ''; return Number(id.replace(/^.*#/, '').replace(/\D+$/, '')) || 0; };
+    const num = (s: Solve) => { const o = byId.get(s.pack); const id = o ? shortId(o, s.pz) : ''; return Number(id.replace(/^.*#/, '').replace(/\D+$/, '')) || 0; };
     const byShow = (s: Solve) => listShow === 'faster' ? (gapOf(s) ?? 0) > 0 : listShow === 'notmine' ? !mine.has(s.pack + '/' + s.pz) : true;
     const list = solves.filter(s => byShow(s) && (!listMedal || s.medal === listMedal)).sort((a, b) =>
       listSort === 'time' ? (a.ms ?? 1e12) - (b.ms ?? 1e12)

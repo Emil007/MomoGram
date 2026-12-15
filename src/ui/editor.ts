@@ -38,7 +38,9 @@ const newId = (pre: string) => pre + Array.from(crypto.getRandomValues(new Uint8
 async function save(ed: ED, pack: Pack) {
   pack.rev = Date.now(); // every change is a new version (shared packs then offer an update)
   await storage.savePack(pack);
-  ed.setPacks([...ed.packs().filter(p => p.id !== pack.id), pack]);
+  // the library gets a new object: the modes' views (cached per pack object) are made again with the change
+  const fresh: Pack = { ...pack, levels: pack.levels.map(l => ({ ...l, puzzles: [...l.puzzles] })) };
+  ed.setPacks([...ed.packs().filter(p => p.id !== pack.id), fresh]);
 }
 
 /** your packs: create, open, rename, delete */
@@ -270,7 +272,8 @@ function puzzleEditor(ed: ED, pack: Pack, li: number, index: number) {
   async function importImage() {
     const f = await pickFile('image/*');
     if (!f) return;
-    const img = await createImageBitmap(f);
+    let img: ImageBitmap;
+    try { img = await createImageBitmap(f); } catch { await message(t('edNoImage')); return; }
     take(img, img.width, img.height);
   }
   function trim() {
@@ -414,6 +417,8 @@ function puzzleEditor(ed: ED, pack: Pack, li: number, index: number) {
     const track = stream.getVideoTracks()[0];
     const caps = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { focusDistance?: { min: number; max: number } };
     try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }); } catch { /* the camera focuses on its own */ }
+    // the editor was left while the camera started (permission prompt, slow start): it goes off again at once
+    if (!stage.isConnected) { stream.getTracks().forEach(tr => tr.stop()); return; }
     live = true;
     source = null;
     imgTools.hidden = true;
@@ -449,6 +454,6 @@ function puzzleEditor(ed: ED, pack: Pack, li: number, index: number) {
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn', onClick: async () => { stopCam(); const i = await store(); ed.test(pack, lv, i, () => puzzleEditor(ed, pack, li, i)); } }, icon('play'), t('edTest')),
       h('button', { class: 'btn primary', onClick: async () => { await store(); back(); } }, t('edSave')),
-      orig ? h('button', { class: 'btn', onClick: async () => { lv.puzzles.splice(index, 1); await save(ed, pack); back(); } }, '🗑') : null)));
+      orig ? h('button', { class: 'btn', onClick: async () => { if (!(await confirmBox(t('edDeleteAsk'), t('delete'), true))) return; lv.puzzles.splice(index, 1); await save(ed, pack); back(); } }, '🗑') : null)));
   requestAnimationFrame(() => { draw(); check(); });
 }

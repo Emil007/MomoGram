@@ -244,6 +244,8 @@ export const Audio = {
           const d = await storage.loadAsset(packId, file);
           if (!d) return failed();
           sp = new SeqPlayer(ac!, master!, new Sdat(d));
+          // a few sound archives stay ready, not every one heard this session (each holds its waves decoded)
+          for (const [k, old] of packSeq) { if (packSeq.size < 3) break; if (old !== packSeqPlaying) packSeq.delete(k); }
           packSeq.set(packId + '/' + file, sp);
         }
         if (gen !== playGen) return false;

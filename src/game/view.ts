@@ -1018,7 +1018,7 @@ export class BoardView {
         case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
         case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = T.clueArea ?? T.bg; ctx.fillText(tk.v, x, y); break;
         case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
-        case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.6; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
+        case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
         case 'e': {
           ctx.fillStyle = col; ctx.fillText(tk.v, x, y);
           // the length the player noted for this letter (or the given one), small at its lower right

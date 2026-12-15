@@ -17,7 +17,7 @@ export function panel(build: (box: HTMLElement, close: () => void) => void | (()
 function open(build: (box: HTMLElement, close: () => void) => void | (() => void)): void {
   const m = el('div', { class: 'modal' });
   const box = el('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' });
-  const close = () => { m.remove(); Gamepads.popModal(); };
+  const close = () => { m.remove(); Gamepads.popModal(box); };
   (m as any).dismiss = build(box, close) || close;
   m.append(box);
   document.body.append(m);

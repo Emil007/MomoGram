@@ -1,3 +1,4 @@
+import { Gamepads } from '../input';
 // The game library on the home screen: game cards, folders, order and hidden games, update and Mega marks.
 import { t } from '../i18n';
 import { Pack, PackLevel, pickAny, safeColor } from '../packs/format';
@@ -50,6 +51,7 @@ async function offerUpdate(p: Pack, open: () => void) {
   const note = h('p', { class: 'update-note' }, '⬆ ' + t('update') + ' …');
   const box = h('div', { class: 'modal' }, h('div', { class: 'card' }, note));
   document.body.append(box);
+  Gamepads.modal(box, () => {}, box.firstElementChild as HTMLElement);
   try {
     const sp = (await Sync.serverPacks()).find(x => x.id === p.id);
     if (sp) await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; ctx.pcks.delete(p.id); packsChanged(); } }, [sp], text => { note.textContent = '⬆ ' + text; });

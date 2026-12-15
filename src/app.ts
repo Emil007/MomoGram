@@ -64,7 +64,24 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<s
   return e;
 }
 
+/** a short note at the bottom (not a window: nothing to answer) */
+let toastEl: HTMLElement | null = null;
+export function toast(text: string, ms = 0) {
+  hideToast();
+  toastEl = h('div', { class: 'quit-note', role: 'status' }, text);
+  document.body.append(toastEl);
+  if (ms) { const el = toastEl; setTimeout(() => { if (toastEl === el) hideToast(); }, ms); }
+}
+export function hideToast() { toastEl?.remove(); toastEl = null; }
+/** what the screen being left must do first (a running puzzle: keep its board, stop its clock and handlers) */
+let leaveScreen: (() => void) | null = null;
+/** counts screens: a slow job (the daily, a download) that comes back after the player moved on does nothing */
+let navGen = 0;
 export function screen(...kids: Array<Node | null>): HTMLElement {
+  const leave = leaveScreen;
+  leaveScreen = null;
+  leave?.();
+  navGen++;
   const r = root();
   r.innerHTML = '';
   const s = h('div', { class: 'screen' }, ...kids);
@@ -203,7 +220,8 @@ async function loadExtras(pack: Pack): Promise<void> {
   for (const o of origins) { const op = ctx.packs.find(p => p.id === o); if (op) await loadExtras(op); }
   if (pack.theme?.pictures) {
     const d = await storage.loadAsset(pack.id, 'pictures.bin').catch(() => undefined);
-    if (d) addPictures(pack.id.replace(/@mega$/, ''), unpackPictures(d));
+    // (a damaged file only costs the pictures, not the game)
+    if (d) try { addPictures(pack.id.replace(/@mega$/, ''), unpackPictures(d)); } catch (e) { console.warn('pictures', e); }
   }
   const skin = pack.theme?.skin;
   if (skin && !skins.has(pack.id)) {
@@ -320,7 +338,7 @@ async function openRoute() {
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
     else if (parts[0] === 'scores') scoresScreen();
-    else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], (['normal', 'mega', 'color', 'torus'].includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
+    else if (parts[0] === 'player' && parts[1]) playerScreen(parts[1], ((ALL_MODES as readonly string[]).includes(parts[2]) ? parts[2] : curMode()) as Mode, parts[1] === (Sync.account()?.name ?? activeProfile().name));
     else if (parts[0] === 'game' && find(parts[1])) { const p = find(parts[1])!; await loadExtras(p); packLevels(p); }
     else if (parts[0] === 'puzzle' && find(parts[1])) {
       const p = find(parts[1])!;
@@ -522,7 +540,8 @@ export const modeArt = (m: Mode) => { const s = document.createElement('span'); 
  */
 export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void) {
   const r = anchor.getBoundingClientRect();
-  const close = () => { wrap.classList.remove('in'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; wrap.classList.remove('in'); wrap.classList.add('out'); Gamepads.popModal(sheet); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
   const pick = (m: Mode) => { close(); if (m !== cur) setTimeout(() => onPick(m), 120); };
   let n = 0;
   const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
@@ -535,14 +554,17 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   const wrap = h('div', { class: 'mode-pick', onClick: close }, sheet);
   const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card')];
   const key = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); close(); return; }
+    // (handled here only: the keys don't go on to the screen under the sheet)
+    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); close(); return; }
     const at = cards.indexOf(document.activeElement as HTMLElement), cols = innerWidth >= 700 ? 5 : 2;
-    const go = (d: number) => { e.preventDefault(); cards[Math.max(0, Math.min(cards.length - 1, at + d))]?.focus(); };
+    const go = (d: number) => { e.preventDefault(); e.stopPropagation(); cards[Math.max(0, Math.min(cards.length - 1, at + d))]?.focus(); };
     if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowDown') go(cols); if (e.key === 'ArrowUp') go(-cols);
   };
   addEventListener('keydown', key, true);
   (wrap as any).dismiss = close;
   document.body.append(wrap);
+  // a window for the gamepad too: the d-pad stays on the cards, B closes it, the focus goes back after
+  Gamepads.pushModal(sheet);
   requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); cards[MODES.indexOf(cur)]?.focus({ preventScroll: true }); }));
 }
 let switching = false;
@@ -810,11 +832,17 @@ function packLevels(pack: Pack, back: () => void = home) {
 
 function packInfo(pack: Pack): HTMLElement {
   const s = pack.source;
-  return h('p', { class: 'pack-info' }, [s.game !== pickAny(pack.title, 'en') ? s.game : '', s.platform, s.region, s.developer, s.year].filter(Boolean).join(' · '));
+  return h('p', { class: 'pack-info' }, [...new Set([s.game !== pickAny(pack.title, 'en') ? s.game : '', s.platform, s.region, s.developer, s.year].filter(Boolean))].join(' · '));
 }
 
-function packFooter(pack: Pack, rerender: () => void): HTMLElement {
-  return h('div', { class: 'row' }, h('button', { class: 'btn ghost', onClick: async () => { if (await confirmBox(t('confirmReset'), t('resetProgress'), true)) { resetProgress(pack.id); rerender(); } } }, t('resetProgress')));
+function packFooter(pack: Pack, rerender: () => void): HTMLElement | null {
+  // the daily and the mixes hold other games' puzzles (their progress is those games'): nothing of their own to reset
+  if (pack.levels.some(l => l.puzzles.some(z => z.origin))) return null;
+  // a game's list is one mode's: only this mode's progress of it is reset
+  const mode = curMode();
+  return h('div', { class: 'row' }, h('button', { class: 'btn ghost', onClick: async () => {
+    if (await confirmBox(t('confirmResetMode', { mode: modeLabel(mode) }), t('resetProgress'), true)) { resetProgress(pack.id.replace(MODE_SUFFIX_RE, ''), mode); rerender(); }
+  } }, t('resetProgress')));
 }
 
 function groupTitle(pack: Pack, g: string) {
@@ -1084,7 +1112,7 @@ function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
 
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
 /** the games with a design of their own, for "always one game's design" */
-function designPacks(): Pack[] { return allPacks().filter(p => p.theme?.palette); }
+function designPacks(): Pack[] { return themePacks().filter(p => p.theme?.palette); }
 // ---- a light buzz when the tool changes by touch (mouse and controller have a button for each tool) ----
 let lastPointer = '';
 addEventListener('pointerdown', e => {
@@ -1118,7 +1146,7 @@ let rolled: { pack: string; design: Design } | null = null;
 interface Design { pack: Pack; key: string }
 const designId = (d: Design) => d.key ? `${d.pack.id}#${d.key}` : d.pack.id;
 function designOf(id: string): Design | null {
-  const i = id.indexOf('#'), pack = allPacks().find(p => p.id === (i < 0 ? id : id.slice(0, i)));
+  const i = id.indexOf('#'), pack = themePacks().find(p => p.id === (i < 0 ? id : id.slice(0, i)));
   return pack ? { pack, key: i < 0 ? '' : id.slice(i + 1) } : null;
 }
 function designPalette(d: Design) {
@@ -1194,6 +1222,9 @@ function designGroups(): Array<{ design: Design; all: Design[] }> {
   return groups;
 }
 
+/** every game as stored, whatever the mode: music, the sound test and the designs come from all of them (a game with
+ *  nothing to play in this mode still has its songs and its look) */
+export function themePacks(): Pack[] { return [STARTER, ...ctx.packs]; }
 export function allPacks(): Pack[] {
   const ps = [STARTER, ...ctx.packs], m = curMode();
   // (a game of only colour or only Mega puzzles has nothing to play in normal mode)
@@ -1206,10 +1237,18 @@ export const storedPacks = (): Pack[] => [STARTER, ...ctx.packs];
 export function findPuzzle(packId: string, puzzleId: string): { pack: Pack; lv: PackLevel; i: number; pz: PackPuzzle } | null {
   const p = storedPacks().find(x => x.id === packId);
   if (!p) return null;
-  const m = modeOf(puzzleId), v = viewOf(p, m);
-  for (const lv of v.levels) { const i = lv.puzzles.findIndex(z => z.id === puzzleId); if (i >= 0) return { pack: v, lv, i, pz: lv.puzzles[i] }; }
-  return null;
+  const v = viewOf(p, modeOf(puzzleId));
+  // an index per view (the player's page asks for hundreds of solves on each draw)
+  let ix = puzzleSpots.get(v);
+  if (!ix) {
+    ix = new Map();
+    for (const lv of v.levels) lv.puzzles.forEach((pz, i) => { if (!ix!.has(pz.id)) ix!.set(pz.id, { lv, i, pz }); });
+    puzzleSpots.set(v, ix);
+  }
+  const f = ix.get(puzzleId);
+  return f ? { pack: v, ...f } : null;
 }
+const puzzleSpots = new WeakMap<Pack, Map<string, { lv: PackLevel; i: number; pz: PackPuzzle }>>();
 /** play a puzzle from anywhere (the player's page): switches to its mode; back returns to where it was opened */
 export async function playPuzzle(packId: string, puzzleId: string, back: () => void): Promise<boolean> {
   const f = findPuzzle(packId, puzzleId);
@@ -1485,7 +1524,7 @@ async function hashTracks() {
   if (hashing || !crypto.subtle) return;
   hashing = true;
   try {
-    for (const p of allPacks()) {
+    for (const p of themePacks()) {
       const files = new Set(songsOf(p.theme).map(r => r.split('#')[0]));
       for (const f of files) {
         const k = p.id + '/' + f;
@@ -1524,7 +1563,7 @@ function uniqTracks(list: Track[]): Track[] {
 /** the games that have this song */
 function gamesWith(id: string): Pack[] {
   const k = idKey(id);
-  return allPacks().filter(p => songsOf(p.theme).some(ref => trackKey(p.id, ref) === k));
+  return themePacks().filter(p => songsOf(p.theme).some(ref => trackKey(p.id, ref) === k));
 }
 
 let lastTrack = '';
@@ -1533,7 +1572,7 @@ function playMusicFor(pack: Pack) {
   themeRoot(packColors(pack));
   let pool: Track[];
   if (settings.musicMode === 'fixed') pool = packTracks(pack).slice(0, 1);
-  else if (settings.musicMode === 'random-all' || !packTracks(pack).length) pool = allPacks().flatMap(packTracks); // games without music borrow
+  else if (settings.musicMode === 'random-all' || !packTracks(pack).length) pool = themePacks().flatMap(packTracks); // games without music borrow
   else pool = packTracks(pack);
   pool = uniqTracks(pool);
   if (!pool.length) { Snd.stop(); return; }
@@ -1622,7 +1661,7 @@ function nowPlaying(): HTMLElement {
   const el = h('button', { class: 'now-playing', title: t('skipTrack'), onClick: () => {
     if (held) { held = false; return; }
     const cur = idKey(Snd.current());
-    const pool = uniqTracks(allPacks().flatMap(p => [...menuTracks(p), ...packTracks(p)])).filter(x => trackKey(x.pack.id, x.ref) !== cur);
+    const pool = uniqTracks(themePacks().flatMap(p => [...menuTracks(p), ...packTracks(p)])).filter(x => trackKey(x.pack.id, x.ref) !== cur);
     if (!pool.length) return;
     const tr = pool[Math.floor(Math.random() * pool.length)];
     Snd.playPack(tr.pack.id, tr.ref);
@@ -1633,7 +1672,7 @@ function nowPlaying(): HTMLElement {
   el.addEventListener('pointercancel', () => window.clearTimeout(hold));
   el.addEventListener('pointerleave', () => window.clearTimeout(hold));
   const show = (id: string) => {
-    const i = id.indexOf('/'), pack = allPacks().find(p => p.id === id.slice(0, i));
+    const i = id.indexOf('/'), pack = themePacks().find(p => p.id === id.slice(0, i));
     el.hidden = !id || !pack;
     // the same song in other games: "<game title> +4"
     const others = id && pack ? gamesWith(id).filter(p => p.id !== pack.id).length : 0;
@@ -1659,7 +1698,7 @@ function menuTracks(pack: Pack): Track[] {
  */
 function menuMusic(pack: Pack | null = null, fresh = false) {
   let pool = pack && settings.musicMode !== 'random-all' ? menuTracks(pack) : [];
-  if (!pool.length) pool = allPacks().flatMap(menuTracks);
+  if (!pool.length) pool = themePacks().flatMap(menuTracks);
   if (!pool.length) { Snd.stop(); return; }
   // the same song from another game also fits: it keeps playing
   const cur = idKey(Snd.current());
@@ -1697,14 +1736,15 @@ function sizeBucket(rows: string[]): 5 | 10 | 15 | 0 {
 
 /** n puzzles of a size, drawn at random. The daily categories use this; the random picker stays on difficulty. */
 function drawBySize(rand: () => number, bucket: 5 | 10 | 15 | 0, n: number, skip = new Set<string>(), stable = false, mode: Mode = curMode()) {
-  const pool = puzzlePool(stable, mode);
+  // the size first, then the picks (a rare size in a big library is found every time, not by luck)
+  const pool = puzzlePool(stable, mode).filter(e => sizeBucket(e.lv.puzzles[e.i].rows) === bucket);
   const out: Array<{ pack: Pack; lv: PackLevel; i: number }> = [];
-  for (let tries = 0; tries < 4000 && out.length < n && pool.length; tries++) {
+  while (out.length < n && pool.length) {
     const k = Math.floor(rand() * pool.length);
-    const e = pool[k]; pool.splice(k, 1);
-    const pz = e.lv.puzzles[e.i];
-    if (skip.has(pz.rows.join('/'))) continue;
-    if (sizeBucket(pz.rows) === bucket) { out.push(e); skip.add(pz.rows.join('/')); }
+    const e = pool[k]; pool[k] = pool[pool.length - 1]; pool.pop();
+    const key = e.lv.puzzles[e.i].rows.join('/');
+    if (skip.has(key)) continue;
+    out.push(e); skip.add(key);
   }
   return out;
 }
@@ -1772,11 +1812,20 @@ function dailyBonusChip(): HTMLElement {
   const today = dayKey(new Date()) + '|';
   let got = 0;
   // the mode being played only: every mode has its own daily nonograms, and its own points
-  const mode = settings.mode;
+  const mode = curMode();
   for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today) && modeOf(k.slice(k.indexOf('|') + 1)) === mode) got += v;
   return h('small', { class: 'bonus-chip', title: t('dailyBonusHelp') }, got ? t('bonusGot', { n: got }) : t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));
 }
+let dailyBusy = false;
 async function daily(date = dayKey(new Date())) {
+  // one at a time (a second tap waits for the first), with a note when the server takes a moment
+  if (dailyBusy) return;
+  dailyBusy = true;
+  const gen = navGen;
+  const note = setTimeout(() => toast('⏳ ' + t('daily') + ' …'), 400);
+  try { await dailyNow(date, gen); } finally { dailyBusy = false; clearTimeout(note); hideToast(); }
+}
+async function dailyNow(date: string, gen: number) {
   const seed = Number(date.replace(/-/g, ''));
   const sizeName = (b: number) => b ? 's' + b : 'big';
   const level = (b: number, puzzles: PackPuzzle[]): PackLevel => ({ id: `daily-${seed}-${sizeName(b)}`, title: { [packLang()]: b ? `${b}×${b}` : t('sizeBig') }, rules: 'normal', puzzles });
@@ -1835,8 +1884,11 @@ async function daily(date = dayKey(new Date())) {
   const kind = modeOf('x' + sfx);
   const rank = (z: PackPuzzle) => (dailyNeeds.has(z.id) ? Infinity : puzzleRating(z.rows, kind).par);
   levels = levels.map(l => ({ ...l, puzzles: [...l.puzzles].sort((a, b) => rank(a) - rank(b) || 0) }));
-  // coloured pictures of the games the puzzles come from
-  for (const p of libraryPacks()) if (p.theme?.pictures) await loadExtras(p);
+  // coloured pictures of the games the puzzles come from (only those, not every game in the library)
+  const from = new Set(levels.flatMap(l => l.puzzles.map(z => z.origin?.slice(0, z.origin.indexOf('/')))).filter((x): x is string => !!x));
+  for (const id of from) { const p = ctx.packs.find(x => x.id === id); if (p?.theme?.pictures) await loadExtras(p).catch(e => console.warn('pictures', e)); }
+  // the player went somewhere else meanwhile: the daily list doesn't jump in over it
+  if (gen !== navGen) return;
   const today = date === dayKey(new Date());
   const name = t('daily') + (mode === 'normal' ? '' : ' · ' + modeLabel(mode));
   const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? name : `${name} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
@@ -1852,6 +1904,7 @@ function dailyCalendar() {
     h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => box.remove() }, t('back')),
       h('button', { class: 'btn primary', onClick: () => { const v = input.value; box.remove(); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void daily(v); } }, t('dailyOpen')))));
   document.body.append(box);
+  Gamepads.modal(box, () => box.remove(), box.firstElementChild as HTMLElement);
   input.focus();
 }
 
@@ -1876,6 +1929,8 @@ async function needPackGet(pz: PackPuzzle, need: { pack: string; title: string; 
   const note = h('p', { class: 'update-note' }, '⬇ ' + need.title + ' …');
   const box = h('div', { class: 'modal' }, h('div', { class: 'card' }, note));
   document.body.append(box);
+  // (a download runs to its end: back does nothing meanwhile)
+  Gamepads.modal(box, () => {}, box.firstElementChild as HTMLElement);
   try {
     await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, [sp], text => { note.textContent = '⬇ ' + need.title + ' · ' + text; }, ok.music);
     dailyNeeds.delete(pz.id);
@@ -1907,13 +1962,21 @@ function randomPuzzle() {
 
 /** design "random": every puzzle a new one, out of the designs the design list shows (each look once); its
  *  board graphics are loaded before the board is shown (else the plain numbers showed first and then popped) */
+let rolling = false;
 function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restore?: any, fresh = false) {
   // a board without a single filled cell is no puzzle (a stand-in): it would count as solved at once
   if (!lv.puzzles[index]?.rows.some(r => r.includes('#'))) { void message(t('dailyGone', { name: pickAny(pack.title, lang()) })); return; }
   if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
     const gs = designGroups();
     rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
-    if (rolled && !ctx.pcks.has(rolled.design.pack.id)) { void loadExtras(rolled.design.pack).then(() => playNow(pack, lv, index, back, restore, fresh)); return; }
+    if (rolled && !ctx.pcks.has(rolled.design.pack.id)) {
+      // (a second tap while the design loads starts nothing more; leaving meanwhile starts nothing at all)
+      if (rolling) return;
+      rolling = true;
+      const gen = navGen;
+      void loadExtras(rolled.design.pack).catch(() => {}).then(() => { rolling = false; if (gen === navGen) playNow(pack, lv, index, back, restore, fresh); });
+      return;
+    }
   }
   playNow(pack, lv, index, back, restore, fresh);
 }
@@ -2070,6 +2133,10 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   const decoder = board.variant?.letters ? decoderBar(board, () => { view.invalidate(); board.rec?.('n'); }) : null;
   if (decoder) tools.prepend(decoder);
   screen(h('div', { class: 'play side-bottom' + (settings.toolsRight ? ' tools-right' : '') + (palette || decoder ? ' colored' : '') }, top, boardWrap, tools));
+  // another screen replacing this one without its own buttons (a link, a daily that came back late): the board is
+  // kept and everything of the puzzle stops (no clock running on, no keys caught on other screens)
+  const leaveHere = () => { if (!finished) { if (board.elapsedMs > 0) keepBoard(); cleanup(); } };
+  leaveScreen = leaveHere;
   const colors = packColors(pack);
 
   // finished lines (all clue numbers greyed): a soft chime for each new one
@@ -2125,6 +2192,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     if (tool !== 'mark') lastTool = tool;
     markBtn.classList.toggle('on', tool === 'mark'); markBtn.setAttribute('aria-pressed', String(tool === 'mark'));
     toolBtn.classList.toggle('idle', tool === 'mark');
+    // (its name says which tool it is now)
+    toolBtn.setAttribute('aria-label', t(lastTool === 'cross' ? 'cross' : 'fill')); toolBtn.title = t(lastTool === 'cross' ? 'cross' : 'fill');
     if (toolBtn.classList.contains('crossing') !== (lastTool === 'cross')) {
       toolBtn.classList.add('swapping'); setTimeout(() => toolBtn.classList.remove('swapping'), 160);
     }
@@ -2265,6 +2334,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   window.addEventListener('pagehide', onLeave);
 
   function cleanup() {
+    window.clearTimeout(rouletteWait);
+    if (leaveScreen === leaveHere) leaveScreen = null;
     setPlayContext(null);
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onLeave);
@@ -2340,6 +2411,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   }
 
   // hint roulette at a fresh start: always on Easy, as set in the options on Normal, never on Hard
+  let rouletteWait = 0;
   if (!restore && rules !== 'free' && pz.width * pz.height > 25) {
     const ask = settings.hints; // asked on Easy too (the default), never on Hard
     const go = async () => {
@@ -2352,7 +2424,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
       view.invalidate(); updateInfo();
       last = performance.now(); running = true;
     };
-    if (ask === 'always') setTimeout(go, 350);
+    if (ask === 'always') rouletteWait = window.setTimeout(() => { rouletteWait = 0; if (!finished) void go(); }, 350);
     else if (ask === 'ask') { running = false; choose(t('useHints'), [[t('yes'), () => { go(); }], [t('no'), () => {}]]).then(() => { last = performance.now(); if (!view.spinning) running = true; }); }
   }
 
@@ -2451,7 +2523,8 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
     raf = requestAnimationFrame(loop);
   };
   if (under) loop();
-  function stop() { cancelAnimationFrame(raf); clearTimeout(musicTimer); }
+  function stop() { cancelAnimationFrame(raf); clearTimeout(musicTimer); if (leaveScreen === stop) leaveScreen = null; }
+  leaveScreen = stop;
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -2739,7 +2812,7 @@ function songTools(p: Pack, ref: string, all: Array<{ p: Pack; ref: string }>, a
 function songMenu() {
   const id = Snd.current();
   const i = id.indexOf('/');
-  const pack = i < 0 ? undefined : allPacks().find(p => p.id === id.slice(0, i));
+  const pack = i < 0 ? undefined : themePacks().find(p => p.id === id.slice(0, i));
   if (!pack) return;
   const ref = id.slice(i + 1);
   const key = trackKey(pack.id, ref);
@@ -2764,7 +2837,7 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
   const host = h('div', { class: 'st-games' });
   body.append(bar, host);
   const games = new Map<string, Array<{ p: Pack; ref: string }>>();
-  for (const p of allPacks()) for (const ref of songsOf(p.theme)) {
+  for (const p of themePacks()) for (const ref of songsOf(p.theme)) {
     const k = trackKey(p.id, ref);
     const l = games.get(k) ?? [];
     if (!l.some(x => x.p === p)) l.push({ p, ref });
@@ -2782,7 +2855,7 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
     buttons.length = 0;
     host.replaceChildren();
     const playing = Snd.current();
-    for (const p of allPacks()) {
+    for (const p of themePacks()) {
       const songs = songsOf(p.theme);
       if (!songs.length) continue;
       const several = new Set(songs.map(songPlatform)).size > 1;
@@ -2859,27 +2932,33 @@ function optionsScreen() {
   // a choice that redraws the options keeps the place on the page (it jumped back to the top)
   const redraw = () => {
     const top = document.querySelector<HTMLElement>('.screen')?.scrollTop ?? 0;
+    // (and the focus stays on the choice just made: keyboard and gamepad would start from "back" again)
+    const had = (document.activeElement as HTMLElement | null)?.dataset?.k;
     optionsScreen();
     const sc = document.querySelector<HTMLElement>('.screen');
     if (sc) sc.scrollTop = top;
+    if (had) document.querySelector<HTMLElement>(`[data-k="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
   };
   // games with the same design are offered once, as soon as their board graphics are compared
   void readDesigns().then(n => { if (n && document.querySelector('.design-pick select')) redraw(); });
   // switch, segmented choice and slider in one consistent style
   const toggle = (key: keyof typeof settings, after?: () => void) => {
-    const b = h('button', { class: 'switch' + (settings[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!settings[key]),
+    const b = h('button', { class: 'switch' + (settings[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!settings[key]), 'data-k': String(key),
       onClick: () => { (settings as any)[key] = !settings[key]; saveSettings(); b.classList.toggle('on', !!settings[key]); b.setAttribute('aria-checked', String(!!settings[key])); after?.(); } }, h('i'));
     return b;
   };
-  const seg = (key: keyof typeof settings, opts: Array<[string, string]>, after?: () => void) => h('div', { class: 'seg mini' }, ...opts.map(([v, l]) =>
-    h('button', { class: 'segbtn' + (String(settings[key]) === v ? ' on' : ''), onClick: () => { (settings as any)[key] = v; saveSettings(); after?.(); redraw(); } }, l)));
+  const seg = (key: keyof typeof settings, opts: Array<[string, string]>, after?: () => void) => h('div', { class: 'seg mini', role: 'group' }, ...opts.map(([v, l]) =>
+    h('button', { class: 'segbtn' + (String(settings[key]) === v ? ' on' : ''), 'aria-pressed': String(String(settings[key]) === v), 'data-k': `${String(key)}=${v}`, onClick: () => { (settings as any)[key] = v; saveSettings(); after?.(); redraw(); } }, l)));
   const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: settings.musicVolume, 'aria-label': t('volume'),
     onInput: (e: Event) => { settings.musicVolume = +(e.target as HTMLInputElement).value; saveSettings(); Snd.setVolume(settings.musicVolume); } });
   const langSel = h('select', { 'aria-label': t('language'), onChange: (e: Event) => { settings.lang = (e.target as HTMLSelectElement).value as any; saveSettings(); setLang((settings.lang || navigator.language.slice(0, 2)) as Lang); redraw(); } },
-    ...[['', 'Auto'], ...(Object.entries(LANG_NAMES) as Array<[string, string]>)].map(([v, l]) => h('option', { value: v, selected: (settings.lang ?? '') === v ? true : undefined },
-      // only English and German have all texts; the others change the games' titles and names
+    ...[['', t('langAuto')], ...(Object.entries(LANG_NAMES) as Array<[string, string]>)].map(([v, l]) => h('option', { value: v, selected: (settings.lang ?? '') === v ? true : undefined },
       v && !hasTexts(v as Lang) ? `${l} (${t('titlesOnly')})` : l)));
-  const row = (label: string, ctl: Node, note?: string) => h('div', { class: 'opt' }, h('div', { class: 'opt-label' }, h('span', {}, label), note ? h('small', {}, note) : null), ctl);
+  const row = (label: string, ctl: Node, note?: string) => {
+    // a switch or a group of choices is read out with its label (screen readers said only "switch, off")
+    if (ctl instanceof HTMLElement && !ctl.getAttribute('aria-label')) ctl.setAttribute('aria-label', label);
+    return h('div', { class: 'opt' }, h('div', { class: 'opt-label' }, h('span', {}, label), note ? h('small', {}, note) : null), ctl);
+  };
   const card = (title: string, ...rows: Array<Node | null>) => h('section', { class: 'opt-card' }, h('h2', {}, title), ...rows);
   screen(header(t('options'), home), h('div', { class: 'options' },
     h('div', { class: 'opt-links' },
@@ -2920,7 +2999,7 @@ function optionsScreen() {
       row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
       row(t('language'), langSel)),
     card(t('secSound'),
-      row(t('music'), toggle('music', () => settings.music ? menuMusic(null, true) : Snd.stop())),
+      row(t('music'), toggle('music', () => { if (settings.music) menuMusic(null, true); else Snd.stop(); redraw(); })),
       // the music's own settings only while it plays
       settings.music ? row(t('volume'), vol) : null,
       settings.music ? row(t('musicMode'), seg('musicMode', [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]])) : null,
@@ -3054,6 +3133,7 @@ function zoomView(src: HTMLElement) {
       h('button', { class: 'btn', onClick: () => by(1.5) }, '+'),
       h('button', { class: 'btn primary', onClick: () => m.remove() }, '✕')));
   document.body.append(m);
+  Gamepads.modal(m, () => m.remove(), m.querySelector('.zoom-bar') as HTMLElement);
   // start as big as fits
   requestAnimationFrame(() => { const r = stage.getBoundingClientRect(), w = img.naturalWidth || 160, hh = img.naturalHeight || 160; k = Math.max(1, Math.min(r.width / w, r.height / hh) * 0.95); apply(); });
 }

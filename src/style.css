@@ -12,10 +12,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { background: var(--surface); }
+body { background: var(--surface); color-scheme: light; } /* the page itself follows the system until the app picks its look */
 #app { height: 100%; display: flex; flex-direction: column;
   background: linear-gradient(160deg, var(--surface) 0%, var(--surface) 30%, var(--bg) 70%, var(--top) 100%); }
-.screen { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-top: var(--safe-t); padding-bottom: var(--safe-b); overflow: auto; }
+.screen { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-top: var(--safe-t); padding-bottom: var(--safe-b); overflow: auto;
+  /* full screen (installed web app on Android): keep clear of a camera cutout on the side in landscape */
+  padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 .screen > * { flex-shrink: 0; }
 
 /* ---------- plastic buttons ---------- */
@@ -106,7 +108,8 @@ button.logo:active { transform: scale(.98); }
 .mode.easy { background: linear-gradient(#6fd18f, var(--easy) 50%, #1f8a44); }
 .mode.normal { background: linear-gradient(#6cc8f5, var(--normal) 50%, #0f78b8); }
 .mode.free { background: linear-gradient(#b48be0, var(--free) 50%, #6b37a6); }
-.mode.daily { background: linear-gradient(#ffb766, var(--daily) 50%, #c96a0c); }
+.mode.daily { background: linear-gradient(#f09a3e, #d9740c 50%, #a95508); }
+.mode.daily, .mode.practice { text-shadow: 0 1px 2px rgba(0,0,0,.55); }
 .card { background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 1rem; box-shadow: 0 3px 0 var(--line); }
 .setup p { margin-top: 0; line-height: 1.45; font-weight: 600; }
 .fine { color: var(--muted); font-size: .82rem; text-align: center; line-height: 1.4; }
@@ -420,7 +423,7 @@ button.logo:active { transform: scale(.98); }
 .puzzle .excl { position: absolute; bottom: -2px; right: -2px; font-size: .55rem; font-weight: 900; color: #fff; background: var(--free); padding: 0 .3em; border-radius: 5px 0 5px 0; }
 .zipmusic { margin: 0; }
 .game-meta { display: flex; align-items: center; gap: .4rem; padding-left: .2rem; min-width: 0; }
-.game-meta small { padding-left: 0; }
+.game-meta small { padding-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game .game-icon { flex: none; width: 26px; height: 26px; image-rendering: pixelated; border-radius: 6px; border: 1.5px solid var(--line); background: var(--surface); }
 .folder-tabs .game-icon { position: static; width: 22px; height: 22px; border-width: 1.5px; border-radius: 5px; }
 
@@ -445,8 +448,9 @@ button.logo:active { transform: scale(.98); }
 /* four buttons (with the high scores): two rows of two, never one alone in a row */
 .home .menu.small:has(> :nth-child(4)), .home .menu.small:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
 .profile-chip { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
-.profile-chip .elo-line { font-size: .7rem; font-weight: 800; color: var(--accent); }
-.profile-chip .elo-line.prov { opacity: .75; }
+.profile-chip .elo-line { font-size: .72rem; font-weight: 800; color: var(--accent-dark); }
+body.dark .profile-chip .elo-line { color: #7cc7f2; }
+.profile-chip .elo-line.prov { opacity: .85; }
 .tex-inspect { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 .tex-row { display: flex; flex-direction: column; gap: .4rem; background: var(--surface); border: 2px solid var(--line); border-radius: 10px; padding: .6rem; }
 .tex-file { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
@@ -751,7 +755,7 @@ body.dark .player-card { border-color: #4a5563; }
 .fastest .medal { width: 1em; height: 1em; margin-left: .3em; vertical-align: -2px; display: inline-block; }
 
 /* practice: the games, and a running game's head (round, time) */
-.mode.practice { background: linear-gradient(#5fd6c4, #1fa58f 50%, #127a69); }
+.mode.practice { background: linear-gradient(#36b3a0, #168a77 50%, #0f6b5c); }
 .practice-list { display: flex; flex-direction: column; gap: .7rem; padding: .8rem; max-width: 640px; margin: 0 auto; width: 100%; box-sizing: border-box; }
 .practice-game { display: flex; align-items: center; gap: .8rem; text-align: left; padding: .8rem 1rem; }
 .pg-icon { font-size: 1.8rem; line-height: 1; width: 2.4rem; flex: none; text-align: center; }
@@ -1027,6 +1031,8 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .ms-normal { --ms: linear-gradient(#3a4552, #1d242c); }
 .ms-mega { --ms: linear-gradient(#ffa53a, #ff7a00); }
 .ms-color { --ms: conic-gradient(#e8433a, #f39a2c, #e8c21a, #3cb557, #1f9be0, #8a52c8, #e8433a); }
+/* white on yellow: a dark halo keeps the words readable on the rainbow */
+.mp-card.ms-color .mp-text { text-shadow: 0 0 3px rgba(0,0,0,.8), 0 1px 1px rgba(0,0,0,.7); }
 .ms-torus { --ms: linear-gradient(135deg, #17b39a, #5a4fcf); }
 .ms-sigma { --ms: linear-gradient(#4a8af0, #1f58c4); }
 .ms-shuffle { --ms: linear-gradient(#ec5aa6, #b9306f); }
@@ -1142,3 +1148,6 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .pack-add[open] > summary { display: none; }
 .pack-top .row { justify-content: center; }
 body.dark .swatch.letter.given, body.dark .swatch.letter.given:disabled { --sw: #c9d2db; --ink: #10151b; background: #c9d2db; color: #10151b; }
+
+/* dark mode: the section headings in a lighter blue (the dark accent is lost on dark panels) */
+body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark .ranking .me b, body.dark .score-table .me { color: #7cc7f2; }

@@ -113,7 +113,7 @@ export function replayHistory(solves: RatedSolve[]): Array<[string, number]> {
 /** what a result is worth in points: the effort (par time), ×medal, with a bonus for beating par */
 export function points(rows: string[], kind: RatedKind, medal: string | undefined, ms: number | undefined, par: number): number {
   if (!medal) return 0;
-  const base = RATING.basePoints * (1 + Math.log(Math.max(RATING.pointsParMin, parOf(rows)) / RATING.pointsParMin));
+  const base = RATING.basePoints * (1 + Math.log(Math.max(RATING.pointsParMin, parOf(rows, kind === 'torus') / (kind === 'torus' ? RATING.parTorus : 1)) / RATING.pointsParMin));
   const speed = ms === undefined ? 0 : Math.max(0, Math.min(1, 1 - ms / 1000 / Math.max(1, par))) * RATING.speedBonus;
   return Math.round(base * (RATING.medal[medal] ?? 1) * (1 + speed) * (isMega(kind) ? RATING.megaPoints : kind === 'torus' ? RATING.torusPoints : typeof kind === 'string' && VARIANT_PAR[kind] ? 1 + (VARIANT_PAR[kind] - 1) * 0.8 : 1));
 }

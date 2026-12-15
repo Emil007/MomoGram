@@ -12,6 +12,8 @@ let current: Lang = 'en';
 
 export function setLang(l: Lang) {
   current = l;
+  // (screen readers read the page in its language)
+  if (typeof document !== 'undefined') document.documentElement.lang = l;
   // "_textOrder" in a language file: which languages the games' own texts (puzzle names …) are shown in, in order
   setTextOrder((tables[l]?._textOrder ?? 'en,ja').split(',').map(x => x.trim()).filter(Boolean));
 }

@@ -97,7 +97,7 @@ export function tutorialScreen(back: () => void, lesson: Lesson = 'basic') {
   }, h('span', {}, String(board.colorsLeft()[k] || '✓'))))); };
   function setTool(tool: 'fill' | 'cross') {
     view.tool = tool;
-    toolBtn.classList.toggle('crossing', tool === 'cross');
+    toolBtn.classList.toggle('crossing', tool === 'cross'); toolBtn.title = t(tool); toolBtn.setAttribute('aria-label', t(tool));
     drawPalette();
   }
   function check() {
@@ -245,7 +245,7 @@ export function techniqueScreen(back: () => void, kind: Technique = 'advanced') 
   let tool: 'fill' | 'cross' = 'fill', color = 0;
   const ro = new ResizeObserver(() => { if (view && (wrap.clientWidth !== view.width || wrap.clientHeight !== view.height)) view.resize(wrap.clientWidth, wrap.clientHeight); });
   const leave = () => { ro.disconnect(); view?.destroy(); back(); };
-  function setTool(x: 'fill' | 'cross') { tool = x; if (view) view.tool = x; toolBtn.classList.toggle('crossing', x === 'cross'); drawPalette(); }
+  function setTool(x: 'fill' | 'cross') { tool = x; if (view) view.tool = x; toolBtn.classList.toggle('crossing', x === 'cross'); toolBtn.title = t(x); toolBtn.setAttribute('aria-label', t(x)); drawPalette(); }
   function drawPalette() {
     const cp = board?.color;
     if (!cp) { palette.replaceChildren(); toolBtn.style.removeProperty('--tf'); return; }

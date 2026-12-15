@@ -1,3 +1,4 @@
+import { Gamepads } from './input';
 // Debug reports: a small, almost hidden button in the pause menu and at the bottom of the options. It gathers what is
 // needed to understand a problem (the app and device, settings, the puzzle and its board, the last moves, the music,
 // the last errors and server calls) with a screenshot, and sends it to the server with what the player writes about
@@ -130,6 +131,7 @@ export async function reportsDialog() {
   const list = h('div', { class: 'debug-list' }, '…');
   box.append(h('div', { class: 'card' }, h('h2', {}, '🐞 ' + t('debugReports')), list, h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => box.remove() }, t('back')))));
   document.body.append(box);
+  Gamepads.modal(box, () => box.remove(), box.firstElementChild as HTMLElement);
   const draw = async () => {
     let rs: Sync.ReportInfo[] = [];
     try { rs = await Sync.reports(); } catch (e) { list.textContent = '✕ ' + ((e as Error).message || e); return; }
