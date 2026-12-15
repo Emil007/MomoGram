@@ -105,7 +105,7 @@ registerSetImporter({
     for (const g of groups) {
       const sel = [...special.entries()]
         .filter(([v]) => v.match(new RegExp(`^sp_puzzle${g.prefix}\\d{2}$`)))
-        .sort((a, b) => a[0].localeCompare(b[0]));
+        .sort((a, b) => a[0].localeCompare(b[0], 'en'));
       sel.forEach(([v, rows], i) => {
         push(v, rows, `${g.tag}-${i + 1}`);
       });

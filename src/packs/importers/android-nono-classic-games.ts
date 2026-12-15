@@ -231,6 +231,7 @@ function pngRgba(d: Uint8Array): { w: number; h: number; rgba: ArrayBuffer } | n
 }
 // minimal zlib inflate via the repo's approach (the eyes importer used fflate's unzlibSync)
 import { unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 function inflatePng(d: Uint8Array, w: number, h: number, bpp: number): { w: number; h: number; rgba: ArrayBuffer } | null {
   const idats: Uint8Array[] = [];
   let o = 8;
@@ -420,7 +421,7 @@ export function textureFormatOf(o: UObject): number {
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 

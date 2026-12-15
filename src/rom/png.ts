@@ -29,7 +29,8 @@ export function decodePng(d: Uint8Array): Rgba | null {
     const all = new Uint8Array(idat.reduce((a, b) => a + b.length, 0));
     let at = 0;
     for (const b of idat) { all.set(b, at); at += b.length; }
-    raw = unzlibSync(all);
+    // the image can't need more than its scanlines (interlaced: a little more): a bigger stream is cut there
+    raw = unzlibSync(all, { out: new Uint8Array(2 * h * (1 + Math.ceil((w * chans * depth) / 8)) + 1024) });
   } catch { return null; }
   const out = new Uint8Array(w * h * 4);
   const bpp = Math.max(1, (chans * depth) >> 3);

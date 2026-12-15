@@ -98,6 +98,8 @@ function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColo
   if (p.board) {
     const board: Record<string, string | number | boolean | string[]> = { ...p.board };
     for (const k of Object.keys(board)) {
+      // (a pack's JSON may carry "__proto__" as a key: never copied over)
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') { delete board[k]; continue; }
       const v = board[k];
       if (Array.isArray(v)) { board[k] = v.map(x => typeof x === 'string' ? (safeColor(x, '') || '#000000') : x); continue; }
       if (typeof v === 'string' && BOARD_COLOR.has(k)) {

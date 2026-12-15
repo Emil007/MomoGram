@@ -144,10 +144,13 @@ export function lz11(d: Uint8Array): Uint8Array {
         else if (a >> 4 === 0) { len = (((a & 15) << 4) | (d[p + 1] >> 4)) + 0x11; disp = (((d[p + 1] & 15) << 8) | d[p + 2]) + 1; p += 3; }
         else if (a >> 4 === 1) { len = (((a & 15) << 12) | (d[p + 1] << 4) | (d[p + 2] >> 4)) + 0x111; disp = (((d[p + 2] & 15) << 8) | d[p + 3]) + 1; p += 4; }
         else { len = (a >> 4) + 1; disp = (((a & 15) << 8) | d[p + 1]) + 1; p += 2; }
+        if (disp > o) throw new Error('LZ11 data is not readable.'); // reaches back before the start
         for (let k = 0; k < len && o < n; k++, o++) out[o] = out[o - disp];
       } else out[o++] = d[p++];
     }
   }
+  // the input ended before the output was whole: damaged (zeros in place of the rest would make a wrong picture)
+  if (o < n || p > d.length) throw new Error('LZ11 data is cut off.');
   return out;
 }
 

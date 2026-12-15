@@ -50,6 +50,7 @@ import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, PackIcon, makeIcon } from '../format';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -125,7 +126,7 @@ export function rowsOf(rec: Uint8Array, w: number, h: number): string[] {
 
 /** full dump of one zip into entries (what the UI's unzipAll does). */
 export function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d }));
 }
 

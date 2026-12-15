@@ -307,7 +307,9 @@ export class Board {
   private letterDomains(): Domains | undefined {
     const L = this.variant?.letters;
     if (!L) return undefined;
-    const any = Array.from({ length: Math.max(this.w, this.h) }, (_, i) => i + 1);
+    // a letter without a length can't have one that a given letter or another noted letter has (letters differ)
+    const used = new Set<number>([...L.len.filter((_, i) => L.given[i]), ...this.decoder.values()]);
+    const any = Array.from({ length: Math.max(this.w, this.h) }, (_, i) => i + 1).filter(l => !used.has(l));
     return id => (L.given[id] ? [L.len[id]] : this.decoder.has(id) ? [this.decoder.get(id)!] : any);
   }
   /** Enigma: the player notes a length for a letter (0 clears it) */

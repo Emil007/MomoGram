@@ -470,8 +470,10 @@ export function solveLines(v: Variant, grid: Uint8Array, doms?: Array<Set<number
 
 /** the starting lengths of Enigma's letters: a given letter its own, the others any a line of the puzzle can hold */
 export function letterDomains(v: Variant): Array<Set<number>> {
-  const max = Math.max(v.w, v.h);
-  return v.letters!.len.map((l, i) => (v.letters!.given[i] ? new Set([l]) : new Set(Array.from({ length: max }, (_, k) => k + 1))));
+  const max = Math.max(v.w, v.h), L = v.letters!;
+  // different letters are different lengths: a given letter's length is no other letter's (a player sees that at once)
+  const taken = new Set(L.len.filter((_, i) => L.given[i]));
+  return L.len.map((l, i) => (L.given[i] ? new Set([l]) : new Set(Array.from({ length: max }, (_, k) => k + 1).filter(k => !taken.has(k)))));
 }
 
 /** a puzzle as the mode shows it can be solved line by line (Enigma: with its code still to find) */

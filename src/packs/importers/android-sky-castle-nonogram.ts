@@ -56,6 +56,7 @@ import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { readBundle, readSerialized, textAsset, UObject } from '../../rom/unity';
 import { textureSize } from '../../rom/unity-texture';
 import { unzipSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -120,7 +121,7 @@ function unityDataHasMarkers(bundle: Uint8Array): boolean {
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 
@@ -133,7 +134,7 @@ export function entriesOf(data: Uint8Array, depth = 0): Entry[] {
   // a multi-APK XAPK: the base APK is the one carrying the Unity bundle
   const apks = entries.filter(e => /\.apk$/i.test(e.name));
   const withBundle = apks.filter(e => {
-    try { return Object.keys(unzipSync(e.data)).some(k => /(?:^|\/)data\.unity3d$/i.test(k)); } catch { return false; }
+    try { return Object.keys(unzipSafe(e.data)).some(k => /(?:^|\/)data\.unity3d$/i.test(k)); } catch { return false; }
   }).sort((a, b) => b.data.length - a.data.length);
   const inner = withBundle[0] ?? apks.sort((a, b) => b.data.length - a.data.length)[0];
   if (inner) {

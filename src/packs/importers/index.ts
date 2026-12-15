@@ -1,7 +1,7 @@
 // Pack creation: identify a game file the user owns and read its puzzles into a MomoGram pack.
 // Every other file in this folder is one import method and registers itself; all.ts (written by build.mjs)
 // loads them. To support a new game, add its details to the file of the method it uses, or add a new file.
-import { Pack, scansOf, packProblem } from '../format';
+import { Pack, scansOf, packProblem, fileMark, ScanStamp } from '../format';
 
 export interface ImportResult { file: string; ok: boolean; packs: Pack[]; message: string }
 
@@ -88,17 +88,20 @@ export function packCodes(): Record<string, string> {
 export function importerVersion(name: string): number { return ([...importers, ...setImporters].find(i => i.name === name)?.version ?? 1); }
 
 /** which importer (and version) read a pack, from which file: lets a later import of the same file be skipped */
-function stamp(packs: Pack[], imp: { name: string; version?: number }, file: string, size: number) {
+function stamp(packs: Pack[], imp: { name: string; version?: number }, file: string, size: number, fp?: string) {
   const id = file.replace(/\\/g, '/');
-  for (const p of packs) { delete p.source.scan; p.source.scans = [{ by: imp.name, v: imp.version ?? 1, file: id, size }]; }
+  for (const p of packs) { delete p.source.scan; p.source.scans = [{ by: imp.name, v: imp.version ?? 1, file: id, size, ...(fp ? { fp } : {}) }]; }
 }
 
 /** a file read before by the same version of its importer: nothing new can come out of it.
  *  A newer stamp is not final — the importer in this build is what gets to read the file. */
-export function alreadyRead(packs: Pack[], file: string, size: number): Pack | null {
+export function alreadyRead(packs: Pack[], file: string, size: number, data?: Uint8Array): Pack | null {
   const id = file.replace(/\\/g, '/').replace(/\/$/, '');
   const base = id.split('/').pop() ?? id;
-  return packs.find(p => scansOf(p).some(s => (s.file === id || s.file === base) && s.size === size && s.v === importerVersion(s.by))) ?? null;
+  // the same name and size isn't enough (two regions' dumps): where the stamp has a fingerprint, it must match too
+  let fp: string | undefined;
+  const same = (s: ScanStamp) => !s.fp || !data || s.fp === (fp ??= fileMark(data));
+  return packs.find(p => scansOf(p).some(s => (s.file === id || s.file === base) && s.size === size && s.v === importerVersion(s.by) && same(s))) ?? null;
 }
 
 /** '' / '.' is a game sitting at the top of the pick, not a prefix of every path in the folder */
@@ -197,20 +200,24 @@ export function is3dsEncrypted(d: Uint8Array): boolean | null {
 }
 
 export async function importGameFile(name: string, data: Uint8Array): Promise<ImportResult> {
+  // an importer that recognises the file but fails on it doesn't end the search: a broader one may have claimed a
+  // file that is another's (its error is told only if no importer reads it)
+  let first: ImportResult | null = null;
   for (const imp of importers) {
     let ok = false;
     try { ok = !!(await imp.detect(data, name)); } catch { ok = false; }
     if (!ok) continue;
     try {
       const { packs, problems } = checked(await imp.read(data, name));
-      if (!packs.length && problems.length) return { file: name, ok: false, packs: [], message: `${imp.name}: ${problems.join('; ')}` };
-      stamp(packs, imp, name, data.length);
+      if (!packs.length && problems.length) { first ??= { file: name, ok: false, packs: [], message: `${imp.name}: ${problems.join('; ')}` }; continue; }
+      stamp(packs, imp, name, data.length, fileMark(data));
       if (packs.length) return { file: name, ok: true, packs, message: imp.name + (problems.length ? ` (${problems.join('; ')})` : '') };
     } catch (e: any) {
       if (e instanceof ImportCancelled) return { file: name, ok: false, packs: [], message: 'cancelled' };
-      return { file: name, ok: false, packs: [], message: `${imp.name}: ${e.message || e}` };
+      first ??= { file: name, ok: false, packs: [], message: `${imp.name}: ${e.message || e}` };
     }
   }
+  if (first) return first;
   if (/\.(cia|3ds|cci|cxi)$/i.test(name) && is3dsEncrypted(data)) return { file: name, ok: false, packs: [], message: 'encrypted' };
   return { file: name, ok: false, packs: [], message: 'unsupported' };
 }

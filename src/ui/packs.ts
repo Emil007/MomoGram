@@ -1,11 +1,11 @@
 // Pack manager: the installed packs, adding games and pack files, exporting .momopack files, and the packs on the
 // MomoGram server (download, update, upload).
-import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack } from '../packs/format';
+import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack, matchPuzzles } from '../packs/format';
 import { readEntries, momopackOf, momopackName, packRev, newRev } from '../packs/io';
 import { keepTorusMarks, TORUS_GEN } from '../game/torus-check';
 import { checkPackModes, modesReady } from '../game/mode-check';
 import { importFileSet, setImportAsk } from '../packs/importers/index';
-import { storage } from '../store';
+import { storage, rekeyPuzzles } from '../store';
 import { t, lang } from '../i18n';
 import { h, pickFiles, serverError } from '../app';
 import { confirmBox, message } from './dialog';
@@ -345,7 +345,7 @@ export function openPackManager(pm: PM) {
       try { entries = await filesToEntries({ name: f.name, file: f }); }
       catch (e: any) { li.textContent = f.name + ': ✕ ' + (e.message || e); continue; }
       const r = await readEntries(entries, lang(), t, pm.packs());
-      made.push(...r.made); fromPackFiles += r.fromPackFiles;
+      made.push(...await askPackFiles(r, pm.packs())); fromPackFiles += r.fromPackFiles;
       li.textContent = f.name + ': ' + (r.msgs.join(' · ') || '✕ ' + t('unsupported'));
     }
     if (made.length) {
@@ -398,9 +398,10 @@ export function openPackManager(pm: PM) {
       const line = h('li', {}, n + ' … ');
       results.insertBefore(line, progress);
       try {
-        const r = await readEntries(await filesToEntries({ name: f.name, file: f }), lang(), t, pm.packs());
+        const r = await readEntries(await filesToEntries({ name: n, file: f }), lang(), t, pm.packs());
+        const ok = await askPackFiles(r, pm.packs());
         let same: string[] = [];
-        if (r.made.length) { same = await addPacks(r.made); count(r.made); }
+        if (ok.length) { same = await addPacks(ok); count(ok); }
         line.textContent = n + ': ' + (same.length && same.length === r.made.length ? '= ' + t('noNewData') : r.msgs.join(' · ') || '✕ ' + t('unsupported'));
       } catch (e: any) { line.textContent = n + ': ✕ ' + (e.message || e); }
     }
@@ -514,7 +515,15 @@ export async function fetchServerPacks(pm: Pick<PM, 'packs' | 'setPacks'>, sps: 
       // a pack from the server keeps its revision (old uploads without one count as 1)
       for (const p of made) if (p.rev === undefined && sps[i].meta?.rev) p.rev = sps[i].meta.rev;
       if (made.length) {
-        const stored = await storePacks(pm.packs(), made);
+        // the server's copy replaces this device's (merging would keep this device's ids, and the same puzzle would
+        // have other ids on other devices and in the daily): progress moves to the server's ids, by picture
+        for (const p of made) {
+          const mine = pm.packs().find(x => x.id === p.id);
+          if (!mine) continue;
+          const match = matchPuzzles(p.levels.flatMap(l => l.puzzles), mine.levels.flatMap(l => l.puzzles));
+          rekeyPuzzles(p.id, new Map([...match].map(([local, server]) => [local.id, server.id])));
+        }
+        const stored = await storePacks(pm.packs().filter(x => !made.some(m => m.id === x.id)), made);
         // a download that brought nothing new (this device already had the same content) still takes the
         // server's revision, else the pack is offered as an update again and again
         const rev = sps[i].meta?.rev ?? 1;
@@ -641,6 +650,18 @@ function keepAwake(): () => void {
   const again = () => { if (!document.hidden) take(); };
   take(); document.addEventListener('visibilitychange', again);
   return () => { done = true; document.removeEventListener('visibilitychange', again); lock?.release?.().catch(() => {}); };
+}
+
+/**
+ * Packs from pack files (.momopack, someone else's export) with the id of a game installed here would be merged
+ * into it (its music, pictures and puzzles): only if the player says so. Returns what may be stored.
+ */
+export async function askPackFiles(r: { made: Pack[]; packFiles: Pack[] }, installed: Pack[]): Promise<Pack[]> {
+  const clash = r.packFiles.filter(p => installed.some(x => x.id === p.id));
+  if (!clash.length) return r.made;
+  const names = [...new Set(clash.map(p => pickAny(p.title, lang())))].join(', ');
+  if (await confirmBox(t('packFileMerge', { list: names }), t('packFileMergeYes'))) return r.made;
+  return r.made.filter(p => !clash.includes(p));
 }
 
 export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pack[]> {

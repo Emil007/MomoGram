@@ -1,12 +1,13 @@
 /** Checks the clue variants (game/variants.ts): the line engine against brute force, and that every 4×4 / 5×5 puzzle
  *  a mode accepts has exactly one picture with its clues. node tools/variant-selftest.mjs */
 import * as esbuild from 'esbuild';
-import { writeFileSync, unlinkSync } from 'fs';
+import { unlinkSync } from 'fs';
+import { tmpdir } from 'os';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'tools', '_variants_bundle.mjs');
-await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent' });
+const out = join(tmpdir(), `momogram-variants-${process.pid}.mjs`);
+await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', absWorkingDir: root });
 const V = await import(pathToFileURL(out).href);
 unlinkSync(out);
 let bad = 0;
@@ -42,28 +43,47 @@ for (let t = 0; t < 3000; t++) {
     if (any !== res.feasible || (any && (cf.join() !== Array.from(res.canFill).join() || ce.join() !== Array.from(res.canEmpty).join()))) { bad++; if (bad < 5) console.log('line mismatch', r, cells, sol); }
   }
 }
-// 2) accepted 3×4 puzzles: exactly one picture fits the clues as shown (Enigma: with the code to find)
+// 2) accepted puzzles: exactly one picture fits the clues as shown (Enigma: with the code to find, and the given
+// letters' lengths shown). 3×4 for every mode; 5×3 for Zebra too (it needs lines with three blocks)
 const toks = v => JSON.stringify([v.rowTok, v.colTok]);
-const W = 4, H = 3, all = [];
-for (let m = 1; m < 1 << (W * H); m++) all.push(Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ((m >> (y * W + x)) & 1 ? '#' : '.')).join('')));
+// Enigma: letters are named by a code from the picture; the pattern of letters, and the length behind each
+const enigma = v => {
+  const map = new Map(), lens = [];
+  const pattern = JSON.stringify([v.rowTok, v.colTok].map(a => a.map(l => l.map(tk => {
+    if (tk.s !== 'e') return tk.v;
+    if (!map.has(tk.v)) { map.set(tk.v, map.size); lens.push(v.letters.len[v.letters.name.indexOf(tk.v)]); }
+    return map.get(tk.v);
+  }))));
+  return { pattern, lens };
+};
 let tried = 0; const acc = {};
-for (let t = 0; t < 120; t++) {
-  const rows = all[Math.floor(rnd() * all.length)];
-  for (const mode of ['g', 's', 'z', 'j', 'd', 'e']) {
-    const data = V.variantCheck(mode, rows);
-    if (data === null) continue;
-    acc[mode] = (acc[mode] ?? 0) + 1;
-    const key = toks(V.buildVariant(mode, rows, data));
-    let count = 0;
-    for (const r2 of all) {
-      const v2 = V.buildVariant(mode, r2, mode === 'e' ? '' : data);
-      // Enigma: letters are named by a code from the picture; compare the pattern of letters instead
-      if (mode === 'e') { const norm = v => { const map = new Map(); return JSON.stringify([v.rowTok, v.colTok].map(a => a.map(l => l.map(tk => tk.s === 'e' ? (map.has(tk.v) ? map.get(tk.v) : (map.set(tk.v, map.size), map.get(tk.v))) : tk.v)))); };
-        if (norm(v2) === norm(V.buildVariant(mode, rows, ''))) { if (!data || JSON.stringify(V.runsOf ? 0 : 0) === '0') count++; } continue; }
-      if (toks(v2) === key) count++;
+for (const [W, H, modes, n] of [[4, 3, ['g', 's', 'z', 'j', 'd', 'e'], 120], [5, 3, ['z'], 150], [5, 3, ['e'], 20]]) {
+  const all = [];
+  for (let m = 1; m < 1 << (W * H); m++) all.push(Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => ((m >> (y * W + x)) & 1 ? '#' : '.')).join('')));
+  for (let t = 0; t < n; t++) {
+    // (5×3: pictures with a row of three blocks, so Zebra has something to show)
+    const rows = W === 5 ? (() => { let r; do r = all[Math.floor(rnd() * all.length)]; while (!r.some(x => x === '#.#.#')); return r; })() : all[Math.floor(rnd() * all.length)];
+    for (const mode of modes) {
+      const data = V.variantCheck(mode, rows);
+      if (data === null) continue;
+      acc[mode + (W === 5 ? '5x3' : '')] = (acc[mode + (W === 5 ? '5x3' : '')] ?? 0) + 1;
+      const key = toks(V.buildVariant(mode, rows, data));
+      const mine = mode === 'e' ? enigma(V.buildVariant(mode, rows, '')) : null;
+      const given = new Set(mode === 'e' && data ? data.split(',').map(Number) : []);
+      let count = 0;
+      for (const r2 of all) {
+        if (mode === 'e') {
+          const o = enigma(V.buildVariant(mode, r2, ''));
+          if (o.pattern !== mine.pattern) continue;
+          // a given letter shows its length: a picture with another length there looks different
+          if (mine.lens.every((l, i) => !given.has(l) || o.lens[i] === l)) count++;
+          continue;
+        }
+        if (toks(V.buildVariant(mode, r2, data)) === key) count++;
+      }
+      tried++;
+      if (count !== 1) { bad++; if (bad < 10) console.log('not unique', mode, rows, data, count); }
     }
-    tried++;
-    if (count !== 1 && !(mode === 'e' && data)) { bad++; if (bad < 10) console.log('not unique', mode, rows, data, count); }
   }
 }
 // 3) the starter puzzles per mode, with the time it takes

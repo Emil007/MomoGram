@@ -89,7 +89,7 @@ export function lzma(src: Uint8Array, outSize: number): Uint8Array {
         else dist = (dist + ((direct(bits - 4) << 4) >>> 0) + reverse(align, 0, 4)) >>> 0;
         rep0 = dist;
       }
-      if (rep0 === 0xffffffff) break; // end marker
+      if (rep0 === 0xffffffff) { if (pos < outSize) throw new Error('LZMA data is cut off.'); break; } // end marker
     }
     l += 2;
     // a match reaching back before the start of the output: the data is damaged

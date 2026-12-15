@@ -57,6 +57,7 @@ import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { numberedLevels, maybePackage, apkRoot, apkRel } from './android';
 import { unzipSync, unzlibSync, inflateSync } from 'fflate';
 import { readBundle, readSerialized, textAsset } from '../../rom/unity';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -79,7 +80,7 @@ export function hasManifestPackage(entries: Entry[]): boolean {
 
 /** full dump of one zip into entries (what the UI's unzipAll does) */
 export function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data as any);
+  const files = unzipSafe(data as any);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 

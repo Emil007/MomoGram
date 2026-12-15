@@ -71,6 +71,7 @@ import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { numberedLevels, maybePackage, apkRoot, apkRel, splitGzipMembers } from './android';
 import { unzipSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -102,7 +103,7 @@ export function looksLike(entries: Entry[]): boolean {
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 

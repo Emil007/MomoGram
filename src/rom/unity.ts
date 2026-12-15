@@ -38,7 +38,7 @@ class R {
   o = 0;
   constructor(public d: Uint8Array, public le = false) {}
   get dv() { return new DataView(this.d.buffer, this.d.byteOffset, this.d.byteLength); }
-  u8() { return this.d[this.o++]; }
+  u8() { if (this.o >= this.d.length) throw new Error('Unity file is cut off.'); return this.d[this.o++]; }
   u16() { const v = this.dv.getUint16(this.o, this.le); this.o += 2; return v; }
   i16() { const v = this.dv.getInt16(this.o, this.le); this.o += 2; return v; }
   u32() { const v = this.dv.getUint32(this.o, this.le); this.o += 4; return v; }
@@ -48,7 +48,7 @@ class R {
   u64() { const v = Number(this.dv.getBigUint64(this.o, this.le)); this.o += 8; return v; }
   i64() { const v = Number(this.dv.getBigInt64(this.o, this.le)); this.o += 8; return v; }
   cstr() { const e = this.d.indexOf(0, this.o); if (e < 0) throw new Error('Unity file is cut off (a name has no end).'); const s = new TextDecoder().decode(this.d.subarray(this.o, e)); this.o = e + 1; return s; }
-  bytes(n: number) { const b = this.d.subarray(this.o, this.o + n); this.o += n; return b; }
+  bytes(n: number) { if (!(n >= 0) || this.o + n > this.d.length) throw new Error('Unity file is cut off.'); const b = this.d.subarray(this.o, this.o + n); this.o += n; return b; }
   align(n = 4) { this.o = (this.o + n - 1) & ~(n - 1); }
   str() { const n = this.u32(); const s = new TextDecoder().decode(this.bytes(n)); this.align(); return s; }
 }
@@ -64,6 +64,7 @@ export function readBundle(d: Uint8Array): Map<string, Uint8Array> {
   if (version >= 7) r.align(16);
   let infoAt = r.o;
   if (flags & 0x80) infoAt = d.length - cSize; else r.o += cSize;
+  if (infoAt < 0 || infoAt + cSize > d.length) throw new Error('Unity bundle directory is not readable.');
   const unpack = (b: Uint8Array, kind: number, size: number) => {
     if (kind === 0) return b;
     if (kind === 2 || kind === 3) return lz4(b, size);
@@ -189,6 +190,10 @@ export function readTyped(o: UObject): Record<string, any> | null {
         const arr = ks[0], data = kids(arr)[1];
         const count = r.i32();
         const t = nodes[data].type;
+        // the count comes from the file: every element takes at least a byte (an element of no bytes, a struct
+        // without fields, gets a fixed cap), so a damaged count can't make millions of them
+        const empty = !prim(t) && !kids(data).length && t !== 'string' && t !== 'TypelessData';
+        if (count < 0 || count > 1e6 || (!empty && count > r.d.length - r.o)) throw new Error('Unity array is not readable.');
         if (t === 'UInt8' || t === 'char') v = r.bytes(count).slice();
         else { v = []; for (let j = 0; j < count; j++) v.push(read(data)); }
         if (aligned(arr)) r.align();

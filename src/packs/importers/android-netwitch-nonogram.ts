@@ -49,6 +49,7 @@ import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { unzipSync, unzlibSync } from 'fflate';
 import { readSerialized } from '../../rom/unity';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -828,7 +829,7 @@ function paeth(a: number, b: number, c: number) {
 // unzip / recursive container unwrap
 // ———————————————————————————————————————————————————————————————————————
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 

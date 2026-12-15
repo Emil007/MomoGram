@@ -164,7 +164,7 @@ const MODE_TITLE: Record<Level['mode'], { title: string; group: string; id: stri
 // ---- container unwrapping (same family as the other Android importers) ----
 
 export function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 
@@ -354,6 +354,7 @@ function paeth(a: number, b: number, c: number) {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 import { inflateSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 /** byte-substring test on typed arrays. */
 export function containsBytes(hay: Uint8Array, needle: Uint8Array): boolean {

@@ -15,6 +15,7 @@ const u32 = (d: Uint8Array, o: number) => (d[o] | (d[o + 1] << 8) | (d[o + 2] <<
 /** Backwards LZ ("BLZ") used for ARM9 and overlays. */
 export function blzDecompress(src: Uint8Array): Uint8Array {
   const n = src.length;
+  if (n < 8) throw new Error('BLZ data is cut off.');
   const footer = u32(src, n - 8);
   const extra = u32(src, n - 4);
   const headerLen = footer >>> 24;
@@ -25,6 +26,8 @@ export function blzDecompress(src: Uint8Array): Uint8Array {
   let inPos = n - headerLen;
   let outPos = n + extra;
   const end = n - compLen;
+  // a footer that doesn't fit the data: damaged (it would read before the start)
+  if (headerLen > n || end < 0) throw new Error('BLZ data is not readable.');
   while (inPos > end) {
     let flags = out[--inPos];
     for (let i = 0; i < 8 && inPos > end; i++, flags <<= 1) {
@@ -33,11 +36,13 @@ export function blzDecompress(src: Uint8Array): Uint8Array {
         const b2 = out[--inPos];
         const len = (b1 >> 4) + 3;
         const disp = (((b1 & 0x0f) << 8) | b2) + 3;
+        if (outPos - len < 0 || outPos - 1 + disp >= out.length) throw new Error('BLZ data is not readable.');
         for (let j = 0; j < len; j++) {
           outPos--;
           out[outPos] = out[outPos + disp];
         }
       } else {
+        if (outPos <= 0) throw new Error('BLZ data is not readable.');
         out[--outPos] = out[--inPos];
       }
     }
@@ -118,8 +123,9 @@ export class NdsRom {
   }
 
   file(id: number): Uint8Array {
-    const [s, e] = this.fat[id];
-    return this.data.subarray(s, e);
+    const f = this.fat[id];
+    if (!f) throw new Error(`DS file ${id} is not in the ROM.`);
+    return this.data.subarray(f[0], f[1]);
   }
 
   fileByName(name: string): Uint8Array | null {
@@ -158,7 +164,8 @@ export class NdsRom {
     const d = this.data;
     const off = u32(d, 0x50), size = u32(d, 0x54);
     const out: Overlay[] = [];
-    for (let i = 0; i < size / 32; i++) {
+    // (the table's size from the header: only entries inside the ROM, and no game has hundreds of overlays)
+    for (let i = 0; i < size / 32 && i < 512 && off + i * 32 + 32 <= d.length; i++) {
       const e = off + i * 32;
       const id = u32(d, e), ram = u32(d, e + 4), fileId = u32(d, e + 0x18), flags = u32(d, e + 0x1c);
       let data = this.file(fileId).slice();

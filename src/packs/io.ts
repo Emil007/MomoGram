@@ -29,27 +29,15 @@ export async function momopackOf(p: Pack): Promise<Uint8Array> {
   return makeZip(entries);
 }
 
-export interface ReadResult { made: Pack[]; msgs: string[]; fromPackFiles: number }
+export interface ReadResult { made: Pack[]; msgs: string[]; fromPackFiles: number; /** the packs that came from pack files (not read from a game here) */ packFiles: Pack[] }
 
 /** an export zip holds .momopack files; deeper nesting than this is ignored */
 const MOMOPACK_NEST = 3;
 
-/**
- * What's in a set of files (already taken out of an archive): MomoGram packs (pack.json + assets/), with their
- * files, and games. .momopack files inside are opened too (an "export all" zip holds one per pack).
- */
-
-export async function readEntries(entries: Array<{ name: string; data: Uint8Array }>, lang: Lang, t: (k: string) => string, known: Pack[] = [], depth = 0): Promise<ReadResult> {
-  const out: ReadResult = { made: [], msgs: [], fromPackFiles: 0 };
+/** the packs in a set of files: every pack.json with the assets/ beside it */
+function readPackFiles(entries: Array<{ name: string; data: Uint8Array }>, lang: Lang): { made: Pack[]; msgs: string[]; used: Set<string> } {
+  const out = { made: [] as Pack[], msgs: [] as string[] };
   const count = (p: Pack) => p.levels.reduce((a, l) => a + l.puzzles.length, 0);
-  entries = entries.filter(e => !/\.(url|txt|nfo|jpg|png|md)$/i.test(e.name) && !/(^|\/)(__MACOSX|\.)/.test(e.name));
-  for (const e of entries.filter(e => /\.momopack$/i.test(e.name))) {
-    if (depth >= MOMOPACK_NEST) { out.msgs.push(`✕ ${e.name}`); continue; }
-    let inner: Array<{ name: string; data: Uint8Array }>;
-    try { inner = unzipAll(e.data); } catch { out.msgs.push(`✕ ${e.name}`); continue; }
-    const r = await readEntries(inner, lang, t, known, depth + 1);
-    out.made.push(...r.made); out.msgs.push(...r.msgs); out.fromPackFiles += r.fromPackFiles;
-  }
   const used = new Set<string>();
   for (const e of entries) {
     if (!/(^|\/)pack\.json$/i.test(e.name)) continue;
@@ -71,9 +59,35 @@ export async function readEntries(entries: Array<{ name: string; data: Uint8Arra
       assets.push({ name: rel, data: x.data });
     }
     if (assets.length) p.assets = assets;
-    out.made.push(p); out.fromPackFiles++;
+    out.made.push(p);
     out.msgs.push(`✓ ${pickAny(p.title, lang)} (${count(p)})`);
   }
+  return { ...out, used };
+}
+
+/**
+ * What's in a set of files (already taken out of an archive): MomoGram packs (pack.json + assets/), with their
+ * files, and games. .momopack files inside are opened too (an "export all" zip holds one per pack).
+ */
+export async function readEntries(entries: Array<{ name: string; data: Uint8Array }>, lang: Lang, t: (k: string) => string, known: Pack[] = [], depth = 0): Promise<ReadResult> {
+  const out: ReadResult = { made: [], msgs: [], fromPackFiles: 0, packFiles: [] };
+  const count = (p: Pack) => p.levels.reduce((a, l) => a + l.puzzles.length, 0);
+  // (system clutter goes; pictures and texts only where games are looked for: a pack's assets/ may hold such files)
+  entries = entries.filter(e => !/(^|\/)(__MACOSX|\.)/.test(e.name));
+  const all = entries;
+  for (const e of entries.filter(e => /\.momopack$/i.test(e.name))) {
+    if (depth >= MOMOPACK_NEST) { out.msgs.push(`✕ ${e.name}`); continue; }
+    let inner: Array<{ name: string; data: Uint8Array }>;
+    try { inner = unzipAll(e.data); } catch { out.msgs.push(`✕ ${e.name}`); continue; }
+    // a .momopack is pack.json and its assets/, nothing else: nothing in it is read as a game (a file from someone
+    // else must not run through every importer, or bring in more packs than the one it says it is)
+    const r = readPackFiles(inner.filter(x => x.name === 'pack.json' || x.name.startsWith('assets/')), lang);
+    out.made.push(...r.made); out.msgs.push(...r.msgs); out.fromPackFiles += r.made.length; out.packFiles.push(...r.made);
+  }
+  const r = readPackFiles(all, lang);
+  out.made.push(...r.made); out.msgs.push(...r.msgs); out.fromPackFiles += r.made.length; out.packFiles.push(...r.made);
+  const used = r.used;
+  entries = entries.filter(e => !used.has(e.name) && !/\.(url|txt|nfo|jpg|png|md)$/i.test(e.name));
   // games that are folders (Switch): handed over as a whole
   const byName = new Map(entries.map(e => [e.name, e]));
   const sets = await importFileSet({
@@ -93,7 +107,7 @@ export async function readEntries(entries: Array<{ name: string; data: Uint8Arra
   for (const e of entries) {
     if (used.has(e.name) || /\.(json|momopack)$/i.test(e.name)) continue;
     // read before by the same version of its importer: nothing new can come out of it
-    const seen = alreadyRead(known, e.name, e.data.length);
+    const seen = alreadyRead(known, e.name, e.data.length, e.data);
     if (seen) { out.msgs.push(`= ${pickAny(seen.title, lang)}: ${t('upToDate')}`); continue; }
     const r = await importGameFile(e.name, e.data);
     if (r.ok) {

@@ -20,6 +20,7 @@ export class Zip {
     const d = this.data, o = e.local;
     if (o + 30 > d.length || d[o] !== 0x50 || d[o + 1] !== 0x4b || d[o + 2] !== 3 || d[o + 3] !== 4) return undefined;
     const at = o + 30 + (d[o + 26] | d[o + 27] << 8) + (d[o + 28] | d[o + 29] << 8);
+    if (at + e.csize > d.length) return undefined; // cut off
     const raw = d.subarray(at, at + e.csize);
     if (e.method === 0) return raw;
     if (e.method !== 8) return undefined;

@@ -50,6 +50,7 @@ import { Pack, PackLevel, PackPuzzle, makeIcon } from '../format';
 import { addMusic, maybePackage, apkRoot, apkRel } from './android';
 import { cocosRaw } from '../../rom/cocos';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 const CHAPTER_RE = /^assets\/assets\/level([1-9][0-9])\/config\.([0-9a-f]{5})\.json$/i;
 const BIN_RE = /^assets\/assets\/level([1-9][0-9])\/native\/[0-9a-f]{2}\/[0-9a-f-]{36}\.([0-9a-f]{5})\.bin$/i;
@@ -105,7 +106,7 @@ export function decodeChapter(d: number[]): Array<{ size: number; cells: number[
 
 /** full dump of one zip into entries (what the UI's unzipAll does) */
 export function unzipAll(data: Uint8Array): Array<{ name: string; data: Uint8Array }> {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d }));
 }
 

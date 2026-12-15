@@ -18,12 +18,12 @@ import { modesReady, MODE_LETTER, CHECKS } from './game/mode-check';
 import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
 import { buildVariant, Variant, VMode } from './game/variants';
-import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
+import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind, parFactor } from './game/rating';
 import { choose, confirmBox, confirmDownload, askText, message, panel } from './ui/dialog';
 export { choose };
 import { t, tFor, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
-import { openPackManager, storePacks, filesToEntries, fetchServerPacks, checkPackUpdates, updateDot } from './ui/packs';
+import { openPackManager, storePacks, filesToEntries, fetchServerPacks, checkPackUpdates, updateDot, askPackFiles } from './ui/packs';
 import * as Sync from './sync';
 import { Audio as Snd } from './audio';
 import { packSave, unpackSave, download } from './util/files';
@@ -193,7 +193,7 @@ export async function boot() {
 async function addGameFiles(files: Array<{ name: string; data: Uint8Array }>): Promise<Pack[]> {
   const found: Pack[] = [];
   for (const f of files) {
-    try { found.push(...(await readEntries(await filesToEntries(f), lang(), t, ctx.packs)).made); }
+    try { const r = await readEntries(await filesToEntries(f), lang(), t, ctx.packs); found.push(...await askPackFiles(r, ctx.packs)); }
     catch (e) { console.warn('import', f.name, e); }
   }
   if (found.length) { ctx.packs = await storePacks(ctx.packs, found); packsChanged(); }
@@ -1801,6 +1801,8 @@ function dailyToGames() {
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** daily puzzles whose game isn't on this device: puzzle id → the server pack it is in */
 const dailyNeeds = new Map<string, { pack: string; title: string; update?: boolean }>();
+/** a daily puzzle's par time as the server worked it out (before the mode's factor): for puzzles not here yet */
+const serverPar = new Map<string, number>();
 /** extra points for a daily puzzle solved on its day, by size */
 /** a daily puzzle solved on its day: this share of its points once more, on the bonus account */
 export const DAILY_BONUS = 0.5;
@@ -1866,6 +1868,7 @@ async function dailyNow(date: string, gen: number) {
         // the game isn't here, or this copy of it doesn't have the puzzle (an older version): it is downloaded first.
         // Never played from the empty stand-in board (that would count as solved at once).
         if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title, update: !!mine }); else dailyNeeds.delete(id);
+        if (typeof e.par === 'number') serverPar.set(id, e.par);
         // the picture: from this device's copy of the game; until it is downloaded an empty board of its size
         const w = e.w ?? (e.rows ? Math.max(...e.rows.map(r => r.length)) : z?.width ?? (sz.size || 20)), hgt = e.h ?? e.rows?.length ?? z?.height ?? w;
         const rows = z?.rows ?? e.rows ?? Array.from({ length: hgt }, () => '.'.repeat(w));
@@ -1876,6 +1879,7 @@ async function dailyNow(date: string, gen: number) {
     } catch (e) { console.warn('daily from the server', e); }
   }
   const local = !levels.length;
+
   if (local) {
     // without a server (or offline): drawn from this device's games
     const rand = rng(seed), seen = new Set<string>();
@@ -1887,7 +1891,8 @@ async function dailyNow(date: string, gen: number) {
   // each size from the easiest to the hardest (by par time, in this mode); puzzles of a game this device doesn't have
   // yet (difficulty unknown until it is downloaded) come last
   const kind = modeOf('x' + sfx);
-  const rank = (z: PackPuzzle) => (dailyNeeds.has(z.id) ? Infinity : puzzleRating(z.rows, kind).par);
+  // (a puzzle not here yet: by the par time the server worked out from the pack's numbers, before the mode's factor)
+  const rank = (z: PackPuzzle) => (dailyNeeds.has(z.id) ? (serverPar.has(z.id) ? serverPar.get(z.id)! * parFactor(kind) : Infinity) : puzzleRating(z.rows, kind).par);
   levels = levels.map(l => ({ ...l, puzzles: [...l.puzzles].sort((a, b) => rank(a) - rank(b) || 0) }));
   // coloured pictures of the games the puzzles come from (only those, not every game in the library)
   const from = new Set(levels.flatMap(l => l.puzzles.map(z => z.origin?.slice(0, z.origin.indexOf('/')))).filter((x): x is string => !!x));

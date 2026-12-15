@@ -68,7 +68,10 @@ function parOf(rows: string[], torus = false): number {
   return v;
 }
 
-/** a puzzle's PixELO opponent and par time (seconds) */
+/** a mode's factor on the par time (Mega, the clue variants; Torus has its own passes in parOf) */
+export const parFactor = (kind: RatedKind) => (isMega(kind) ? RATING.parMega : 1) * (typeof kind === 'string' ? VARIANT_PAR[kind] ?? 1 : 1);
+/** a puzzle's PixELO opponent and par time (seconds). (server/api.php dailyPar works the base out the same way,
+ *  from the numbers the import keeps: change both together) */
 export function puzzleRating(rows: string[], kind: RatedKind): { pr: number; par: number } {
   return { pr: RATING.opponent, par: Math.round(parOf(rows, kind === 'torus') * (isMega(kind) ? RATING.parMega : 1) * (typeof kind === 'string' ? VARIANT_PAR[kind] ?? 1 : 1)) };
 }

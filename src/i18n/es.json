@@ -615,5 +615,7 @@
  "edNoImage": "No es una imagen que se pueda abrir.",
  "upNewer": "No se ha subido, el servidor ya tiene una versión más nueva: {list}. Descárgala para tenerla.",
  "upTheirs": "No se ha subido, otra persona puso estos packs en el servidor (solo esa persona o el admin pueden reemplazarlos): {list}",
- "err.future": "La versión de este pack está en el futuro (el reloj del dispositivo que lo creó está mal). Vuelve a leer el juego en un dispositivo con la hora correcta."
+ "err.future": "La versión de este pack está en el futuro (el reloj del dispositivo que lo creó está mal). Vuelve a leer el juego en un dispositivo con la hora correcta.",
+ "packFileMerge": "Estos juegos ya están instalados: {list}. ¿Unir los packs del archivo con ellos (se añaden música, imágenes y puzles, tu progreso se mantiene)?",
+ "packFileMergeYes": "Unir"
 }

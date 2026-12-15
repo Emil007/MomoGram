@@ -2,7 +2,7 @@
 import { setColorAssist } from './game/color';
 import { replayHistory, replay, RATING } from './game/rating';
 import type { Pack } from './packs/format';
-import { compressAsset, decompressAsset, sha1 } from './util/files';
+import { compressAsset, decompressAsset, sha1, StoredAsset } from './util/files';
 import type { BoardSnapshot } from './game/board';
 
 const DB = 'momogram';
@@ -53,11 +53,11 @@ async function linkAssets(): Promise<number> {
   const keys = await tx<IDBValidKey[]>('assets', 'readonly', s => s.getAllKeys());
   let saved = 0;
   for (const k of keys.map(String).filter(k => !k.startsWith('@'))) {
-    const v = await tx<Uint8Array | string | undefined>('assets', 'readonly', s => s.get(k));
-    if (!(v instanceof Uint8Array)) continue;
+    const v = await tx<StoredAsset | string | undefined>('assets', 'readonly', s => s.get(k));
+    if (!v || typeof v === 'string') continue;
     const raw = decompressAsset(v), ref = '@' + await sha1(raw);
     const had = await tx<IDBValidKey | undefined>('assets', 'readonly', s => s.getKey(ref)) !== undefined;
-    if (had) saved += v.length;
+    if (had) saved += raw.length;
     await new Promise<void>((res, rej) => {
       const t = d.transaction('assets', 'readwrite'), s = t.objectStore('assets');
       if (!had) s.put(v, ref);
@@ -88,14 +88,14 @@ export const storage = {
     await tx('assets', 'readwrite', s => s.put(ref, packId + '/' + name));
   },
   loadAsset: async (packId: string, name: string) => {
-    let d = await tx<Uint8Array | string | undefined>('assets', 'readonly', s => s.get(packId + '/' + name));
-    if (typeof d === 'string') d = await tx<Uint8Array | undefined>('assets', 'readonly', s => s.get(d as string));
-    return d && decompressAsset(d);
+    let d = await tx<StoredAsset | string | undefined>('assets', 'readonly', s => s.get(packId + '/' + name));
+    if (typeof d === 'string') d = await tx<StoredAsset | undefined>('assets', 'readonly', s => s.get(d as string));
+    return d ? decompressAsset(d) : undefined;
   },
   /** a stored file by its content hash (any pack's), or undefined */
   loadBlob: async (sha1hex: string) => {
-    const d = await tx<Uint8Array | undefined>('assets', 'readonly', s => s.get('@' + sha1hex));
-    return d && decompressAsset(d);
+    const d = await tx<StoredAsset | undefined>('assets', 'readonly', s => s.get('@' + sha1hex));
+    return d ? decompressAsset(d) : undefined;
   },
   /** a downloaded file kept by its hash before its pack is stored (an interrupted download resumes from there);
    *  "~dl/<hash>" keeps it from being swept until dropDownloads() */
@@ -506,6 +506,42 @@ export function rekeyPackProgress(oldId: string, newId: string) {
   }
   if (boardsChanged) storeBoards(boards);
   if (any) persist([newId]);
+}
+
+/**
+ * Puzzles of a pack that got other ids (a download from the server replaces this device's copy, and the server's
+ * copy numbers some pictures differently): their progress and saved boards move along, in every mode.
+ */
+export function rekeyPuzzles(packId: string, ids: Map<string, string>) {
+  if (![...ids].some(([a, b]) => a !== b)) return;
+  loadActive();
+  const pre = packId + '/';
+  const moved: Array<[string, PuzzleProgress]> = [];
+  for (const [k, v] of Object.entries(progress)) {
+    if (!k.startsWith(pre)) continue;
+    const rest = k.slice(pre.length), at = rest.search(MODE_SUFFIX_RE), pz = at < 0 ? rest : rest.slice(0, at), sfx = at < 0 ? '' : rest.slice(at);
+    const to = ids.get(pz);
+    if (to === undefined || to === pz) continue;
+    moved.push([pre + to + sfx, v]);
+    delete progress[k];
+  }
+  // (all taken out first: two pictures that swapped ids don't overwrite each other)
+  for (const [k, v] of moved) progress[k] = bestOf(progress[k], v);
+  const boards = loadBoards();
+  let boardsChanged = false;
+  for (const [k, v] of Object.entries(boards)) {
+    const parts = k.split('|');
+    if (parts[0] !== packId) continue;
+    const at = parts[2].search(MODE_SUFFIX_RE), pz = at < 0 ? parts[2] : parts[2].slice(0, at), sfx = at < 0 ? '' : parts[2].slice(at);
+    const to = ids.get(pz);
+    if (to === undefined || to === pz) continue;
+    const nk = `${parts[0]}|${parts[1]}|${to}${sfx}`;
+    delete boards[k];
+    boards[nk] = { q: v.q ? { ...v.q, puzzleId: to + sfx } : null, saved: v.saved };
+    boardsChanged = true;
+  }
+  if (boardsChanged) storeBoards(boards);
+  if (moved.length) persist([packId]);
 }
 
 export function getProgress(packId: string, puzzleId: string): PuzzleProgress {

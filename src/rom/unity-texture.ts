@@ -22,6 +22,7 @@ import { UObject } from './unity';
 /** Parse the first field of any Unity object: its m_Name string. */
 export function objectName(o: UObject): string | null {
   const d = o.data;
+  if (d.length < 4) return null;
   const len = new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(0, true);
   if (!(len > 0 && len < 200 && 4 + len <= d.length)) return null;
   return new TextDecoder().decode(d.subarray(4, 4 + len));
@@ -35,6 +36,7 @@ export function objectName(o: UObject): string | null {
  */
 export function textureSize(o: UObject): { w: number; h: number; format: number; complete?: number } | null {
   const d = o.data;
+  if (d.length < 4) return null;
   const nameLen = new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(0, true);
   if (!(nameLen > 0 && nameLen < 200)) return null;
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);

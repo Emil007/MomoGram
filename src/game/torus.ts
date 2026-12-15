@@ -91,6 +91,8 @@ function linear(c: Uint8Array, n: number, cl: number[], canF: Uint8Array, canE: 
  * that fit the cells known so far. `cells` (unknown 0 / filled 1 / empty 2) is not changed; the result is a new
  * line, or null when nothing fits.
  */
+/** work done by torusLine (counted, not timed: a check must decide the same on every device) */
+let work = 0;
 export function torusLine(cells: ArrayLike<number>, clue: number[]): Uint8Array | null {
   const n = cells.length, out = Uint8Array.from(cells as ArrayLike<number>, v => (v === F ? F : v === E ? E : U));
   const sum = clue.reduce((a, b) => a + b, 0);
@@ -108,6 +110,7 @@ export function torusLine(cells: ArrayLike<number>, clue: number[]): Uint8Array 
   for (let e = known >= 0 ? known : 0; e < n; e++) {
     if (out[e] === F) continue;
     for (let t = 0; t < n - 1; t++) lin[t] = out[(e + 1 + t) % n];
+    work += rot.length * n * (clue.length + 1);
     for (const r of rot) if (linear(lin, n - 1, r, canF, canE, e + 1, n)) { any = true; canE[e] = 1; }
     if (known >= 0) break;
   }
@@ -134,9 +137,13 @@ export function torusClues(rows: string[]): { rows: number[][]; cols: number[][]
  * Solves a picture as a torus puzzle line by line (no guessing). `ok`: the numbers lead to the whole picture (so it
  * has one solution and is played in Torus mode). `steps`: lines looked at until then, a measure of the work.
  */
+/** the most work a check may take (some seconds): a 50×50 needs an eighth of it, but a huge picture
+ *  from a foreign pack ends as "not for Torus" instead of keeping the import busy for minutes */
+export const TORUS_WORK = 3e8;
 export function torusCheck(rows: string[]): { ok: boolean; steps: number; passes: number } {
   const h = rows.length, w = rows[0]?.length ?? 0;
   if (!w || !h || rows.some(r => r.length !== w)) return { ok: false, steps: 0, passes: 0 };
+  work = 0;
   const cl = torusClues(rows);
   const g = new Uint8Array(w * h);
   const dr = new Uint8Array(h).fill(1), dc = new Uint8Array(w).fill(1);
@@ -149,7 +156,7 @@ export function torusCheck(rows: string[]): { ok: boolean; steps: number; passes
       dr[y] = 0; steps++;
       for (let x = 0; x < w; x++) row[x] = g[y * w + x];
       const r = torusLine(row, cl.rows[y]);
-      if (!r) return { ok: false, steps, passes };
+      if (!r || work > TORUS_WORK) return { ok: false, steps, passes };
       for (let x = 0; x < w; x++) if (r[x] !== g[y * w + x]) { g[y * w + x] = r[x]; dc[x] = 1; changed = true; }
     }
     for (let x = 0; x < w; x++) {
@@ -157,7 +164,7 @@ export function torusCheck(rows: string[]): { ok: boolean; steps: number; passes
       dc[x] = 0; steps++;
       for (let y = 0; y < h; y++) col[y] = g[y * w + x];
       const r = torusLine(col, cl.cols[x]);
-      if (!r) return { ok: false, steps, passes };
+      if (!r || work > TORUS_WORK) return { ok: false, steps, passes };
       for (let y = 0; y < h; y++) if (r[y] !== g[y * w + x]) { g[y * w + x] = r[y]; dr[y] = 1; changed = true; }
     }
   }

@@ -55,6 +55,7 @@ import { unzipSync, unzlibSync, inflateSync } from 'fflate';
 import { readBundle, readSerialized, textAsset } from '../../rom/unity';
 import { objectName, textureSize } from '../../rom/unity-texture';
 import { puzzleScore } from '../../game/difficulty';
+import { unzipSafe } from '../../util/files';
 
 type Entry = { name: string; data: Uint8Array };
 
@@ -129,7 +130,7 @@ function countMaps(xml: string): number {
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 

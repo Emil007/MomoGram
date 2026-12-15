@@ -250,7 +250,7 @@ async function packOf(data: Uint8Array, files: GameFiles, root: string, allFiles
     const level = get(bySize, sz);
     level.puzzles.push({ id: pid.toLowerCase(), width: w, height: h, rows, name });
   }
-  const levels = [...bySize.values()].sort((a, b) => a.puzzles.length - b.puzzles.length || a.id.localeCompare(b.id));
+  const levels = [...bySize.values()].sort((a, b) => a.puzzles.length - b.puzzles.length || a.id.localeCompare(b.id, 'en'));
   if (!levels.length) throw new Error('No puzzles found.');
 
   const music = await gameMusic(allFiles ?? files, allRoot ?? root);

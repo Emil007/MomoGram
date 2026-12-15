@@ -60,6 +60,7 @@ import { Pack, PackLevel, PackPuzzle, makeIcon, rowsFromBits } from '../format';
 import { addMusic, maybePackage, apkRoot, apkRel } from './android';
 import { cocosRaw } from '../../rom/cocos';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 const LVL_RE = /^assets\/assets\/([0-9]{2,4})\/config\.[0-9a-f]{5}\.json$/i;
 const BIN_RE = /^assets\/assets\/([0-9]{2,4})\/native\/[0-9a-f]{2}\/([0-9a-f-]{36})\.([0-9a-f]{5})\.bin$/i;
@@ -115,7 +116,7 @@ export function decodeLevel(d: Uint8Array): Array<{ size: number; diff: number; 
 
 /** full dump of one zip into entries (what the UI's unzipAll does) */
 export function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d }));
 }
 

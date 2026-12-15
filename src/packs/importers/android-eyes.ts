@@ -130,7 +130,7 @@ function objectNameOf(o: { classId: number; data: Uint8Array; le: boolean }): st
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 
@@ -441,6 +441,7 @@ function paeth(a: number, b: number, c: number) {
 }
 // zlib/raw inflate via fflate
 import { unzlibSync as unzlibRaw, inflateSync as inflateRaw } from 'fflate';
+import { unzipSafe } from '../../util/files';
 
 function bundleFromEntries(entries: Entry[]): Uint8Array | null {
   let e = entries.find(x => /^assets\/bin\/Data\/data\.unity3d$/i.test(x.name));

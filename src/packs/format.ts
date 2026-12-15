@@ -57,6 +57,10 @@ export interface PackPuzzle {
   modes?: string;
   /** the clue variants' data per mode letter (game/variants.ts buildVariant): lines shown plain, hidden numbers, … */
   mx?: Record<string, string>;
+  /** how hard the picture is, as measured on import (game/mode-check.ts puzzleModes): [line-solver passes, 1 when
+   *  lines alone solve it, torus-solver passes (Torus puzzles only)]. Raw numbers: the par times are worked out from
+   *  them by the app and the server (a new formula needs no new import) */
+  dr?: number[];
 }
 
 export interface PackLevel {
@@ -134,13 +138,21 @@ export function makeIcon(w: number, h: number, px: Uint8Array): PackIcon {
 /** Binary file belonging to a pack (music), kept in IndexedDB and written next to the pack in zip exports. */
 export interface PackAsset { name: string; data: Uint8Array }
 
-export interface ScanStamp { by: string; v: number; file: string; size: number }
+export interface ScanStamp { by: string; v: number; file: string; size: number; /** a quick fingerprint of the file's content (fileMark) */ fp?: string }
+/** a quick fingerprint of a file: its first and last 64 KB (two dumps of one size, e.g. two regions, differ there) */
+export function fileMark(d: Uint8Array): string {
+  let a = 0x811c9dc5, b = 0x9e3779b1 ^ d.length;
+  const step = (c: number) => { a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x5bd1e995) >>> 0; };
+  for (let i = 0, n = Math.min(d.length, 65536); i < n; i++) step(d[i]);
+  for (let i = Math.max(65536, d.length - 65536); i < d.length; i++) step(d[i]);
+  return a.toString(36) + b.toString(36);
+}
 /** the files a pack was read from (older packs only remember the last one) */
 export function scansOf(p: Pack): ScanStamp[] { return p.source.scans ?? (p.source.scan ? [p.source.scan] : []); }
 /** both lists of files, one entry per file (the newer importer version wins) */
 export function joinScans(a: ScanStamp[], b: ScanStamp[]): ScanStamp[] {
   const m = new Map<string, ScanStamp>();
-  for (const s of [...a, ...b]) { const k = s.file + '|' + s.size, o = m.get(k); if (!o || s.v >= o.v) m.set(k, s); }
+  for (const s of [...a, ...b]) { const k = s.file + '|' + s.size + '|' + (s.fp ?? ''), o = m.get(k); if (!o || s.v >= o.v) m.set(k, s); }
   return [...m.values()];
 }
 
@@ -192,20 +204,35 @@ export function validatePack(p: any): p is Pack { return packProblem(p) === null
  */
 export function packProblem(p: any): string | null {
   const obj = (x: any) => !!x && typeof x === 'object' && !Array.isArray(x);
+  // texts (titles, names) are { language: text }: only strings, of a sane length (sorting and drawing a pack list
+  // would throw on anything else, and the pack could then not even be deleted)
+  const clean = (t: any, max: number) => { if (obj(t)) for (const [k, v] of Object.entries(t)) if (k.length > 12 || typeof v !== 'string' || v.length > max || /[\u0000-\u0008\u000e-\u001f]/.test(v)) delete t[k]; };
+  const text = (t: any, max: number) => obj(t) && Object.keys(t).length <= 40 && Object.entries(t).every(([k, v]) => k.length <= 12 && typeof v === 'string' && v.length <= max);
+  // ids go into keys like "pack/puzzle@mode" and "pack|level|puzzle": no separators, no control characters
+  const idOk = (x: any) => typeof x === 'string' && x.length > 0 && x.length <= 100 && !/[|\u0000-\u001f\u007f]/.test(x) && !MODE_END.test(x);
   if (!obj(p) || p.format !== 'momogram-pack' || p.version !== 1) return 'not a MomoGram pack';
-  if (typeof p.id !== 'string' || !p.id) return 'no id';
-  if (!obj(p.title)) return 'no title';
+  // (a pack id also goes into "pack/puzzle" and "pack#design")
+  if (!idOk(p.id) || /[/#]/.test(p.id)) return 'no id';
+  if (!text(p.title, 200) || !Object.keys(p.title).length) return 'no title';
   if (!obj(p.source)) return 'no source';
-  if (!Array.isArray(p.levels)) return 'no levels';
+  if (!Array.isArray(p.levels) || p.levels.length > 5000) return 'no levels';
+  let cells = 0;
   // (two puzzles with the same id are not refused: they share their progress, which an importer may mean)
   for (const l of p.levels) {
     if (!obj(l) || !Array.isArray(l.puzzles)) return 'a broken level';
+    if (l.id !== undefined && (typeof l.id !== 'string' || l.id.length > 100 || l.id.includes('|'))) return 'a broken level';
+    if (l.title !== undefined) { clean(l.title, 200); if (!obj(l.title)) return 'a broken level'; }
     for (const z of l.puzzles) {
       if (!obj(z)) return 'a broken puzzle';
-      if (typeof z.id !== 'string' || !z.id) return 'a puzzle without id';
+      if (!idOk(z.id)) return 'a puzzle without id';
+      // a puzzle's name that isn't one (an importer read past its end) is left out, the puzzle stays
+      if (z.name !== undefined) { clean(z.name, 200); if (!obj(z.name) || !Object.keys(z.name).length) delete z.name; }
       // coerce after a JSON round-trip (some hosts have re-encoded numbers as strings)
       const w = Number(z.width), h = Number(z.height);
       if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) return `puzzle ${z.id}: no size`;
+      // no game has pictures this big; checking one (Torus, the variants) would take minutes
+      if (w > PUZZLE_SIDE || h > PUZZLE_SIDE || w * h > PUZZLE_CELLS) return `puzzle ${z.id}: too big`;
+      if ((cells += w * h) > 50_000_000) return 'too many puzzles';
       z.width = w; z.height = h;
       if (!Array.isArray(z.rows) || z.rows.length !== h) return `puzzle ${z.id}: rows do not match its size`;
       if (z.rows.some((r: string) => typeof r !== 'string' || r.length !== w)) return `puzzle ${z.id}: rows do not match its size`;
@@ -213,6 +240,9 @@ export function packProblem(p: any): string | null {
   }
   return null;
 }
+/** the biggest picture a pack may hold (a side, and all its cells) */
+export const PUZZLE_SIDE = 200, PUZZLE_CELLS = 100_000;
+const MODE_END = /@(mega|color|torus|sigma|shuffle|zebra|joker|duo|enigma)$/;
 
 /** the order in which languages are tried for a puzzle's or game's own texts (set by the interface language) */
 let textOrder: string[] = ['en', 'ja'];
@@ -225,6 +255,24 @@ export function pickText(t: Text | undefined, lang: Lang, fallback = ''): string
 }
 
 /** Combine regional versions of the same game: same pack id → one pack with every language's names. */
+/**
+ * Which puzzle of `b` is which of `a`, by picture (the same picture twice, in two levels: by id first, then in
+ * order). Returns b's puzzle → a's.
+ */
+export function matchPuzzles(a: PackPuzzle[], b: PackPuzzle[]): Map<PackPuzzle, PackPuzzle> {
+  const byRows = new Map<string, PackPuzzle[]>();
+  for (const p of a) { const k = p.rows.join('/'); byRows.set(k, [...(byRows.get(k) ?? []), p]); }
+  const matched = new Map<PackPuzzle, PackPuzzle>();
+  const used = new Set<PackPuzzle>();
+  for (const pass of [0, 1]) for (const p of b) {
+    if (matched.has(p)) continue;
+    const c = (byRows.get(p.rows.join('/')) ?? []).filter(q => !used.has(q));
+    const q = pass === 0 ? c.find(q => q.id === p.id) : c[0];
+    if (q) { matched.set(p, q); used.add(q); }
+  }
+  return matched;
+}
+
 export function mergePacks(a: Pack, b: Pack): Pack {
   const { assets: aa, ...aj } = a;
   const out: Pack = JSON.parse(JSON.stringify(aj));
@@ -245,29 +293,17 @@ export function mergePacks(a: Pack, b: Pack): Pack {
   // puzzles are matched by their pattern, not their id: regions number some puzzles differently and some
   // puzzles exist in one region only
   const all = out.levels.flatMap(l => l.puzzles);
-  // a game can have the same picture twice (in two levels): such puzzles are matched by id first, then in order
-  const byRows = new Map<string, PackPuzzle[]>();
-  for (const p of all) byRows.set(p.rows.join('/'), [...(byRows.get(p.rows.join('/')) ?? []), p]);
-  const matched = new Map<PackPuzzle, PackPuzzle>(); // b's puzzle → out's
-  const used = new Set<PackPuzzle>();
-  const bAll = b.levels.flatMap(l => l.puzzles);
-  for (const pass of [0, 1]) for (const p of bAll) {
-    if (matched.has(p)) continue;
-    const c = (byRows.get(p.rows.join('/')) ?? []).filter(q => !used.has(q));
-    const q = pass === 0 ? c.find(q => q.id === p.id) : c[0];
-    if (q) { matched.set(p, q); used.add(q); }
-  }
-  // a puzzle both versions have keeps the id of the other version (b: the copy stored so far), so progress saved
-  // under it stays (a game read again, another region or the Switch release of a 3DS game numbers it differently)
+  const matched = matchPuzzles(all, b.levels.flatMap(l => l.puzzles)); // b's puzzle → out's
+  // The ids of b (the copy stored so far) never change: progress is saved under them. A puzzle both versions have
+  // takes b's id (a game read again, another region or the Switch release of a 3DS game numbers it differently);
+  // a new puzzle whose id b already uses for another picture gets a new one (never b's exclusive puzzle).
   const keep = new Map<PackPuzzle, string>();
-  for (const [p, q] of matched) if (q.id !== p.id) keep.set(q, p.id);
-  if (keep.size) {
-    const taken = new Set([...keep.values()]);
-    for (const q of all) {
-      if (keep.has(q)) q.id = keep.get(q)!;
-      else if (taken.has(q.id)) { let n = 2; while (taken.has(`${q.id}~${n}`)) n++; q.id = `${q.id}~${n}`; }
-      taken.add(q.id);
-    }
+  for (const [p, q] of matched) keep.set(q, p.id);
+  const taken = new Set(b.levels.flatMap(l => l.puzzles.map(p => p.id)));
+  for (const q of all) {
+    if (keep.has(q)) { q.id = keep.get(q)!; continue; }
+    if (taken.has(q.id)) { let n = 2; while (taken.has(`${q.id}~${n}`)) n++; q.id = `${q.id}~${n}`; }
+    taken.add(q.id);
   }
   const ids = new Set(all.map(p => p.id));
   const region = b.source.region || 'other';

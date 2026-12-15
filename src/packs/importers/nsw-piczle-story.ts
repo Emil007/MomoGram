@@ -181,7 +181,7 @@ function pack(id: string, title: string, accent: string, raws: Raw[]): Pack {
     if (r.name) puz.name = r.name;
     l.puzzles.push(puz);
   }
-  const levels = [...bySize.values()].sort((a, b) => a.puzzles.length - b.puzzles.length || a.id.localeCompare(b.id));
+  const levels = [...bySize.values()].sort((a, b) => a.puzzles.length - b.puzzles.length || a.id.localeCompare(b.id, 'en'));
   if (!levels.length) throw new Error('No puzzles found.');
   return {
     format: 'momogram-pack', version: 1, id,
@@ -276,6 +276,8 @@ registerSetImporter({
         const f = fs(d, p);
         if (!f) break;
         if (/^[01]{20,}$/.test(f.s)) break; // next record's grid
+        // a length that runs into the next record (Rune Factory: control bytes, then its grid): not a title
+        if (f.s.length > 200 || /[\u0000-\u001f]|[01]{20,}/.test(f.s)) break;
         const v = f.s.trim();
         if (v && v !== '-') title[LANGS[col]] = v;
         p = f.next; col++;

@@ -8,7 +8,7 @@
 // Needs Node 20+ and `npm install` in the repository. .7z and .rar archives need 7-Zip on the PATH (7z, 7za or 7zz;
 // on Windows also its usual install folder); .zip needs nothing. The mode checks run on the CPU (one worker per
 // core, minus one); a GPU would not help them (they are branching searches, not number crunching).
-import { mkdirSync, readFileSync, writeFileSync, statSync, readdirSync, rmSync, mkdtempSync, existsSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync, mkdtempSync, existsSync } from 'fs';
 import { basename, dirname, join, relative, resolve, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { tmpdir, cpus } from 'os';
@@ -55,26 +55,45 @@ writeFileSync(workerFile, `import { parentPort } from 'worker_threads';
 const C = await import(${JSON.stringify(pathToFileURL(core).href)});
 parentPort.on('message', ({ id, puzzles }) => parentPort.postMessage({ id, modes: puzzles.map(z => C.puzzleModes(z)) }));`);
 
-// ---- the workers: the mode checks of every puzzle
-const pool = Array.from({ length: jobs }, () => new Worker(workerFile));
+// ---- the workers: the mode checks of every puzzle. A worker that fails or hangs is replaced; its part is then
+// checked here (the checks are deterministic: the same answer either way)
+const PART_WAIT = 10 * 60_000;
 let nextId = 1;
-const waiting = new Map();
-for (const w of pool) w.on('message', m => { waiting.get(m.id)?.(m.modes); waiting.delete(m.id); });
-const ask = (w, puzzles) => new Promise(res => { const id = nextId++; waiting.set(id, res); w.postMessage({ id, puzzles }); });
+const waiting = new Map(); // id → { res, worker }
+function spawn() {
+  const w = new Worker(workerFile);
+  w.on('message', m => { const q = waiting.get(m.id); if (q) { clearTimeout(q.timer); waiting.delete(m.id); q.res(m.modes); } });
+  const lost = () => { for (const [id, q] of waiting) if (q.worker === w) { clearTimeout(q.timer); waiting.delete(id); q.res(null); } };
+  w.on('error', e => { console.log('\n    (a worker failed: ' + (e?.message || e) + ')'); lost(); });
+  w.on('exit', lost);
+  return w;
+}
+const pool = Array.from({ length: jobs }, spawn);
+const ask = (slot, puzzles) => new Promise(res => {
+  const id = nextId++, worker = pool[slot];
+  const timer = setTimeout(() => { console.log('\n    (a worker took too long: started again)'); void worker.terminate(); }, PART_WAIT);
+  waiting.set(id, { res, worker, timer });
+  worker.postMessage({ id, puzzles });
+}).then(r => {
+  if (r) return r;
+  pool[slot] = spawn();
+  return puzzles.map(z => C.puzzleModes(z));
+});
 async function checkModes(p) {
   const all = p.levels.flatMap(l => l.puzzles);
   const parts = [];
   for (let i = 0; i < all.length; i += 20) parts.push(all.slice(i, i + 20));
   let next = 0, done = 0;
   const t0 = Date.now();
-  await Promise.all(pool.map(async w => {
+  await Promise.all(pool.map(async (_, slot) => {
     while (next < parts.length) {
       const part = parts[next++];
-      const r = await ask(w, part.map(z => ({ width: z.width, height: z.height, rows: z.rows, color: z.color, colorGame: z.colorGame, megaOnly: z.megaOnly, colorOnly: z.colorOnly, torus: z.torus })));
+      const r = await ask(slot, part.map(z => ({ width: z.width, height: z.height, rows: z.rows, color: z.color, colorGame: z.colorGame, megaOnly: z.megaOnly, colorOnly: z.colorOnly, torus: z.torus })));
       part.forEach((z, k) => {
         const m = r[k]?.modes ?? '';
         if (m) z.modes = m; else delete z.modes;
         if (r[k]?.mx) z.mx = r[k].mx; else delete z.mx;
+        if (r[k]?.dr) z.dr = r[k].dr; else delete z.dr;
         if (C.torusCandidate(z)) z.torus = C.torusMark(z.rows, m.includes('t'));
       });
       done += part.length;
@@ -86,12 +105,30 @@ async function checkModes(p) {
 }
 
 // ---- reading the folder (as the app's "Add a folder": games that are folders, then every file on its own)
-const walk = (d, pre = '') => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name), pre + e.name + '/') : [pre + e.name]);
+// (real files and folders only: a link could point anywhere, /dev/zero or files outside the folder)
+const walk = (d, pre = '') => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name), pre + e.name + '/') : e.isFile() ? [pre + e.name] : []);
 const base = resolve(input);
 const names = walk(base);
 const inside = n => { const full = resolve(base, n); return full.startsWith(base + sep) || full === base ? full : null; };
-const packs = new Map();
-const add = ps => { for (const p of ps) packs.set(p.id, packs.has(p.id) ? C.mergePacks(packs.get(p.id), p) : p); };
+// every game read goes to disk at once (its music isn't kept in memory until the end); a later file of the same
+// game (another region) is merged into it there
+const packs = new Map(); // id → file in the work folder
+const held = join(work, 'packs');
+mkdirSync(held, { recursive: true });
+const keep = p => {
+  const f = packs.get(p.id) ?? join(held, packs.size + '.zip');
+  const { assets, ...rest } = p;
+  writeFileSync(f, C.makeZip([{ name: 'pack.json', text: JSON.stringify(rest) }, ...(assets ?? []).map(a => ({ name: 'assets/' + a.name, data: a.data }))]));
+  packs.set(p.id, f);
+};
+const load = f => {
+  const es = C.unzipAll(new Uint8Array(readFileSync(f)));
+  const p = JSON.parse(new TextDecoder().decode(es.find(e => e.name === 'pack.json').data));
+  const assets = es.filter(e => e.name.startsWith('assets/')).map(e => ({ name: e.name.slice(7), data: e.data }));
+  if (assets.length) p.assets = assets;
+  return p;
+};
+const add = ps => { for (const p of ps) keep(packs.has(p.id) ? C.mergePacks(load(packs.get(p.id)), p) : p); };
 const log = (n, msg) => console.log(`${n}: ${msg}`);
 console.log(`${names.length} files in ${base}, ${jobs} workers`);
 const set = await C.importFileSet({ names, get: async n => { const f = inside(n); return f ? new Uint8Array(readFileSync(f)) : undefined; }, size: n => { const f = inside(n); return f ? statSync(f).size : undefined; } },
@@ -108,7 +145,11 @@ function entriesOf(n) {
     const dir = mkdtempSync(join(work, 'x-'));
     const r = spawnSync(sevenZip, ['x', '-y', '-o' + dir, full], { stdio: 'ignore' });
     if (r.status !== 0) { rmSync(dir, { recursive: true, force: true }); throw new Error('7-Zip could not open it'); }
-    const out = walk(dir).map(m => ({ name: m, data: new Uint8Array(readFileSync(join(dir, m))) }));
+    // no more than a game can be: an archive that unpacks to far more (a bomb) is refused
+    const files = walk(dir);
+    const total = files.reduce((a, m) => a + lstatSync(join(dir, m)).size, 0);
+    if (total > Math.max(16 * statSync(full).size, 1 << 30) || total > 16 * 2 ** 30) { rmSync(dir, { recursive: true, force: true }); throw new Error('unpacks to far more than it holds'); }
+    const out = files.map(m => ({ name: m, data: new Uint8Array(readFileSync(join(dir, m))) }));
     rmSync(dir, { recursive: true, force: true });
     return out;
   }
@@ -124,7 +165,8 @@ for (const n of loose) {
 
 // ---- checks and files: one .momopack per game
 const rev = Date.now();
-for (const [id, p] of packs) {
+for (const [id, f] of packs) {
+  const p = load(f);
   const n = p.levels.reduce((a, l) => a + l.puzzles.length, 0);
   console.log(`${id}: ${n} puzzles`);
   await checkModes(p);
@@ -135,7 +177,7 @@ for (const [id, p] of packs) {
   const { assets, ...rest } = p;
   const entries = [{ name: 'pack.json', text: JSON.stringify(rest) }, ...(assets ?? []).map(a => ({ name: 'assets/' + a.name, data: a.data }))];
   writeFileSync(join(output, C.momopackName(p)), C.makeZip(entries));
-  packs.delete(id);
+  rmSync(f, { force: true });
 }
 for (const w of pool) await w.terminate();
 rmSync(work, { recursive: true, force: true });

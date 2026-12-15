@@ -122,12 +122,24 @@ try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAU
  * Memory: per puzzle one number (where it is), two bytes (its size) and 16 (a fingerprint of its picture, so the same
  * picture isn't drawn twice); the modes only hold numbers. A copy per mode of each puzzle ran out of memory.
  */
+/**
+ * A daily puzzle's par time in seconds before the mode's factor (game/rating.ts parOf, the same numbers): from the
+ * import's raw difficulty, so a new formula needs no new import. null when the pack has no such numbers.
+ */
+function dailyPar(string $hard, int $i, int $area, bool $torus): ?float {
+  $passes = ord($hard[6 * $i]); $logic = ord($hard[6 * $i + 1]); $tp = ord($hard[6 * $i + 2]);
+  $filled = unpack('V', substr($hard, 6 * $i + 3, 3) . "\0")[1];
+  if ($torus) { if ($tp === 255) return null; $passes = $tp; $logic = 1; }
+  if ($passes === 255) return null;
+  $v = 0.095 * max(1, $filled) ** 1.0 * max(1, $area - $filled) ** 0.18 * max(1, $passes) ** 1.6 * ($logic ? 1 : 2.35) * ($torus ? 1.3 : 1);
+  return round(max(5, $v), 1);
+}
 function dailyDraw(string $dataDir, string $date, array $modes): array {
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
   $packs = [];                  // number → [pack id, title, importer's letters]
   $where = [];                  // puzzle number → pack << 40 | level << 20 | place
   $levels = [];                 // pack number → level number → level id; puzzle ids alike
-  $dims = ''; $prints = '';
+  $dims = ''; $prints = ''; $hard = '';  // per puzzle: size, picture, and how hard (6 bytes, see par below)
   $pool = [];
   foreach ($modes as $m) $pool[$m] = [5 => [], 10 => [], 15 => [], 0 => []];
   // in the same order on SQLite and MySQL (their sorting of letter case differs)
@@ -151,8 +163,8 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
         if (!is_int($zi) || $zi >= 1 << 20) continue;
         $rows = $pz['rows'] ?? null;
         if (!is_array($rows) || !$rows) continue;
-        $w = 0; $any = false;
-        foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); if (strpos($row, '#') !== false) $any = true; }
+        $w = 0; $any = false; $filled = 0;
+        foreach ($rows as $row) { if (!is_string($row)) continue 2; $w = max($w, strlen($row)); $n = substr_count($row, '#'); $filled += $n; if ($n) $any = true; }
         if (!$any) continue;
         $mx = max($w, count($rows));
         $b = $mx <= 5 ? 5 : ($mx <= 10 ? 10 : ($mx <= 15 ? 15 : 0));
@@ -173,6 +185,10 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
             $levels[$pi][$li] = (string)($lv['id'] ?? ''); $levels[$pi]["$li/$zi"] = (string)($pz['id'] ?? '');
             $dims .= chr(min(255, $w)) . chr(min(255, count($rows)));
             $prints .= md5(implode('/', $rows), true);
+            // the import's raw difficulty (PackPuzzle.dr): line passes, solved by lines alone, torus passes; 255: unknown
+            $dr = is_array($pz['dr'] ?? null) ? $pz['dr'] : [];
+            $hard .= chr(isset($dr[0]) && is_int($dr[0]) ? max(0, min(254, $dr[0])) : 255) . chr(!empty($dr[1]) ? 1 : 0)
+              . chr(isset($dr[2]) && is_int($dr[2]) ? max(0, min(254, $dr[2])) : 255) . substr(pack('V', min($filled, 0xffffff)), 0, 3);
           }
           $pool[$m][$b][] = $idx;
         }
@@ -200,9 +216,15 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
         $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
         // colour: the importer checked it (the app needn't); five of those are enough
         if ($m === 'color' && $packs[$pi][2]) { $e['sure'] = true; $sure++; }
+        $par = dailyPar($hard, $i, $e['w'] * $e['h'], $m === 'torus');
+        if ($par !== null) $e['par'] = $par;
         $pick[] = $e;
         if ($sure >= 5 && count($pick) >= 5) break;
       }
+      // from the easiest to the hardest (puzzles of packs imported before the numbers were kept: last, as drawn)
+      $order = array_keys($pick);
+      usort($order, fn($x, $y) => [$pick[$x]['par'] ?? INF, $x] <=> [$pick[$y]['par'] ?? INF, $y]);
+      $pick = array_map(fn($k) => $pick[$k], $order);
       $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
     }
     $res[$m] = $days;

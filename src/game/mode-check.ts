@@ -5,6 +5,7 @@
 import type { Pack, PackPuzzle } from '../packs/format';
 import { colorOf, colorSolutionCount } from './color';
 import { torusCheck } from './torus';
+import { puzzleScore } from './difficulty';
 import { TORUS_GEN, torusCandidate, torusMark, torusState } from './torus-check';
 import { VARIANT_LETTERS, variantCheck, VMode } from './variants';
 
@@ -29,16 +30,19 @@ export const CHECKS: Record<string, Check> = {
     return known ?? torusCheck(z.rows).ok;
   } },
   // the clue variants (game/variants.ts): Sigma, Shuffle, Zebra, Joker, Duo, Enigma
-  ...Object.fromEntries(VARIANT_LETTERS.map(k => [k, { gen: 1, test: (z: CheckPuzzle) => (z.megaOnly || z.colorOnly ? null : variantCheck(k as VMode, z.rows)) }])),
+  // (Enigma 2: the given letters' lengths are ruled out for the others, so more puzzles play and fewer letters are given)
+  ...Object.fromEntries(VARIANT_LETTERS.map(k => [k, { gen: k === 'e' ? 2 : 1, test: (z: CheckPuzzle) => (z.megaOnly || z.colorOnly ? null : variantCheck(k as VMode, z.rows)) }])),
 };
 export const MODE_LETTER = { color: 'c', torus: 't', sigma: 'g', shuffle: 's', zebra: 'z', joker: 'j', duo: 'd', enigma: 'e' } as const;
 
 /** the checks' versions, as written into a pack */
-export const modeGens = (): Record<string, number> => Object.fromEntries(Object.entries(CHECKS).map(([k, c]) => [k, c.gen]));
+/** the version of the difficulty numbers (PackPuzzle.dr), kept with the checks' versions */
+const DR_GEN = 1;
+export const modeGens = (): Record<string, number> => ({ ...Object.fromEntries(Object.entries(CHECKS).map(([k, c]) => [k, c.gen])), dr: DR_GEN });
 /** the pack's letters can be read as they are (every check ran in its current version) */
-export const modesReady = (p: Pack) => !!p.modeGen && Object.entries(CHECKS).every(([k, c]) => p.modeGen![k] === c.gen);
+export const modesReady = (p: Pack) => !!p.modeGen && p.modeGen.dr === DR_GEN && Object.entries(CHECKS).every(([k, c]) => p.modeGen![k] === c.gen);
 /** the letters of one puzzle, and the clue variants' data (used on the worker thread too) */
-export function puzzleModes(z: CheckPuzzle): { modes: string; mx?: Record<string, string> } {
+export function puzzleModes(z: CheckPuzzle): { modes: string; mx?: Record<string, string>; dr?: number[] } {
   let s = '';
   const mx: Record<string, string> = {};
   for (const [k, c] of Object.entries(CHECKS)) {
@@ -48,7 +52,14 @@ export function puzzleModes(z: CheckPuzzle): { modes: string; mx?: Record<string
       else if (typeof r === 'string') { s += k; if (r) mx[k] = r; }
     } catch { /* a broken picture plays no mode */ }
   }
-  return Object.keys(mx).length ? { modes: s, mx } : { modes: s };
+  // the difficulty's raw numbers (the daily is sorted by them on the server)
+  let dr: number[] | undefined;
+  try {
+    const sc = puzzleScore(z.rows);
+    dr = [sc.passes, sc.solvable ? 1 : 0];
+    if (s.includes('t')) { const tc = torusCheck(z.rows); if (tc.ok) dr.push(tc.passes); }
+  } catch { dr = undefined; }
+  return { modes: s, ...(Object.keys(mx).length ? { mx } : {}), ...(dr ? { dr } : {}) };
 }
 
 // ---- the workers (several: checking every mode of every puzzle of a big game takes a while; inline when there are
@@ -65,18 +76,32 @@ function getPool(): Worker[] | null {
     pool = Array.from({ length: n }, () => {
       const w = new Worker('torus.js');
       w.addEventListener('message', (e: MessageEvent<{ id: number; modes?: Answer[] }>) => { if (e.data.modes) { waiting.get(e.data.id)?.(e.data.modes); waiting.delete(e.data.id); } });
-      w.addEventListener('error', () => { pool = null; for (const [id, done] of waiting) { waiting.delete(id); done([]); } });
+      // a worker that failed: all of them go (made again for the next pack), what they had is checked here
+      w.addEventListener('error', () => dropPool());
       return w;
     });
   } catch { pool = null; }
   return pool;
 }
+function dropPool() {
+  for (const w of pool ?? []) w.terminate();
+  pool = undefined;
+  for (const [id, done] of waiting) { waiting.delete(id); done([]); }
+}
+/** a part of 20 puzzles a worker hasn't answered in this time: it is stuck, the part is checked here (the result
+ *  is the same: every check is deterministic) */
+const PART_WAIT = 5 * 60_000;
 const slim = (z: PackPuzzle): CheckPuzzle => ({ width: z.width, height: z.height, rows: z.rows, color: z.color, colorGame: z.colorGame, megaOnly: z.megaOnly, colorOnly: z.colorOnly, torus: z.torus });
 async function checkMany(zs: PackPuzzle[], slot: number): Promise<Answer[]> {
   const ws = getPool();
   if (ws?.length) {
     const w = ws[slot % ws.length];
-    const r = await new Promise<Answer[]>(res => { const id = nextId++; waiting.set(id, res); w.postMessage({ id, puzzles: zs.map(slim) }); });
+    const r = await new Promise<Answer[]>(res => {
+      const id = nextId++;
+      const timer = setTimeout(() => { if (waiting.has(id)) dropPool(); }, PART_WAIT);
+      waiting.set(id, a => { clearTimeout(timer); res(a); });
+      w.postMessage({ id, puzzles: zs.map(slim) });
+    });
     if (r.length === zs.length) return r;
   }
   const out: Answer[] = [];
@@ -108,6 +133,7 @@ export async function checkPackModes(p: Pack, stillWanted: () => boolean = () =>
         const m = r[k]?.modes ?? '';
         if (m) z.modes = m; else delete z.modes;
         if (r[k]?.mx) z.mx = r[k].mx; else delete z.mx;
+        if (r[k]?.dr) z.dr = r[k].dr; else delete z.dr;
         if (torusCandidate(z)) z.torus = torusMark(z.rows, m.includes('t'));
       });
       done += part.length;

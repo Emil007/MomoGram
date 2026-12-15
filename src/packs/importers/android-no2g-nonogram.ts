@@ -50,6 +50,7 @@ import { registerImporter, registerSetImporter, GameFiles } from './index';
 import { maybePackage, apkRoot, apkRel } from './android';
 import { Pack, PackLevel, PackPuzzle, makeIcon, PackIcon } from '../format';
 import { unzipSync, inflateSync, unzlibSync } from 'fflate';
+import { unzipSafe } from '../../util/files';
 // package groups use chapter-style folders (20 packs per group) — see packFromEntries
 
 // ---------------------------------------------------------------- container unwrapping
@@ -91,7 +92,7 @@ function looksLike(entries: Entry[]): boolean {
 }
 
 function unzipAll(data: Uint8Array): Entry[] {
-  const files = unzipSync(data);
+  const files = unzipSafe(data);
   return Object.entries(files).filter(([n]) => !n.endsWith('/')).map(([name, d]) => ({ name, data: d as Uint8Array }));
 }
 
