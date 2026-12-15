@@ -57,6 +57,19 @@ export function confirmBox(question: string, yes = t('confirmYes'), danger = fal
   }));
 }
 
+/** a download to agree to, with or without the music (its size beside the switch when known); null when cancelled */
+export function confirmDownload(question: string, yes: string, musicBytes?: number): Promise<{ music: boolean } | null> {
+  return new Promise(res => open((box, close) => {
+    const music = el('input', { type: 'checkbox', checked: 'checked' }) as HTMLInputElement;
+    const size = musicBytes ? ` (${(musicBytes / 1048576).toFixed(musicBytes < 10485760 ? 1 : 0)} MB)` : '';
+    box.append(el('h3', {}, question));
+    box.append(el('label', { class: 'with-music' }, music, ' ♪ ' + t('withMusic') + size));
+    box.append(button(yes, 'btn primary', () => { close(); res({ music: music.checked }); }));
+    box.append(button(t('back'), 'btn ghost', () => { close(); res(null); }));
+    return () => { close(); res(null); };
+  }));
+}
+
 /** a line of text; null when cancelled */
 export function askText(title: string, value = ''): Promise<string | null> {
   return new Promise(res => open((box, close) => {

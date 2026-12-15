@@ -19,7 +19,7 @@ import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
 import { buildVariant, Variant, VMode } from './game/variants';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind } from './game/rating';
-import { choose, confirmBox, askText, message, panel } from './ui/dialog';
+import { choose, confirmBox, confirmDownload, askText, message, panel } from './ui/dialog';
 export { choose };
 import { t, tFor, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
@@ -1853,14 +1853,16 @@ function dailyCalendar() {
 async function needPack(pz: PackPuzzle): Promise<boolean> {
   const need = dailyNeeds.get(pz.id);
   if (!need || ctx.packs.some(p => p.id === need.pack)) return true;
-  if (!(await confirmBox(t('dailyNeedPack', { name: need.title }), t('download')))) return false;
+  // (the whole game is downloaded – puzzles, pictures and, if wanted, its music, as in the list of packs)
+  const sp = await Sync.serverPacks().then(l => l.find(x => x.id === need.pack)).catch(() => undefined);
+  const ok = await confirmDownload(t('dailyNeedPack', { name: need.title }), t('download'), sp?.music);
+  if (!ok) return false;
   const note = h('p', { class: 'update-note' }, '⬇ ' + need.title + ' …');
   const box = h('div', { class: 'modal' }, h('div', { class: 'card' }, note));
   document.body.append(box);
   try {
-    const sp = (await Sync.serverPacks()).find(x => x.id === need.pack);
     if (!sp) throw new Error(t('downloadBroken'));
-    await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, [sp], text => { note.textContent = '⬇ ' + need.title + ' · ' + text; });
+    await fetchServerPacks({ packs: () => ctx.packs, setPacks: ps => { ctx.packs = ps; packsChanged(); } }, [sp], text => { note.textContent = '⬇ ' + need.title + ' · ' + text; }, ok.music);
     dailyNeeds.delete(pz.id);
     return true;
   } catch (e) { void message(serverError(e)); return false; }
