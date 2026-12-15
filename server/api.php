@@ -106,18 +106,21 @@ try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAU
 
 /**
  * The daily puzzles of a date for some modes: 5 per size (5×5, 10×10, 15×15, bigger), drawn from the packs on this
- * server (not the ones made in the editor), the same for everyone. Every pack is read once for all the modes. Which
- * puzzles a mode plays: the letters the importer wrote into the pack ("modes": c Colour, t Torus); a pack from an
- * older app has none, then the Torus marks and the colour pictures (the app keeps the colour ones it can play).
+ * server (not the ones made in the editor), the same for everyone. Only where each one is (pack, folder, puzzle), its
+ * size and the game's name are sent: the app plays it from its own copy of the pack (and offers the download when it
+ * doesn't have it). Which puzzles a mode plays: the letters the importer wrote into the pack ("modes": c Colour,
+ * t Torus, …); a pack from an older app has none, then the Torus marks and the colour pictures.
+ * Memory: per puzzle one number (where it is), two bytes (its size) and 16 (a fingerprint of its picture, so the same
+ * picture isn't drawn twice); the modes only hold numbers. A copy per mode of each puzzle ran out of memory.
  */
 function dailyDraw(string $dataDir, string $date, array $modes): array {
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
-  // every puzzle is kept once (its picture as one string, what the modes need beside it), and each mode's pool only
-  // holds numbers pointing at it: with 100 000+ puzzles in up to ten modes, a copy per mode ran out of memory
-  $all = [];
+  $packs = [];                  // number → [pack id, title, importer's letters]
+  $where = [];                  // puzzle number → pack << 32 | level << 16 | place
+  $levels = [];                 // pack number → level number → level id; puzzle ids alike
+  $dims = ''; $prints = '';
   $pool = [];
   foreach ($modes as $m) $pool[$m] = [5 => [], 10 => [], 15 => [], 0 => []];
-  $titles = [];
   foreach (q('SELECT pack_id, file FROM momo_packs ORDER BY pack_id')->fetchAll() as $r) {
     if (strncmp((string)$r['pack_id'], 'my-', 3) === 0) continue;
     $f = "$dataDir/packs/{$r['file']}";
@@ -127,11 +130,11 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
     $pk = $json ? json_decode($json, true) : null;
     unset($json);
     if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
-    $titles[$r['pack_id']] = $pk['title'] ?? null;
     $letters = is_array($pk['modeGen'] ?? null);
-    foreach ($pk['levels'] as $lv) {
+    $pi = count($packs); $packs[] = [(string)$r['pack_id'], $pk['title'] ?? null, $letters];
+    foreach ($pk['levels'] as $li => $lv) {
       if (!is_array($lv['puzzles'] ?? null)) continue;
-      foreach ($lv['puzzles'] as $pz) {
+      foreach ($lv['puzzles'] as $zi => $pz) {
         $rows = $pz['rows'] ?? null;
         if (!is_array($rows) || !$rows) continue;
         $w = 0; $any = false;
@@ -152,14 +155,10 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
           else $ok = $plain && $letters && strpos($ml, MODE_LETTER[$m]) !== false;
           if (!$ok) continue;
           if ($idx < 0) {
-            // what the modes may need of it: its colours (Colour), the game's own Mega numbers, the clue variants' data
-            $e = ['p' => (string)$r['pack_id'], 'l' => (string)($lv['id'] ?? ''), 'z' => (string)($pz['id'] ?? ''), 'r' => implode('/', $rows)];
-            if (is_array($pz['color'] ?? null)) $e['c'] = $pz['color'];
-            if (!empty($pz['colorGame'])) $e['cg'] = true;
-            if ($letters) $e['s'] = true;
-            if (isset($pz['mega'])) $e['m'] = $pz['mega'];
-            if (is_array($pz['mx'] ?? null)) $e['x'] = $pz['mx'];
-            $idx = count($all); $all[] = $e;
+            $idx = count($where); $where[] = ($pi << 32) | ((int)$li << 16) | (int)$zi;
+            $levels[$pi][$li] = (string)($lv['id'] ?? ''); $levels[$pi]["$li/$zi"] = (string)($pz['id'] ?? '');
+            $dims .= chr(min(255, $w)) . chr(min(255, count($rows)));
+            $prints .= md5(implode('/', $rows), true);
           }
           $pool[$m][$b][] = $idx;
         }
@@ -173,25 +172,26 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
     mt_srand(crc32("momogram-daily-$date" . ($m === 'normal' ? '' : "-$m")));
     $days = ['date' => $date, 'sizes' => []];
     foreach ([5, 10, 15, 0] as $b) {
-      $list = $pool[$m][$b]; $seen = []; $pick = [];
+      $list = $pool[$m][$b]; $seen = []; $pick = []; $sure = 0;
       // colour pictures from older packs: the app checks them and keeps five, so a few more are sent
       $want = $m === 'color' ? 15 : 5;
       for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
         $k = mt_rand(0, count($list) - 1);
-        $p = $all[$list[$k]]; array_splice($list, $k, 1);
-        if (isset($seen[$p['r']])) continue;
-        $seen[$p['r']] = true;
-        $e = ['pack' => $p['p'], 'level' => $p['l'], 'puzzle' => $p['z'], 'rows' => explode('/', $p['r'])];
-        if ($m === 'color') { $e['color'] = $p['c'] ?? null; if (!empty($p['cg'])) $e['colorGame'] = true; if (!empty($p['s'])) $e['sure'] = true; }
-        if ($m === 'mega' && isset($p['m'])) $e['mega'] = $p['m'];
-        if (isset(MODE_LETTER[$m]) && $m !== 'color' && $m !== 'torus' && is_string($p['x'][MODE_LETTER[$m]] ?? null)) $e['mx'] = $p['x'][MODE_LETTER[$m]];
-        $e['title'] = $titles[$e['pack']] ?? null;
+        $i = $list[$k]; array_splice($list, $k, 1);
+        $fp = substr($prints, $i * 16, 16);
+        if (isset($seen[$fp])) continue;
+        $seen[$fp] = true;
+        $pi = $where[$i] >> 32; $li = ($where[$i] >> 16) & 0xffff; $zi = $where[$i] & 0xffff;
+        $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
+        // colour: the importer checked it (the app needn't); five of those are enough
+        if ($m === 'color' && $packs[$pi][2]) { $e['sure'] = true; $sure++; }
         $pick[] = $e;
-        if (!empty($e['sure']) && count(array_filter($pick, fn($x) => !empty($x['sure']))) >= 5 && count($pick) >= 5) break;
+        if ($sure >= 5 && count($pick) >= 5) break;
       }
       $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
     }
     $res[$m] = $days;
+    unset($pool[$m]);
   }
   return $res;
 }

@@ -1788,26 +1788,32 @@ async function daily(date = dayKey(new Date())) {
     try {
       // today's (fetched at the start) or a calendar day's draw for every mode; one mode's from an older server
       const d = (await Sync.dailyAll(date))?.[mode] ?? await Sync.daily(date, mode);
-      const plain = new Map([STARTER, ...ctx.packs].map(plainView).map(p => [p.id, p] as const));
+      // (the whole game: a Mega or colour daily can be one of its Mega-only or colour-only puzzles)
+      const plain = new Map([STARTER, ...ctx.packs].map(p => [p.id, p] as const));
       // a game the server still has under an older id (an importer now makes it under a new one, see
       // Importer.replaces): the puzzle is played from the new game, found by its picture
       const replaced = replacedPackIds();
       levels = d.sizes.map(sz => level(sz.size, sz.puzzles.map(e => {
-        const id = `daily-${seed}-${patternId(e.rows)}` + sfx;
         let packId = e.pack, puzzleId = e.puzzle;
         let mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
         const now = replaced[e.pack];
         if (!z && now && plain.get(now)) {
-          const np = plain.get(now)!, key = e.rows.join('/');
-          for (const l of np.levels) { const q = l.puzzles.find(x => x.rows.join('/') === key); if (q) { mine = np; lv = l; z = q; packId = np.id; puzzleId = q.id; break; } }
+          // the game under its new id: the puzzle by its picture (older answers) or by its id
+          const np = plain.get(now)!, key = e.rows?.join('/');
+          for (const l of np.levels) { const q = l.puzzles.find(x => key ? x.rows.join('/') === key : x.id === e.puzzle); if (q) { mine = np; lv = l; z = q; packId = np.id; puzzleId = q.id; break; } }
         }
+        // its id: by its picture when the answer brought it (older servers: so played days keep their ids), else by
+        // where it is – the same before and after the game is downloaded
+        const id = `daily-${seed}-${e.rows ? patternId(e.rows) : patternId([`${e.pack}/${e.puzzle}`])}` + sfx;
         const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
-        if (!mine) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
-        const w = Math.max(...e.rows.map(r => r.length));
+        if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title }); else dailyNeeds.delete(id);
+        // the picture: from this device's copy of the game; until it is downloaded an empty board of its size
+        const w = e.w ?? (e.rows ? Math.max(...e.rows.map(r => r.length)) : z?.width ?? (sz.size || 20)), hgt = e.h ?? e.rows?.length ?? z?.height ?? w;
+        const rows = z?.rows ?? e.rows ?? Array.from({ length: hgt }, () => '.'.repeat(w));
         return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}), ...(typeof e.mx === 'string' && VARIANT_OF[mode] ? { mx: { [VARIANT_OF[mode]!]: e.mx } } : {}),
-          id, width: w, height: e.rows.length, rows: e.rows, name: undefined,
+          id, width: z?.width ?? w, height: z?.height ?? hgt, rows, name: undefined,
           from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
-      }).filter(playable).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
+      }).filter(z => dailyNeeds.has(z.id) || playable(z)).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
   if (!levels.length) {
