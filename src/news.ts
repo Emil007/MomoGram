@@ -12,6 +12,21 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.65.0',
+    en: [
+      'The daily nonogram opens much faster: the server only says which puzzles it drew, your device plays them from its own games, and each size goes from easiest to hardest. A puzzle from a game you don\'t have (or an older version of it) offers the download first, with or without music.',
+      'The puzzle pack list is one list for this device and the server, with search and filters; a small dot shows when a game you have got an update. Installed as a web app on Android, MomoGram now fills the whole screen.',
+      'Each profile on a device has its own settings now. A reset clears only the game in the mode you are in. Gamepad and keyboard: B / Esc close the window on top (and only that), and focus stays where it was.',
+      'Many fixes and safety checks from a big review: Zebra and Joker lines no longer grey out early, Enigma plays more puzzles with fewer letters given, puzzle ids stay the same when games are merged, foreign pack files are checked and ask before joining a game you have, and the server is harder to misuse. Please import your games again (or update them from the server) to get the new checks.',
+    ],
+    de: [
+      'Das Nonogramm des Tages öffnet viel schneller: Der Server sagt nur, welche Rätsel er gezogen hat, dein Gerät spielt sie aus den eigenen Spielen, und jede Größe geht vom leichtesten zum schwersten. Ein Rätsel aus einem Spiel, das du nicht (oder in älterer Version) hast, bietet zuerst den Download an, mit oder ohne Musik.',
+      'Die Pack-Liste ist jetzt eine Liste für dieses Gerät und den Server, mit Suche und Filtern; ein kleiner Punkt zeigt, wenn ein Spiel, das du hast, ein Update bekommen hat. Als Web-App auf Android installiert, füllt MomoGram jetzt den ganzen Bildschirm.',
+      'Jedes Profil auf einem Gerät hat jetzt seine eigenen Einstellungen. Zurücksetzen löscht nur das Spiel im Modus, in dem du gerade bist. Gamepad und Tastatur: B / Esc schließen das oberste Fenster (und nur das), der Fokus bleibt, wo er war.',
+      'Viele Korrekturen und Sicherheitsprüfungen aus einem großen Review: Zebra- und Joker-Zeilen werden nicht mehr zu früh grau, Enigma spielt mehr Rätsel mit weniger vorgegebenen Buchstaben, Rätsel-IDs bleiben beim Zusammenführen gleich, fremde Pack-Dateien werden geprüft und fragen, bevor sie sich mit einem vorhandenen Spiel verbinden, und der Server ist schwerer zu missbrauchen. Bitte importiere deine Spiele neu (oder aktualisiere sie vom Server), um die neuen Prüfungen zu bekommen.',
+    ],
+  },
+  {
     v: '0.64.0',
     en: [
       'Every new mode has its own logo and its own entrance: Sigma\'s rows gather into a sum, Shuffle\'s rows trade places, Zebra\'s gaps light up, Joker turns cards over, Duo\'s rows lean together in pairs, and Enigma\'s letters flicker like a code. Torus now rolls two steps left, one step up.',
@@ -35,60 +50,6 @@ export const NEWS: News[] = [
       'Tipp aufs Logo, um einen Modus zu wählen. Für die neuen Modi müssen die Spiele neu importiert (oder vom Server aktualisiert) werden; die MomoGram-Rätsel gehen sofort.',
     ],
   },
-  {
-    v: '0.62.0',
-    en: [
-      'Switching modes is instant: which puzzles each mode plays is now decided when a game is imported and kept in the game. Games imported earlier show their full Color and Torus selection once they are imported again (or updated from the server).',
-      'The daily nonogram of every mode is fetched once when the app starts, so it opens at once. A tap on the numbers switches the tool, zoomed in a small map shows where you are, and the solved screen names the game and the puzzle.',
-      'Bigger menus and tools on tablets, pen support (palm ignored, side button for crossing) and a small 🐞 button in the pause menu and the options that sends a bug report with a screenshot.',
-    ],
-    de: [
-      'Der Moduswechsel geht sofort: Welche Rätsel ein Modus spielt, wird jetzt beim Import eines Spiels entschieden und im Spiel gespeichert. Früher importierte Spiele zeigen ihre volle Color- und Torus-Auswahl, sobald sie neu importiert (oder vom Server aktualisiert) werden.',
-      'Das Nonogramm des Tages aller Modi wird beim Start einmal geladen und geht dadurch sofort auf. Ein Tipp auf die Zahlen wechselt das Werkzeug, beim Zoomen zeigt eine kleine Karte, wo du bist, und der Gelöst-Bildschirm nennt Spiel und Rätsel.',
-      'Größere Menüs und Werkzeuge auf Tablets, Stift-Unterstützung (Handballen wird ignoriert, Seitentaste zum Kreuzen) und ein kleiner 🐞-Knopf im Pause-Menü und in den Optionen, der einen Fehlerbericht mit Screenshot schickt.',
-    ],
-  },
-  {
-    v: '0.61.2',
-    en: [
-      'Daily nonogram: solved on its day, a puzzle now earns half its points once more, on a bonus account that adds to your total (the modes\' rankings stay as they are). Every day anew.',
-      'Torus puzzles start rolled, so the picture\'s position isn\'t given away. Hold beside the grid and drag to roll it too. Small Torus games stay in their folder.',
-      'The 250 minis come in five levels, the list keeps your place after a puzzle, the solved screen shows when the next one is solved already, and the logo moves between the modes.',
-    ],
-    de: [
-      'Nonogramm des Tages: An seinem Tag gelöst bringt ein Rätsel jetzt die Hälfte seiner Punkte noch einmal, auf ein Bonuskonto, das zu deiner Gesamtpunktzahl zählt (die Wertungen der Modi bleiben, wie sie sind). Jeden Tag aufs Neue.',
-      'Torus-Rätsel starten verschoben, damit die Lage des Bildes nicht verraten wird. Halten und ziehen neben dem Feld rollt es auch. Kleine Torus-Spiele bleiben in ihrem Ordner.',
-      'Die 250 Minis kommen in fünf Kategorien, die Liste bleibt nach einem Rätsel an ihrer Stelle, der Gelöst-Bildschirm zeigt, wenn das nächste schon gelöst ist, und das Logo bewegt sich zwischen den Modi.',
-    ],
-  },
-  {
-    v: '0.60.0',
-    action: 'torus',
-    en: [
-      'Torus mode, the fourth way to play: the board has no edges. A row goes on at the other side, so a block can run over the edge. Every Torus puzzle is checked: the numbers lead to the picture without guessing.',
-      'Drag the numbers to roll the board around, so a block over the edge stands in one piece (Ctrl + arrows, I J K L, or the right stick). A tutorial and a techniques lesson show how it works.',
-      'New imports are checked for Torus mode right away. Games imported before get their Torus puzzles with an update from your server.',
-    ],
-    de: [
-      'Torus-Modus, die vierte Spielart: Das Feld hat keine Ränder. Eine Zeile geht auf der anderen Seite weiter, ein Block darf über den Rand laufen. Jedes Torus-Rätsel ist geprüft: Die Zahlen führen ohne Raten zum Bild.',
-      'Zieh an den Zahlen, um das Feld zu rollen, dann steht ein Block über den Rand am Stück (Strg + Pfeile, I J K L oder der rechte Stick). Ein Tutorial und eine Technik-Lektion zeigen, wie es geht.',
-      'Neue Importe werden gleich für Torus geprüft. Früher importierte Spiele bekommen ihre Torus-Rätsel mit einem Update von deinem Server.',
-    ],
-  },
-  {
-    v: '0.59.0',
-    action: 'record',
-    en: [
-      'Help make PixELO fairer: with "Help with the difficulty" on, each solved puzzle sends its moves to your server (only there, only for logged-in players). From a few hundred solves MomoGram learns how long people really need for which step, and par times and the order of puzzles get closer to how you play. It also shows where the controls trip people up. Off by default, and you can turn it off again at any time in the options.',
-      'Board graphics that sat off-centre in their cell (My Nintendo Picross: Zelda) are centred now.',
-      'Server admins: create, lock and delete accounts under Options → Server → Accounts, and stop taking recordings at any time.',
-    ],
-    de: [
-      'Hilf mit, PixELO fairer zu machen: Mit „Bei der Schwierigkeit helfen“ schickt jedes gelöste Rätsel deine Züge an deinen Server (nur dorthin, nur wenn du eingeloggt bist). Aus ein paar hundert Lösungen lernt MomoGram, wie lange Menschen für welchen Schritt wirklich brauchen, und Par-Zeiten und Rätsel-Reihenfolge kommen näher an echtes Spielen. Nebenbei zeigt es, wo die Bedienung stolpern lässt. Standardmäßig aus, und in den Optionen jederzeit wieder abschaltbar.',
-      'Feld-Grafiken, die nicht mittig im Feld saßen (My Nintendo Picross: Zelda), sind jetzt zentriert.',
-      'Für Server-Admins: Konten anlegen, sperren und löschen unter Optionen → Server → Konten, und das Annehmen von Aufzeichnungen jederzeit pausieren.',
-    ],
-  }
 ];
 
 /** the updates a player hasn't seen yet (newest first), given the newest one they saw */

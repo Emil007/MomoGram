@@ -336,7 +336,8 @@ async function openRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
   routing = true;
   try {
-    const find = (id: string) => allPacks().find(p => p.id === id);
+    // (a small game is part of this mode's mix: the link opens the mix)
+    const find = (id: string) => allPacks().find(p => p.id === id) ?? allPacks().find(p => p.levels.some(l => l.puzzles.some(z => z.origin?.startsWith(id + '/'))));
     if (parts[0] === 'options') optionsScreen();
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
@@ -349,7 +350,8 @@ async function openRoute() {
       const lv = p.levels.find(l => l.id === parts[2] && l.puzzles.some(z => z.id === parts[3])) ?? p.levels.find(l => l.puzzles.some(z => z.id === parts[3]));
       const i = lv ? lv.puzzles.findIndex(z => z.id === parts[3]) : -1;
       await loadExtras(p);
-      if (lv && i >= 0) puzzleStart(p, lv, i, () => packLevels(p)); else packLevels(p);
+      // a locked folder stays locked from a link too
+      if (lv && i >= 0 && levelUnlocked(p, lv)) puzzleStart(p, lv, i, () => packLevels(p)); else packLevels(p);
     } else home();
   } finally { routing = false; }
 }

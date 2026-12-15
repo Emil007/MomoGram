@@ -225,7 +225,7 @@ A release is built for all of these whenever the version changes:
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Browser** | [emil007.github.io/MomoGram](https://emil007.github.io/MomoGram/) | Chrome, Edge, Firefox, Safari. Install it as an app (*Add to Home Screen*), works offline. |
+| **Browser** | [emil007.github.io/MomoGram](https://emil007.github.io/MomoGram/) | Chrome, Edge, Firefox, Safari 16+. Install it as an app (*Add to Home Screen* / *Install app*), works offline. Installed on Android it fills the whole screen (no status or navigation bar). |
 | **Android** | `MomoGram-<version>-Android.apk` | Allow installing from your browser / file manager, then open the APK. Also plays on the car screen while parked (Android Auto with Android 15+: turn on *Unknown sources* in Android Auto's developer settings; Android Automotive OS). |
 | **iPhone / iPad** | the browser version | Share → *Add to Home Screen* gives a full-screen app. |
 | **Windows** | `MomoGram-<version>-Windows-x64-Setup.exe` or the `.zip` (x64 / arm64) | Windows 10 or newer. Unsigned: on the SmartScreen warning choose *More info → Run anyway*. |
@@ -248,6 +248,9 @@ A small PHP server (MySQL or SQLite) on your own web space keeps your progress, 
 | Practice records (per game and mode) | Music on/off, music volume, sound effects, the music style per rule set |
 | Language, hint roulette, logic hints, lazy mode, *Just for fun*, unlock all levels, difficulty, timer shown, how music is picked, the games' own music and colors, Mega mark, which tutorials were offered | Light / dark mode, left-handed layout, tools on the right |
 | How the library is arranged (order, folders, hidden games) | The mode that is on |
+| | Whether your solves are recorded for tuning the par times (asked on each device) |
+
+Settings that are synced belong to the profile: two profiles on one device each keep their own. Shared packs can be replaced on the server only by whoever uploaded them and by the admin.
 
 
 ## Controls
@@ -255,13 +258,14 @@ A small PHP server (MySQL or SQLite) on your own web space keeps your progress, 
 | | Touch / mouse | Keyboard | Gamepad / Steam Deck |
 |---|---|---|---|
 | Fill | tap / drag (stays on its row or column) | `Z` / Space, hold and move to paint | A |
-| Cross out | ✕ tool, or right click | `X` | B |
+| Cross out | ✕ tool, or right click | `X` | B (X) |
 | Move | | arrows / WASD | D-pad |
 | Zoom / move | pinch (stepless), two fingers to move, wheel, 🔍 (hold and move to look around) | `C` | Y |
 | Mark | ⬚ (third tool) | | |
 | Undo | ↶ | `U`, Ctrl+Z | L |
 | Try it out (Gold) | ✎ | | R |
 | Menu | ☰ | Esc | Start |
+| Back / close a window | | Esc, Backspace | B (in menus) |
 
 ## Building
 
@@ -272,7 +276,7 @@ cp -r dist/web electron/web
 cd electron && npm install && npx electron-builder --publish never   # desktop builds
 ```
 
-GitHub Actions: `ci.yml` (typecheck and build), `pages.yml` (web version) and `release.yml` (all platforms, when `version` in `package.json` changes).
+GitHub Actions: `ci.yml` (typecheck, build, the text check `tools/i18n-check.mjs`, the self tests and a short run in Chrome, `tools/smoke.mjs`), `pages.yml` (web version) and `release.yml` (all platforms, only when `version` in `package.json` changes).
 
 <details>
 <summary><b>How it works</b></summary>

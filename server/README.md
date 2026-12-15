@@ -48,13 +48,15 @@ warning to the PHP error log when its data folder can be reached from the web.
 
 ## Good to know
 
-- **Updating:** upload the new `api.php` (keep your `config.php`). Tables a newer version needs are created on the first request.
-- **Play recordings (optional):** `telemetry.php` takes the recordings of players who turned on *Help with the difficulty* in the app (off by default): every move of a solved puzzle, with the puzzle. They go to `telemetry/YYYY-MM.ndjson.gz` in the data folder, not into the database. Admins can download them all with `telemetry.php?a=export`; `node tools/recordings.mjs <file>` gives a first look. Leave the file out (or delete it) to switch this off for everyone.
-- **Pack versions:** every pack carries a hidden version (when it was made). The server keeps only the newest version of each pack. The app shows which packs have a newer version on the server and can update them all at once.
+- **Updating:** upload the new `api.php`, `telemetry.php` and `reports.php` (keep your `config.php`). Tables a newer version needs are created on the first request.
+- **Play recordings (optional):** `telemetry.php` takes the recordings of players who turned on *Help with the difficulty* in the app (off by default): every move of a solved puzzle, with the puzzle. They go to `telemetry/YYYY-MM.ndjson.gz` in the data folder, not into the database. Admins can download them all with `telemetry.php?a=export`; `node tools/recordings.mjs <file>` gives a first look. Recordings are kept 24 months; older monthly files are deleted when new ones come in. Leave the file out (or delete it) to switch this off for everyone.
+- **Pack versions:** every pack carries a hidden version (when it was made). The server keeps only the newest version of each pack. A pack on the server can be replaced only by whoever uploaded it first and by the admin. The app shows which packs have a newer version on the server and can update them all at once.
 - **Big packs:** they're uploaded in parts that fit the host's `post_max_size`, so big ones with music work too.
 - **Playing offline:** progress is joined puzzle by puzzle. The best time and best medal from either device count, so playing offline on two devices loses nothing.
 - **High scores** are worked out from the players' saves each time they're opened; nothing extra is stored. PixELO is
   replayed on the server the same way as in the app: one rated solve per puzzle, the first one.
+- **Logins:** after 20 failed logins from one address, or 10 for one account name, in 15 minutes, logins wait a while. Behind Cloudflare the player's own address counts (`CF-Connecting-IP`, trusted only from Cloudflare's addresses). Passwords are 6 to 72 characters.
+- **Daily nonogram:** drawn once per day and kept as a file; each size is sorted from easiest to hardest with the difficulty numbers the import writes into the packs (packs imported before 0.65 come last until they are imported again).
 - **Backups:** back up the database and the data folder (`data_dir`).
 
 ## How packs are stored
