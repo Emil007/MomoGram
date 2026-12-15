@@ -640,5 +640,13 @@
  "tEA2": "Qui una lettera è data: è lunga 2 (il numerino accanto). L'altra lettera è diversa, quindi non è 2, ma almeno 1. 2 + 1 + (almeno 1) + 1 + 2 = 7, proprio la riga: deve essere 1. È tutto sicuro.",
  "tEAEnd": "Una lettera decifrata aiuta ovunque compaia. E non dimenticare mai: lettere diverse hanno sempre lunghezze diverse.",
  "backAgainToQuit": "Premi di nuovo Indietro per uscire",
- "modeNext": "Modalità successiva"
+ "modeNext": "Modalità successiva",
+ "search": "Cerca",
+ "downloadNew": "Scarica i nuovi",
+ "filterUpdates": "Aggiornamenti",
+ "filterInstalled": "Installati",
+ "filterNew": "Nuovi sul server",
+ "nothingFound": "Nessun risultato.",
+ "notInstalled": "non installato",
+ "exportPack": "Salva come file .momopack"
 }

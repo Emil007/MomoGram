@@ -23,7 +23,7 @@ import { choose, confirmBox, confirmDownload, askText, message, panel } from './
 export { choose };
 import { t, tFor, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
-import { openPackManager, storePacks, filesToEntries, fetchServerPacks } from './ui/packs';
+import { openPackManager, storePacks, filesToEntries, fetchServerPacks, checkPackUpdates, updateDot } from './ui/packs';
 import * as Sync from './sync';
 import { Audio as Snd } from './audio';
 import { packSave, unpackSave, download } from './util/files';
@@ -168,6 +168,8 @@ export async function boot() {
   if (Sync.account()) Sync.serverPacks().then(() => { if (document.querySelector('.home')) home(); }).catch(() => {});
   // today's daily puzzles (every mode) in the background, so the daily opens at once
   if (Sync.account()) setTimeout(() => { void Sync.dailyAll(dayKey(new Date())); }, 1500);
+  // pack updates on the server: the dot on Options (and on Puzzle packs) shows them
+  if (Sync.account()) setTimeout(() => { void checkPackUpdates(ctx.packs); }, 2500);
 }
 
 /** import games or packs without the pack screen (opened from outside the app, old storage); returns what came in */
@@ -708,7 +710,7 @@ export function home() {
     h('div', { class: 'menu small' },
       Sync.account() && !blind() ? h('button', { class: 'btn', onClick: () => scoresScreen() }, '🏆 ' + t('scores')) : null,
       h('button', { class: 'btn', onClick: () => editorScreen() }, '✎ ' + t('editor')),
-      h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options'))),
+      updateDot(h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options')))),
     nowPlaying()));
   showNews();
   if (!newsOpen) setTimeout(askRecording, 800);
@@ -2866,7 +2868,7 @@ function optionsScreen() {
   const card = (title: string, ...rows: Array<Node | null>) => h('section', { class: 'opt-card' }, h('h2', {}, title), ...rows);
   screen(header(t('options'), home), h('div', { class: 'options' },
     h('div', { class: 'opt-links' },
-      h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs')))),
+      updateDot(h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs'))))),
     card(t('secPlay'),
       row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
       row(t('logicDefault'), toggle('logicDefault')),

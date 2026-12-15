@@ -1120,3 +1120,24 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .logo.enigma .logo-grid.wave i.on { animation: en-in .9s steps(5) both; animation-delay: calc(var(--r) * 60ms); }
 @keyframes en-in { 0% { opacity: 0; } 20% { opacity: 1; background: #ffd76a; } 40% { opacity: .2; } 60% { opacity: 1; background: #ffd76a; } 100% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .logo .logo-grid i, .logo .logo-grid i::after { animation: none !important; } }
+/* pack updates waiting: a small dot on the button that leads there */
+.has-dot { position: relative; }
+.has-dot::after { content: ''; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 0 0 0 var(--accent); animation: upd-dot 2.4s ease-out infinite; }
+@keyframes upd-dot { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+/* the pack list: one list for this device and the server */
+.pack-top { display: flex; flex-direction: column; gap: .4rem; margin: .4rem 0 .2rem; }
+.pack-filter { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: .4rem 0; display: flex; flex-direction: column; gap: .4rem; }
+.pack-chips { display: flex; gap: .35rem; flex-wrap: wrap; }
+.pack-chips .chip { font: inherit; font-size: .82rem; font-weight: 800; padding: .3rem .7rem; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.pack-chips .chip.on { background: var(--ink); color: var(--surface); }
+.pack-chips .chip:disabled { opacity: .4; cursor: default; }
+.pack-search { font: inherit; padding: .45rem .7rem; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); width: 100%; box-sizing: border-box; }
+.packlist .has-update .packbtn { border-color: var(--easy); }
+.packlist .remote .packbtn { opacity: .85; border-style: dashed; }
+.pack-state.st-update { color: var(--easy); font-weight: 800; }
+.pack-state.st-new { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .has-dot::after { animation: none; } }
+.pack-add > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.pack-add > summary::-webkit-details-marker { display: none; }
+.pack-add[open] > summary { display: none; }
+.pack-top .row { justify-content: center; }

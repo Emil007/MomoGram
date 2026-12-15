@@ -640,5 +640,13 @@
  "tEA2": "Aquí se da una letra: mide 2 (el numerito de al lado). La otra letra es distinta, así que no mide 2, pero sí al menos 1. 2 + 1 + (al menos 1) + 1 + 2 = 7, justo la fila: tiene que ser 1. Todo es seguro.",
  "tEAEnd": "Una letra descifrada ayuda en todos los sitios donde aparece. Y no lo olvides nunca: letras distintas siempre tienen longitudes distintas.",
  "backAgainToQuit": "Pulsa Atrás otra vez para salir",
- "modeNext": "Siguiente modo"
+ "modeNext": "Siguiente modo",
+ "search": "Buscar",
+ "downloadNew": "Descargar los nuevos",
+ "filterUpdates": "Actualizaciones",
+ "filterInstalled": "Instalados",
+ "filterNew": "Nuevos en el servidor",
+ "nothingFound": "No se encontró nada.",
+ "notInstalled": "no instalado",
+ "exportPack": "Guardar como archivo .momopack"
 }

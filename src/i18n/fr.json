@@ -640,5 +640,13 @@
  "tEA2": "Ici, une lettre est donnée : elle fait 2 (le petit chiffre à côté). L'autre lettre est différente, donc elle ne fait pas 2 – mais au moins 1. 2 + 1 + (au moins 1) + 1 + 2 = 7, toute la rangée : elle fait forcément 1. Tout est sûr.",
  "tEAEnd": "Une lettre décodée aide partout où elle apparaît. Et n'oubliez jamais : des lettres différentes ont toujours des longueurs différentes.",
  "backAgainToQuit": "Appuyez encore sur Retour pour quitter",
- "modeNext": "Mode suivant"
+ "modeNext": "Mode suivant",
+ "search": "Rechercher",
+ "downloadNew": "Télécharger les nouveaux",
+ "filterUpdates": "Mises à jour",
+ "filterInstalled": "Installés",
+ "filterNew": "Nouveaux sur le serveur",
+ "nothingFound": "Rien trouvé.",
+ "notInstalled": "non installé",
+ "exportPack": "Enregistrer en fichier .momopack"
 }

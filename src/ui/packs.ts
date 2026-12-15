@@ -80,69 +80,234 @@ export function openPackManager(pm: PM) {
     } catch (e) { await message(serverError(e)); btn.disabled = false; btn.textContent = label; }
   }
 
+  // ---- one list for every game: on this device, on the server, or both (with what can be done) ----
+  type State = 'local' | 'new' | 'update' | 'same' | 'newer-here';
+  let serverList: Sync.ServerPack[] | null = null;
+  let incomplete = new Set<string>();
+  let serverError_: string | null = null;
+  let filter: 'all' | 'updates' | 'installed' | 'server' = 'all';
+  let search = '';
+  const top = h('div', { class: 'pack-top' });
+  const chips = h('div', { class: 'pack-chips' });
+  const searchBox = h('input', { type: 'search', class: 'pack-search', placeholder: '🔍 ' + t('search'), onInput: () => { search = searchBox.value.trim().toLowerCase(); render(); } }) as HTMLInputElement;
+  const upSlot = h('div', { class: 'up-slot' });
+  const msg = h('p', { class: 'fine server-msg' });
+  const bad = (e: unknown) => { msg.textContent = serverError(e); msg.classList.add('bad'); };
+  const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+  const stateOf = (local: Pack | undefined, sp: Sync.ServerPack | undefined): State => {
+    if (!sp) return 'local';
+    if (!local) return 'new';
+    if (incomplete.has(sp.id)) return 'update';
+    const a = packRev(local), b = sp.meta?.rev ?? 1;
+    return b > a ? 'update' : a > b ? 'newer-here' : 'same';
+  };
+  // download (install or update) one or several: one after the other, with the progress in the button.
+  // Split packs: files this device has already (any pack's) aren't downloaded; music can be left out.
+  const fetchPacks = async (sps: Sync.ServerPack[], btn: HTMLButtonElement, music = withMusicOn) => {
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      await fetchServerPacks(pm, sps, text => { btn.textContent = text; }, music);
+      await loadServer();
+    } catch (e) { bad(e); btn.disabled = false; btn.textContent = label; }
+  };
+  // installed packs whose music was left out
+  const musicMissing = async (p: Pack) => {
+    const have = new Set(await storage.assetNames(p.id).catch(() => [] as string[]));
+    return songsOf(p.theme).some(r => !have.has(r.split('#')[0]));
+  };
+
+  /** the bar at the top: update everything, download the new ones (music or not), upload */
+  function renderTop(items: Array<{ st: State; sp?: Sync.ServerPack }>) {
+    top.replaceChildren();
+    if (!Sync.account()) { if (Sync.serverUrl()) top.append(h('p', { class: 'fine' }, t('serverLogin'))); return; }
+    top.append(msg);
+    if (!serverList) { if (!serverError_) top.append(h('p', { class: 'fine' }, '☁ …')); return; }
+    const updates = items.filter(i => i.st === 'update').map(i => i.sp!), fresh = items.filter(i => i.st === 'new').map(i => i.sp!);
+    const upd = h('button', { class: 'btn' + (updates.length ? ' primary' : ''), disabled: updates.length ? undefined : true }, `⟳ ${t('updateAll')} (${updates.length})`) as HTMLButtonElement;
+    upd.onclick = () => fetchPacks(updates, upd);
+    const all = h('button', { class: 'btn', disabled: fresh.length ? undefined : true }, `⤓ ${t('downloadNew')} (${fresh.length})`) as HTMLButtonElement;
+    all.onclick = () => fetchPacks(fresh, all);
+    const music = h('input', { type: 'checkbox', checked: withMusicOn ? true : undefined, onChange: () => { withMusicOn = music.checked; } }) as HTMLInputElement;
+    const row = h('div', { class: 'row wrap' }, upd, all);
+    if (pm.packs().length) row.append(h('button', { class: 'btn ghost', onClick: () => uploadList() }, '⇧ ' + t('uploadPacks')));
+    top.append(row, h('label', { class: 'with-music' }, music, ' ♪ ' + t('withMusic')), upSlot);
+  }
+
+  /** upload: a checklist of this device's packs, newer here or not on the server ticked */
+  function uploadList() {
+    if (upSlot.childNodes.length) { upSlot.replaceChildren(); return; }
+    const onServer = new Map((serverList ?? []).map(s => [s.id, s]));
+    const box = h('div', { class: 'uplist' });
+    const checks = pm.packs().map(p => {
+      const s = onServer.get(p.id);
+      const want = !s || packRev(p) > (s.meta?.rev ?? 1);
+      const c = h('input', { type: 'checkbox', checked: want ? true : undefined }) as HTMLInputElement;
+      box.append(h('label', {}, c, pickAny(p.title, lang()) + (s ? (want ? ' (☁ ' + t('older') + ')' : ' (☁ ✓)') : '')));
+      return [p, c] as const;
+    });
+    const bar = h('div', { class: 'bar-inner', style: 'width:0%' });
+    const go = h('button', { class: 'btn primary' }, '⇧ ' + t('upload')) as HTMLButtonElement;
+    go.onclick = async () => {
+      const pick = checks.filter(([, c]) => c.checked).map(([p]) => p);
+      go.disabled = true;
+      try {
+        for (let i = 0; i < pick.length; i++) {
+          const p = pick[i];
+          // torus: every puzzle checked for Torus mode, so devices that download it need not check (game/torus-check.ts)
+          const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p), ...(modesReady(p) ? { torus: TORUS_GEN, modeGen: p.modeGen } : {}) };
+          const prog = (d: number) => { bar.style.width = ((i + d) / pick.length) * 100 + '%'; };
+          if (await Sync.serverApi() >= 2) {
+            // pack.json + files by hash: files the server has (from other packs) aren't sent again
+            const { assets: _a, ...json } = p;
+            if (!validatePack(json)) throw new Error(t('downloadBroken') + ' (pack)');
+            const musicFiles = new Set(songsOf(p.theme).map(r => r.split('#')[0]));
+            const files = [];
+            for (const name of await storage.assetNames(p.id)) {
+              const data = await storage.loadAsset(p.id, name);
+              if (!data) continue;
+              const hash = await sha1(data);
+              files.push({ name, hash, size: data.length, music: musicFiles.has(name), data: async () => data });
+            }
+            await Sync.uploadPackSplit(p.id, meta, json, files, prog);
+          } else await Sync.uploadPack(p.id, meta, await momopackOf(p), prog);
+        }
+        upSlot.replaceChildren();
+        await loadServer();
+      } catch (e) { bad(e); go.disabled = false; }
+    };
+    box.append(h('div', { class: 'bar-outer' }, bar), go);
+    upSlot.replaceChildren(box);
+  }
+
+  /** the server's list (and which installed packs miss files), then everything drawn again */
+  let loadGen = 0;
+  async function loadServer() {
+    const gen = ++loadGen;
+    if (!Sync.account()) { serverList = null; render(); return; }
+    try {
+      const l = await Sync.serverPacks();
+      const local = new Set(pm.packs().map(p => p.id));
+      const inc = new Set<string>();
+      for (const sp of l) if (local.has(sp.id) && await missingFiles(sp.id)) inc.add(sp.id);
+      if (gen !== loadGen) return;
+      serverList = l; incomplete = inc; serverError_ = null;
+      notePackUpdates(l, pm.packs(), inc);
+    } catch (e) { if (gen !== loadGen) return; serverError_ = serverError(e); msg.textContent = serverError_; msg.classList.add('bad'); }
+    render();
+  }
+
   const render = () => {
     list.innerHTML = '';
     const packs = pm.packs();
     for (const id of [...marked]) if (!packs.some(p => p.id === id)) marked.delete(id);
     if (!marked.size) picking = false;
+    const local = new Map(packs.map(p => [p.id, p]));
+    const server = new Map((serverList ?? []).map(s => [s.id, s]));
+    const items = [...new Set([...local.keys(), ...server.keys()])].map(id => {
+      const p = local.get(id), sp = server.get(id);
+      const title = p ? pickAny(p.title, lang()) : pickAny(sp?.meta?.title, lang()) || id;
+      return { id, p, sp, title, st: stateOf(p, sp) };
+    });
+    renderTop(items);
+    // updates first, then the games alphabetically
+    const order: Record<State, number> = { update: 0, 'newer-here': 1, same: 2, local: 2, new: 3 };
+    items.sort((x, y) => order[x.st] - order[y.st] || x.title.localeCompare(y.title, lang()));
+    const n = { all: items.length, updates: items.filter(i => i.st === 'update').length, installed: items.filter(i => i.p).length, server: items.filter(i => i.st === 'new').length };
+    chips.replaceChildren(...(['all', 'updates', 'installed', 'server'] as const).filter(k => k === 'all' || k === 'installed' || serverList).map(k =>
+      h('button', { class: 'chip' + (filter === k ? ' on' : ''), disabled: n[k] || k === 'all' ? undefined : true, onClick: () => { filter = k; render(); } },
+        `${t(k === 'all' ? 'filterAll' : k === 'updates' ? 'filterUpdates' : k === 'installed' ? 'filterInstalled' : 'filterNew')} (${n[k]})`)));
+    if (filter !== 'all' && !n[filter]) filter = 'all';
     pickBar.replaceChildren();
     if (picking) {
-      const n = marked.size;
-      const del = h('button', { class: 'btn danger', disabled: n ? undefined : true, onClick: () => deleteMarked() }, '🗑 ' + t('delete')) as HTMLButtonElement;
-      const dl = h('button', { class: 'btn', disabled: n ? undefined : true, onClick: () => exportAll(packs.filter(p => marked.has(p.id))) }, '⤓ ' + t('download')) as HTMLButtonElement;
-      const upd = h('button', { class: 'btn', disabled: n ? undefined : true }, '⟳ ' + t('update')) as HTMLButtonElement;
+      const k = marked.size;
+      const del = h('button', { class: 'btn danger', disabled: k ? undefined : true, onClick: () => deleteMarked() }, '🗑 ' + t('delete')) as HTMLButtonElement;
+      const dl = h('button', { class: 'btn', disabled: k ? undefined : true, onClick: () => exportAll(packs.filter(p => marked.has(p.id))) }, '⤓ ' + t('download')) as HTMLButtonElement;
+      const upd = h('button', { class: 'btn', disabled: k ? undefined : true }, '⟳ ' + t('update')) as HTMLButtonElement;
       upd.onclick = () => updateMarked(upd);
-      pickBar.append(h('b', {}, t('markedN', { n })), del, dl, upd,
+      pickBar.append(h('b', {}, t('markedN', { n: k })), del, dl, upd,
         h('button', { class: 'btn ghost', onClick: () => { marked.clear(); picking = false; render(); } }, t('back')));
     }
-    if (!packs.length) list.append(h('p', { class: 'fine' }, t('noPacks')));
-    else if (!picking) list.append(h('p', { class: 'fine' }, t('holdToMark')));
-    for (const p of packs) {
-      const open = h('button', { class: 'btn packbtn', title: t('holdToMark') },
-        h('b', {}, (marked.has(p.id) ? '✓ ' : '') + pickAny(p.title, lang())),
-        h('small', {}, `${p.source.platform}${p.source.region ? ' · ' + p.source.region : ''} · ${count(p)} ${t('puzzles')}` + (p.theme?.music ? ' · ♪' : ''))) as HTMLButtonElement;
-      let timer = 0, held = false, sx = 0, sy = 0;
-      const stop = () => { window.clearTimeout(timer); timer = 0; };
-      const arm = () => {
-        picking = true;
-        marked.add(p.id);
-        ignoreClickUntil = performance.now() + 700;
-        try { navigator.vibrate?.(15); } catch { /* this device doesn't vibrate */ }
-        render();
-      };
-      open.addEventListener('pointerdown', e => {
-        if (e.button !== 0) return;
-        held = false; sx = e.clientX; sy = e.clientY;
-        timer = window.setTimeout(() => { timer = 0; held = true; arm(); }, 450);
-      });
-      open.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) stop(); });
-      open.addEventListener('pointerup', stop);
-      open.addEventListener('pointercancel', stop);
-      open.addEventListener('contextmenu', e => { e.preventDefault(); arm(); });
-      open.addEventListener('click', () => {
-        if (held || performance.now() < ignoreClickUntil) { held = false; return; }
-        if (picking) {
-          if (marked.has(p.id)) marked.delete(p.id); else marked.add(p.id);
-          if (!marked.size) picking = false;
-          render();
-          return;
-        }
-        pm.openPack(p);
-      });
-      const row = h('div', { class: 'pack' + (marked.has(p.id) ? ' marked' : '') }, open);
+    if (!items.length) { list.append(h('p', { class: 'fine' }, t('noPacks'))); return; }
+    const shown = items.filter(i => (filter === 'all' || (filter === 'updates' ? i.st === 'update' : filter === 'installed' ? !!i.p : i.st === 'new'))
+      && (!search || i.title.toLowerCase().includes(search) || (i.p?.source.platform ?? i.sp?.meta?.platform ?? '').toLowerCase().includes(search)));
+    if (!picking && packs.length) list.append(h('p', { class: 'fine' }, t('holdToMark')));
+    if (!shown.length) list.append(h('p', { class: 'fine' }, t('nothingFound')));
+    const acc = Sync.account();
+    for (const { p, sp, title, st } of shown) {
+      const note = st === 'update' ? (sp && incomplete.has(sp.id) ? '⚠ ' + t('filesMissing') : '⬆ ' + t('updateAvailable')) : st === 'new' ? '☁ ' + t('notInstalled') : st === 'newer-here' ? '⇧ ' + t('newerHere') : st === 'same' ? '✓ ☁' : '';
+      const info = [p ? p.source.platform + (p.source.region ? ' · ' + p.source.region : '') : sp?.meta?.platform,
+        `${p ? count(p) : sp?.meta?.puzzles ?? '?'} ${t('puzzles')}`,
+        p ? (p.theme?.music ? '♪' : '') : sp ? mb(sp.size) + (sp.music ? ` (♪ ${mb(sp.music)})` : '') : '',
+        sp?.by && !p ? t('uploadedBy', { name: sp.by }) : ''].filter(Boolean).join(' · ');
+      const main = h(p ? 'button' : 'div', { class: 'btn packbtn' + (p ? '' : ' static'), title: p ? t('holdToMark') : undefined },
+        h('b', {}, (p && marked.has(p.id) ? '✓ ' : '') + title),
+        h('small', {}, info, note ? h('span', { class: 'pack-state st-' + st }, ' · ' + note) : null)) as HTMLButtonElement;
+      if (p) holdToMark(main, p);
+      const row = h('div', { class: 'pack' + (st === 'update' ? ' has-update' : '') + (p && marked.has(p.id) ? ' marked' : '') + (p ? '' : ' remote') }, main);
       if (!picking) {
-        row.append(h('button', { class: 'btn ghost', title: t('download'), onClick: async () => download(momopackName(p), await momopackOf(p)) }, '⤓'),
+        if (sp && (st === 'update' || st === 'new')) {
+          const dl = h('button', { class: 'btn ' + (st === 'update' ? 'primary' : 'ghost'), title: st === 'update' ? t('update') : t('download') }, st === 'update' ? '⟳' : '⤓') as HTMLButtonElement;
+          dl.onclick = () => fetchPacks([sp], dl);
+          row.append(dl);
+        } else if (sp?.split && sp.music && p) {
+          // installed without its music: get it now (only the music files are downloaded)
+          const addMusic = h('button', { class: 'btn ghost', title: t('addMusic'), hidden: true }, '♪+') as HTMLButtonElement;
+          addMusic.onclick = () => fetchPacks([sp], addMusic, true);
+          musicMissing(p).then(m => { addMusic.hidden = !m; });
+          row.append(addMusic);
+        }
+        if (p) row.append(h('button', { class: 'btn ghost', title: t('exportPack'), onClick: async () => download(momopackName(p), await momopackOf(p)) }, '⇩'),
           h('button', { class: 'btn ghost', title: t('delete'), onClick: async () => {
-            if (!(await confirmBox(t('delete') + ': ' + pickAny(p.title, lang()) + '?', t('delete'), true))) return;
+            if (!(await confirmBox(t('delete') + ': ' + title + '?', t('delete'), true))) return;
             await storage.deletePack(p.id);
             await storage.deleteAssets(p.id).catch(() => {});
             pm.setPacks(pm.packs().filter(x => x.id !== p.id));
-            render(); renderOnline();
+            render();
           } }, '🗑'));
+        else if (sp && (sp.by === acc?.name || acc?.admin)) row.append(h('button', { class: 'btn ghost', title: t('delete') + ' (' + t('onServer') + ')', onClick: async () => {
+          if (!(await confirmBox(t('delete') + ' (' + t('onServer') + '): ' + title + '?', t('delete'), true))) return;
+          try { await Sync.deleteServerPack(sp.id); } catch (e) { await message(serverError(e)); }
+          await loadServer();
+        } }, '🗑☁'));
       }
       list.append(row);
     }
   };
+
+  /** press and hold (or right-click) marks a pack; then taps mark more */
+  function holdToMark(open: HTMLButtonElement, p: Pack) {
+    let timer = 0, held = false, sx = 0, sy = 0;
+    const stop = () => { window.clearTimeout(timer); timer = 0; };
+    const arm = () => {
+      picking = true;
+      marked.add(p.id);
+      ignoreClickUntil = performance.now() + 700;
+      try { navigator.vibrate?.(15); } catch { /* this device doesn't vibrate */ }
+      render();
+    };
+    open.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      held = false; sx = e.clientX; sy = e.clientY;
+      timer = window.setTimeout(() => { timer = 0; held = true; arm(); }, 450);
+    });
+    open.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) stop(); });
+    open.addEventListener('pointerup', stop);
+    open.addEventListener('pointercancel', stop);
+    open.addEventListener('contextmenu', e => { e.preventDefault(); arm(); });
+    open.addEventListener('click', () => {
+      if (held || performance.now() < ignoreClickUntil) { held = false; return; }
+      if (picking) {
+        if (marked.has(p.id)) marked.delete(p.id); else marked.add(p.id);
+        if (!marked.size) picking = false;
+        render();
+        return;
+      }
+      pm.openPack(p);
+    });
+  }
+  // (the old name: the rest of this screen calls it after a change)
+  const renderOnline = () => loadServer();
 
   const status = h('div', { class: 'status' });
 
@@ -241,146 +406,18 @@ export function openPackManager(pm: PM) {
     download(name, makeZip(entries), 'application/zip');
   }
 
-  // ---- packs on the MomoGram server: everything, with music and pictures; the server keeps the newest version ----
-  const online = h('div', { class: 'online' });
-  let onlineGen = 0;
-  async function renderOnline() {
-    // several calls can overlap (each waits for the server): only the newest one may draw, else the list shows twice
-    const gen = ++onlineGen;
-    online.innerHTML = '';
-    if (!Sync.account()) { if (Sync.serverUrl()) online.append(h('p', { class: 'fine' }, t('serverLogin'))); return; }
-    const msg = h('p', { class: 'fine server-msg' });
-    const bad = (e: unknown) => { msg.textContent = serverError(e); msg.classList.add('bad'); };
-    online.append(h('h2', {}, '☁ ' + t('onServer')), msg);
-    let list: Sync.ServerPack[];
-    try { list = await Sync.serverPacks(); } catch (e) { if (gen === onlineGen) bad(e); return; }
-    if (gen !== onlineGen) return;
-    const local = new Map(pm.packs().map(p => [p.id, p]));
-    // installed packs that miss a file their download should have brought (not music, which can be left out)
-    const incomplete = new Set<string>();
-    for (const sp of list) if (local.has(sp.id) && await missingFiles(sp.id)) incomplete.add(sp.id);
-    if (gen !== onlineGen) return;
-    const state = (sp: Sync.ServerPack) => {
-      const mine = local.get(sp.id);
-      if (!mine) return 'new';
-      const a = packRev(mine), b = sp.meta?.rev ?? 1;
-      if (incomplete.has(sp.id)) return 'update';
-      return b > a ? 'update' : a > b ? 'newer-here' : 'same';
-    };
-    // download (install or update) one or several: one after the other, with the progress in the button.
-    // Split packs: files this device has already (any pack's) aren't downloaded; music can be left out.
-    const fetchPacks = async (sps: Sync.ServerPack[], btn: HTMLButtonElement, music = true) => {
-      const label = btn.textContent;
-      btn.disabled = true;
-      try {
-        await fetchServerPacks(pm, sps, text => { btn.textContent = text; }, music);
-        render(); renderOnline();
-      } catch (e) { bad(e); btn.disabled = false; btn.textContent = label; }
-    };
-    const withMusic = h('input', { type: 'checkbox', checked: withMusicOn ? true : undefined, onChange: () => { withMusicOn = withMusic.checked; } }) as HTMLInputElement;
-    const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
-    // installed packs whose music was left out
-    const musicMissing = async (p: Pack) => {
-      const have = new Set(await storage.assetNames(p.id).catch(() => [] as string[]));
-      return songsOf(p.theme).some(r => !have.has(r.split('#')[0]));
-    };
-    const missing = list.filter(s => state(s) === 'new'), updates = list.filter(s => state(s) === 'update');
-    const actions = h('div', { class: 'row wrap' });
-    const upSlot = h('div', { class: 'up-slot' });
-    if (list.length) {
-      const need = missing.length + updates.length;
-      // one pack left: say "Download", not "Download all"
-      const all = h('button', { class: 'btn' + (need ? ' primary' : ''), disabled: need ? undefined : true },
-        `⤓ ${need === 1 ? t('download') : t('downloadAll')} (${need})`) as HTMLButtonElement;
-      all.onclick = () => fetchPacks([...updates, ...missing], all, withMusic.checked);
-      const upd = h('button', { class: 'btn', disabled: updates.length ? undefined : true }, `⟳ ${t('updateAll')} (${updates.length})`) as HTMLButtonElement;
-      upd.onclick = () => fetchPacks(updates, upd, withMusic.checked);
-      actions.append(all, upd);
-    }
-    // upload lives with download and update, above the server packs (the checklist opens just under them)
-    const onServer = new Map(list.map(s => [s.id, s]));
-    if (pm.packs().length) {
-      const up = h('button', { class: 'btn', onClick: () => {
-        const box = h('div', { class: 'uplist' });
-        const checks = pm.packs().map(p => {
-          const s = onServer.get(p.id);
-          const want = !s || packRev(p) > (s.meta?.rev ?? 1);
-          const c = h('input', { type: 'checkbox', checked: want ? true : undefined }) as HTMLInputElement;
-          box.append(h('label', {}, c, pickAny(p.title, lang()) + (s ? (want ? ' (☁ ' + t('older') + ')' : ' (☁ ✓)') : '')));
-          return [p, c] as const;
-        });
-        const bar = h('div', { class: 'bar-inner', style: 'width:0%' });
-        const go = h('button', { class: 'btn primary' }, '⇧ ' + t('upload')) as HTMLButtonElement;
-        go.onclick = async () => {
-          const pick = checks.filter(([, c]) => c.checked).map(([p]) => p);
-          go.disabled = true;
-          try {
-            for (let i = 0; i < pick.length; i++) {
-              const p = pick[i];
-              // torus: every puzzle checked for Torus mode, so devices that download it need not check (game/torus-check.ts)
-              const meta = { title: p.title, puzzles: count(p), platform: p.source.platform, rev: packRev(p), ...(modesReady(p) ? { torus: TORUS_GEN, modeGen: p.modeGen } : {}) };
-              const prog = (d: number) => { bar.style.width = ((i + d) / pick.length) * 100 + '%'; };
-              if (await Sync.serverApi() >= 2) {
-                // pack.json + files by hash: files the server has (from other packs) aren't sent again
-                const { assets: _a, ...json } = p;
-                if (!validatePack(json)) throw new Error(t('downloadBroken') + ' (pack)');
-                const musicFiles = new Set(songsOf(p.theme).map(r => r.split('#')[0]));
-                const files = [];
-                for (const name of await storage.assetNames(p.id)) {
-                  const data = await storage.loadAsset(p.id, name);
-                  if (!data) continue;
-                  const hash = await sha1(data);
-                  files.push({ name, hash, size: data.length, music: musicFiles.has(name), data: async () => data });
-                }
-                await Sync.uploadPackSplit(p.id, meta, json, files, prog);
-              } else await Sync.uploadPack(p.id, meta, await momopackOf(p), prog);
-            }
-            renderOnline();
-          } catch (e) { bad(e); go.disabled = false; }
-        };
-        box.append(h('div', { class: 'bar-outer' }, bar), go);
-        upSlot.replaceChildren(box);
-      } }, '⇧ ' + t('uploadPacks'));
-      actions.append(up);
-    }
-    if (actions.childNodes.length) online.append(actions, upSlot);
-    if (list.length) online.append(h('label', { class: 'with-music' }, withMusic, ' ♪ ' + t('withMusic')));
-    else online.append(h('p', { class: 'fine' }, t('serverEmpty')));
-    for (const sp of list) {
-      const title = pickAny(sp.meta?.title, lang()) || sp.id;
-      const st = state(sp);
-      const dl = h('button', { class: 'btn ghost', title: st === 'update' ? t('update') : t('download') }, st === 'update' ? '⟳' : '⤓') as HTMLButtonElement;
-      dl.onclick = () => fetchPacks([sp], dl, withMusic.checked);
-      // installed without its music: get it now (only the music files are downloaded)
-      const addMusic = h('button', { class: 'btn ghost', title: t('addMusic'), hidden: true }, '♪+') as HTMLButtonElement;
-      addMusic.onclick = () => fetchPacks([sp], addMusic, true);
-      const mine0 = local.get(sp.id);
-      if (sp.split && sp.music && mine0 && (st === 'same' || st === 'newer-here')) musicMissing(mine0).then(m => { addMusic.hidden = !m; });
-      const acc = Sync.account();
-      const mine = sp.by === acc?.name || acc?.admin;
-      const note = st === 'same' ? '✓ ' + t('installed') : incomplete.has(sp.id) ? '⚠ ' + t('filesMissing') : st === 'update' ? '⬆ ' + t('updateAvailable') : st === 'newer-here' ? '⇧ ' + t('newerHere') : '';
-      online.append(h('div', { class: 'pack' + (st === 'update' ? ' has-update' : '') },
-        h('div', { class: 'btn packbtn static' },
-          h('b', {}, title),
-          h('small', {}, [sp.meta?.platform, sp.meta?.puzzles !== undefined ? `${sp.meta.puzzles} ${t('puzzles')}` : '', mb(sp.size) + (sp.music ? ` (♪ ${mb(sp.music)})` : ''), sp.by ? t('uploadedBy', { name: sp.by }) : '', note].filter(Boolean).join(' · '))),
-        st === 'same' || st === 'newer-here' ? addMusic : dl,
-        mine ? h('button', { class: 'btn ghost', title: t('delete'), onClick: async () => {
-          if (!(await confirmBox(t('delete') + ' (' + t('onServer') + '): ' + title + '?', t('delete'), true))) return;
-          try { await Sync.deleteServerPack(sp.id); } catch (e) { await message(serverError(e)); }
-          renderOnline();
-        } }, '🗑') : null));
-    }
-  }
-
   render();
-  pm.screen(pm.header(t('packs')), h('div', { class: 'packs' },
+  // updates first; adding games (rarely needed once the library is there) folds away, open while there are none
+  const add = h('details', { class: 'pack-add', open: pm.packs().length ? undefined : true },
+    h('summary', { class: 'btn' }, '✚ ' + t('addFiles') + ' …'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', onClick: addFiles }, '✚ ' + t('addFiles')),
       h('button', { class: 'btn', onClick: addFolder }, '📁 ' + t('addFolder')),
       h('button', { class: 'btn', onClick: () => exportAll(pm.packs()) }, '⤓ ' + t('exportAll'))),
-    h('p', { class: 'fine' }, t('createHelp')),
-    status, pickBar, list, online));
-  renderOnline();
+    h('p', { class: 'fine' }, t('createHelp')));
+  pm.screen(pm.header(t('packs')), h('div', { class: 'packs' },
+    top, add, status, h('div', { class: 'pack-filter' }, chips, searchBox), pickBar, list));
+  void loadServer();
 }
 
 /**
@@ -392,6 +429,34 @@ export function openPackManager(pm: PM) {
  * re-release, under names like "Ga_B_00" and "e1_ga_b_00"): each song is kept once, the smaller file. Where the dropped copy was tagged
  * (title, puzzle, switched off, …), the kept one takes it over. Returns the files to drop.
  */
+// ---- how many installed packs have an update on the server (the dot on Options and on Puzzle packs) ----
+const UPD_KEY = 'momogram.packUpdates';
+/** the number known last (kept, so the dot shows at once on the next start) */
+export function packUpdateCount(): number { return Number(localStorage.getItem(UPD_KEY + '.' + Sync.serverHost()) || 0) || 0; }
+/** from a server list: installed packs with a newer version there (or missing files) */
+export function notePackUpdates(list: Sync.ServerPack[], packs: Pack[], incomplete: Set<string> = new Set()) {
+  const local = new Map(packs.map(p => [p.id, p]));
+  const n = list.filter(sp => { const p = local.get(sp.id); return p && ((sp.meta?.rev ?? 1) > packRev(p) || incomplete.has(sp.id)); }).length;
+  if (n === packUpdateCount()) return;
+  try { localStorage.setItem(UPD_KEY + '.' + Sync.serverHost(), String(n)); } catch { /* full */ }
+  window.dispatchEvent(new Event('momo-pack-updates'));
+}
+/** asks the server (at the start, and now and then): quiet when offline or not logged in */
+export async function checkPackUpdates(packs: Pack[]) {
+  if (!Sync.account()) return;
+  try { notePackUpdates(await Sync.serverPacks(), packs); } catch { /* offline: the last number stays */ }
+}
+/** a small dot on a button while there are pack updates (kept up to date) */
+export function updateDot(btn: HTMLElement): HTMLElement {
+  const set = () => btn.classList.toggle('has-dot', !!Sync.account() && packUpdateCount() > 0);
+  set();
+  window.addEventListener('momo-pack-updates', set);
+  // (a button thrown away with its screen: the listener goes with the next check that finds it gone)
+  const off = () => { if (!btn.isConnected) window.removeEventListener('momo-pack-updates', set); };
+  window.addEventListener('momo-pack-updates', off);
+  return btn;
+}
+
 /**
  * Download (install or update) packs from the server, one after the other; `step` gets the progress as a short
  * text. Split packs: files this device has already (any pack's) aren't downloaded; music can be left out.

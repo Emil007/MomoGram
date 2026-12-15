@@ -640,5 +640,13 @@
  "tEA2": "Hier ist ein Buchstabe vorgegeben: Er ist 2 lang (die kleine Zahl daneben). Der andere Buchstabe ist ein anderer, also nicht 2 – aber mindestens 1. 2 + 1 + (mindestens 1) + 1 + 2 = 7, genau die Zeile: Er muss 1 sein. Alles steht fest.",
  "tEAEnd": "Ein geknackter Buchstabe hilft überall, wo er vorkommt. Und vergiss nie: Verschiedene Buchstaben sind immer verschieden lang.",
  "backAgainToQuit": "Nochmal Zurück zum Beenden",
- "modeNext": "Nächster Modus"
+ "modeNext": "Nächster Modus",
+ "search": "Suchen",
+ "downloadNew": "Neue laden",
+ "filterUpdates": "Updates",
+ "filterInstalled": "Installiert",
+ "filterNew": "Neu auf dem Server",
+ "nothingFound": "Nichts gefunden.",
+ "notInstalled": "nicht installiert",
+ "exportPack": "Als .momopack-Datei speichern"
 }

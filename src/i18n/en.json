@@ -640,5 +640,13 @@
  "tEA2": "Here one letter is given: it's 2 long (the small number next to it). The other letter is a different one, so it isn't 2 – but it's at least 1. 2 + 1 + (at least 1) + 1 + 2 = 7, exactly the row: it has to be 1. Everything is certain.",
  "tEAEnd": "A cracked letter helps everywhere it appears. And never forget: different letters are always different lengths.",
  "backAgainToQuit": "Press back again to quit",
- "modeNext": "Next mode"
+ "modeNext": "Next mode",
+ "search": "Search",
+ "downloadNew": "Get new ones",
+ "filterUpdates": "Updates",
+ "filterInstalled": "Installed",
+ "filterNew": "New on the server",
+ "nothingFound": "Nothing found.",
+ "notInstalled": "not installed",
+ "exportPack": "Save as a .momopack file"
 }
