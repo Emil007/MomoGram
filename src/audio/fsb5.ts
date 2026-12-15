@@ -2,7 +2,13 @@
 // Vorbis files, which every browser plays. FSB5 keeps the Vorbis audio packets but leaves out the three Vorbis
 // headers: the identification header is rebuilt from the sample's format, the setup header comes from a table
 // keyed by the CRC32 the bank stores (vorbis-setups.ts), and the loop points go into the comment header.
-import { VORBIS_SETUPS } from './vorbis-setups';
+// the encoder settings table is big and only the importers of FMOD games need it: loaded by loadVorbisSetups()
+let VORBIS_SETUPS: Record<number, any> = {};
+let setups: Promise<void> | null = null;
+/** before reading games (importers/index.ts): the Vorbis encoder settings fsbVorbisToOgg looks up */
+export function loadVorbisSetups(): Promise<void> {
+  return (setups ??= import('./vorbis-setups').then(m => { VORBIS_SETUPS = m.VORBIS_SETUPS as Record<number, any>; }));
+}
 
 export interface FsbSample { name: string; rate: number; channels: number; samples: number; loop?: [number, number]; crc?: number; data: Uint8Array }
 

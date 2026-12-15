@@ -164,7 +164,7 @@ export class SeqPlayer {
     // prefixes: random / variable / conditional
     let argOverride: number | null = null, skip = false;
     if (cmd === 0xa0) { cmd = d[t.pc++]; const lo = s16(), hi = s16(); argOverride = lo + Math.floor(Math.random() * (hi - lo + 1)); }
-    else if (cmd === 0xa1) { cmd = d[t.pc++]; argOverride = this.vars[d[t.pc++]]; }
+    else if (cmd === 0xa1) { cmd = d[t.pc++]; const vi = d[t.pc++]; argOverride = vi < this.vars.length ? this.vars[vi] : 0; } // (an index past the variables: 0, the byte is still the index)
     else if (cmd === 0xa2) { cmd = d[t.pc++]; skip = !this.cond; }
     void skip;
     if (cmd < 0x80) {

@@ -2,6 +2,9 @@
 // `modes` holds a letter per mode it is played in, the pack's `modeGen` the version of each mode's check. Switching
 // modes then only reads these letters; nothing is worked out on the device again (the answers travel with the
 // pack to the server). A new mode adds an entry to CHECKS; raising a check's version checks every game again.
+/** the build's version (worker and worklet are fetched with it) */
+declare const __VERSION__: string;
+const APP_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 import type { Pack, PackPuzzle } from '../packs/format';
 import { colorOf, colorSolutionCount } from './color';
 import { torusCheck } from './torus';
@@ -74,7 +77,7 @@ function getPool(): Worker[] | null {
     if (typeof Worker === 'undefined') return (pool = null);
     const n = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
     pool = Array.from({ length: n }, () => {
-      const w = new Worker('torus.js');
+      const w = new Worker('torus.js?v=' + APP_VERSION);
       w.addEventListener('message', (e: MessageEvent<{ id: number; modes?: Answer[] }>) => { if (e.data.modes) { waiting.get(e.data.id)?.(e.data.modes); waiting.delete(e.data.id); } });
       // a worker that failed: all of them go (made again for the next pack), what they had is checked here
       w.addEventListener('error', () => dropPool());

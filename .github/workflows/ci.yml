@@ -13,3 +13,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      # the build writes src/i18n/all.ts and src/packs/importers/all.ts: they must already be committed as built
+      - name: Generated files committed
+        run: git diff --exit-code -- src
+      - name: Interface texts (every language, placeholders, keys the code uses)
+        run: node tools/i18n-check.mjs
+      - name: Self tests (variant engine and uniqueness, Torus, ratings, pack merging)
+        run: |
+          node tools/variant-selftest.mjs
+          node tools/torus-selftest.mjs
+          node tools/rating-selftest.mjs
+          node tools/merge-selftest.mjs
+      - name: Smoke test in Chrome (start, mode picker, options, a starter puzzle solved)
+        run: node tools/smoke.mjs /usr/bin/google-chrome

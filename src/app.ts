@@ -154,14 +154,17 @@ export async function boot() {
     }
   }
   packsChanged();
-  // desktop app started with --rom <file> (shortcuts): import that game
-  if (new URLSearchParams(location.search).has('rom')) {
+  // desktop app started with --rom <file> (shortcuts): import that game. A file opened while the app runs comes
+  // through __momoOpen (electron/main.cjs deliver), without reloading the page
+  const fromDesktop = async (gen?: number) => {
     try {
-      const r = await fetch('/__rom');
+      const r = await fetch(gen ? `/__rom?rom=${gen}` : '/__rom');
       const name = decodeURIComponent(r.headers.get('x-file-name') || '') || (r.headers.get('content-type')?.includes('zip') ? 'game.zip' : 'game.nds');
       if (r.ok) setTimeout(async () => openedFiles([{ name, data: new Uint8Array(await r.arrayBuffer()) }]), 0);
     } catch (e) { console.warn('game from command line', e); }
-  }
+  };
+  if (new URLSearchParams(location.search).has('rom')) await fromDesktop();
+  if (location.protocol === 'app:') (window as any).__momoOpen = (gen: number) => { void fromDesktop(gen); };
   // a link to a screen (web): home first (without touching the address), then that screen
   const linked = isWeb() && location.hash.length > 2;
   routing = linked; home(); routing = false;
@@ -376,7 +379,7 @@ function showUpdate(slot: HTMLElement) {
       // fetch them fresh first, so the reload gets the new ones, then let the new service worker take over
       const b = document.querySelector<HTMLButtonElement>('.update-banner');
       if (b) { b.disabled = true; b.querySelector('small')!.textContent = '…'; }
-      try { await Promise.all(['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'version.json', 'web-version.json'].map(u => fetch(u, { cache: 'reload' }).catch(() => null))); } catch { /* reload anyway */ }
+      try { await Promise.all(['./', 'index.html', 'app.js', 'app.css', 'worklet.js', 'torus.js', 'version.json', 'web-version.json'].map(u => fetch(u, { cache: 'reload' }).catch(() => null))); } catch { /* reload anyway */ }
       try {
         const sw = navigator.serviceWorker, reg = await sw?.getRegistration();
         if (reg) {

@@ -25,6 +25,9 @@ function romOf(url) {
   try { return Number(new URL(url).searchParams.get('rom') || 0); } catch { return 0; }
 }
 function requestRom(req) {
+  // the page asks with ?rom=<n> itself when it was handed a file while running (deliver), else its address has it
+  const own = romOf(req.url);
+  if (own) return own;
   const raw = (req.referrer && req.referrer !== 'about:client' ? req.referrer : '') || req.headers.get('referer') || '';
   return romOf(raw);
 }
@@ -51,7 +54,13 @@ function deliver(file) {
   armed.clear();
   armed.set(openGen, pending);
   pending = null;
-  win.loadURL('app://momogram/index.html?rom=' + openGen);
+  const gen = openGen, w = win;
+  // the page running: it takes the file without a reload (an import in progress on the packs screen goes on);
+  // a page still loading, or one without the handler, is loaded with it
+  const reload = () => { if (!w.isDestroyed() && gen === openGen) w.loadURL('app://momogram/index.html?rom=' + gen); };
+  if (w.webContents.isLoading()) { reload(); return; }
+  w.webContents.executeJavaScript(`typeof window.__momoOpen === 'function' ? (window.__momoOpen(${gen}), true) : false`)
+    .then(ok => { if (!ok) reload(); }, reload);
 }
 
 function createWindow() {

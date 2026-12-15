@@ -3,6 +3,9 @@
 // hash of the picture, so a changed picture or a newer check is seen as unchecked. A game is checked when it is
 // imported (on a worker thread); the answers go to the server with the pack, so a game imported before Torus mode
 // gets them with an update from the server.
+/** the build's version (worker and worklet are fetched with it) */
+declare const __VERSION__: string;
+const APP_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 import type { Pack, PackPuzzle } from '../packs/format';
 import { torusCheck } from './torus';
 
@@ -44,7 +47,7 @@ const waiting = new Map<number, (ok: boolean[]) => void>();
 function getWorker(): Worker | null {
   if (worker !== undefined) return worker;
   try {
-    worker = typeof Worker === 'undefined' ? null : new Worker('torus.js');
+    worker = typeof Worker === 'undefined' ? null : new Worker('torus.js?v=' + APP_VERSION);
     worker?.addEventListener('message', (e: MessageEvent<{ id: number; ok: boolean[] }>) => { waiting.get(e.data.id)?.(e.data.ok); waiting.delete(e.data.id); });
     worker?.addEventListener('error', () => { worker = null; for (const [id, done] of waiting) { waiting.delete(id); done([]); } });
   } catch { worker = null; }

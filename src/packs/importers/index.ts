@@ -2,6 +2,7 @@
 // Every other file in this folder is one import method and registers itself; all.ts (written by build.mjs)
 // loads them. To support a new game, add its details to the file of the method it uses, or add a new file.
 import { Pack, scansOf, packProblem, fileMark, ScanStamp } from '../format';
+import { loadVorbisSetups } from '../../audio/fsb5';
 
 export interface ImportResult { file: string; ok: boolean; packs: Pack[]; message: string }
 
@@ -135,6 +136,7 @@ function folderStamp(root: string, files: GameFiles, impName: string): { file: s
 
 /** read the folder games among the files; returns the results and which files they took */
 export async function importFileSet(files: GameFiles, each?: (r: ImportResult) => Promise<void>, known: Pack[] = []): Promise<{ results: ImportResult[]; used: (name: string) => boolean }> {
+  await loadVorbisSetups();
   const results: ImportResult[] = [], roots: string[] = [];
   const failed: Array<{ root: string; file: string; message: string }> = [];
   // with `each`, every game is handed over as soon as it is read (and its packs are dropped from the result), so a
@@ -200,6 +202,7 @@ export function is3dsEncrypted(d: Uint8Array): boolean | null {
 }
 
 export async function importGameFile(name: string, data: Uint8Array): Promise<ImportResult> {
+  await loadVorbisSetups();
   // an importer that recognises the file but fails on it doesn't end the search: a broader one may have claimed a
   // file that is another's (its error is told only if no importer reads it)
   let first: ImportResult | null = null;

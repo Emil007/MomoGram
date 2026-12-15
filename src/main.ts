@@ -112,7 +112,8 @@ if (cap?.isNativePlatform?.()) {
     }
   });
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+// (not in the Android app: its files are inside the app, and a cache of them would only outlive an update)
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window as any).Capacitor?.isNativePlatform?.()) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 
 // a soft click for buttons, switches and choices in the menus (the board and its tool button have their own)
 document.addEventListener('click', e => {

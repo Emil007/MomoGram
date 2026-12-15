@@ -2,8 +2,6 @@
 // The decoder is ooz-wasm (GPL-3.0-or-later). MomoGram calls it; it does not reimplement it.
 // The package export is index.js, which awaits the factory at load time. A classic script
 // bundle cannot do that, so the factory file is imported directly and started on first use.
-// @ts-expect-error the factory file has no types; the shape used below is the public decoder API
-import oozFactory from '../../node_modules/ooz-wasm/build/ooz.js';
 
 type Ooz = {
   _malloc(n: number): number;
@@ -16,7 +14,9 @@ let ready: Promise<Ooz> | null = null;
 
 /** one Oodle block → exactly `rawSize` bytes. */
 export async function oodle(data: Uint8Array, rawSize: number): Promise<Uint8Array> {
-  if (!ready) ready = oozFactory() as Promise<Ooz>;
+  // loaded on first use (only Unreal games need it: it isn't part of the app's start)
+  // @ts-expect-error the factory file has no types; the shape used below is the public decoder API
+  if (!ready) ready = import('../../node_modules/ooz-wasm/build/ooz.js').then(m => m.default() as Promise<Ooz>);
   const ooz = await ready;
   const src = ooz._malloc(data.byteLength);
   ooz.HEAPU8.set(data, src);

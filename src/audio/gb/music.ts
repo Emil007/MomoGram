@@ -44,6 +44,7 @@ export class GbMusic {
 
   /** start song `n` from a clean driver state */
   start(n: number) {
+    this.ok = true;
     for (const c of this.driver.init) this.callFn(c);
     for (const c of this.driver.start(n)) this.callFn(c);
     this.nextFrame = this.gb.apuNow() + this.frameCycles;
@@ -51,6 +52,8 @@ export class GbMusic {
 
   /** advance one driver frame */
   frame() {
+    // a driver that never returned (2 M cycles) is not called again every frame: the song stops, the CPU rests
+    if (!this.ok) return;
     this.callFn(this.driver.update);
     // the CPU idles until the next frame: just move the clock on
     const g = this.gb;

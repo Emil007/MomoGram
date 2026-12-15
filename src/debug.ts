@@ -4,7 +4,6 @@ import { Gamepads } from './input';
 // the last errors and server calls) with a screenshot, and sends it to the server with what the player writes about
 // it, or saves it as a file. Admins download the reports in the options. Passwords and the account's token are not
 // part of it.
-import { toPng } from 'html-to-image';
 import { h } from './app';
 import { t } from './i18n';
 import { settings, activeProfile } from './store';
@@ -72,7 +71,8 @@ addEventListener('pointerdown', e => { if (e.pointerType === 'pen') penSeen = tr
 let shotError = '';
 async function shot(): Promise<string | null> {
   shotError = '';
-  try { return await toPng(document.documentElement, { width: innerWidth, height: innerHeight, pixelRatio: Math.min(2, devicePixelRatio), skipFonts: true, cacheBust: false, backgroundColor: getComputedStyle(document.body).backgroundColor }); }
+  // (loaded only when a report is made)
+  try { const { toPng } = await import('html-to-image'); return await toPng(document.documentElement, { width: innerWidth, height: innerHeight, pixelRatio: Math.min(2, devicePixelRatio), skipFonts: true, cacheBust: false, backgroundColor: getComputedStyle(document.body).backgroundColor }); }
   catch (e) { shotError = String((e as Error)?.message ?? e ?? 'failed') || 'failed'; console.warn('screenshot', e); }
   // the page couldn't be drawn (some browsers refuse): at least the board, from its own canvases where they are on screen
   try {

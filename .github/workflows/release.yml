@@ -38,6 +38,8 @@ jobs:
 
   web:
     needs: version
+    # (a package.json change that isn't a new version, e.g. a dependency, builds nothing)
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -60,6 +62,7 @@ jobs:
 
   desktop:
     needs: version
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +108,7 @@ jobs:
     # the web version wrapped with Capacitor, signed with MomoGram's own key (secrets ANDROID_KEYSTORE, base64, and
     # ANDROID_KEY_PASSWORD), so every release installs over the previous one. Without the secrets: debug-signed.
     needs: version
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -134,6 +138,7 @@ jobs:
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           # the light buzz when the tool changes (navigator.vibrate in the app's web view needs this)
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.VIBRATE' android/app/src/main/AndroidManifest.xml
           # cars: a game for Android Auto (Android 15+) and Android Automotive OS, played only while parked (the system
           # covers it while driving; no distractionOptimized). appCategory game, CAR_LAUNCHER next to LAUNCHER,
           # automotive not required (phones still install it)
@@ -141,12 +146,17 @@ jobs:
           sed -i 's#<application#<application android:appCategory="game"#' $M
           sed -i 's#\(<category android:name="android.intent.category.LAUNCHER" */>\)#\1\n                <category android:name="android.intent.category.CAR_LAUNCHER" />#' $M
           sed -i 's#</manifest>#    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />\n</manifest>#' $M
-          grep -q CAR_LAUNCHER $M && grep -q 'appCategory="game"' $M
+          grep -q CAR_LAUNCHER $M && grep -q 'appCategory="game"' $M && grep -q 'android.hardware.type.automotive' $M
           cd android
           sed -i "s/versionName \".*\"/versionName \"$V\"/" app/build.gradle
-          # Android only installs updates with a higher versionCode: 1.2.3 -> 10203
+          # Android only installs updates with a higher versionCode: 1.2.3 -> 10203 (minor and patch below 100, or
+          # two versions could get the same code)
           IFS=. read -r MA MI PA <<< "${V%%-*}"
-          sed -i "s/versionCode [0-9]*/versionCode $((MA * 10000 + MI * 100 + PA))/" app/build.gradle
+          if (( MI > 99 || PA > 99 )); then echo "::error::version $V: minor and patch must stay below 100 for the versionCode"; exit 1; fi
+          CODE=$((MA * 10000 + MI * 100 + PA))
+          sed -i "s/versionCode [0-9]*/versionCode $CODE/" app/build.gradle
+          # a changed Capacitor template must not let an APK with versionCode 1 through (it wouldn't install over the old one)
+          grep -q "versionCode $CODE\b" app/build.gradle && grep -q "versionName \"$V\"" app/build.gradle
           if [[ -n "$ANDROID_KEYSTORE" ]]; then
             # the release build (not debuggable, optimised), aligned, then signed with MomoGram's key: the same key
             # as before, so it installs over every earlier version
@@ -167,7 +177,8 @@ jobs:
         with: { name: android, path: out/* }
 
   release:
-    if: always() && needs.version.outputs.release == 'true' && needs.web.result == 'success' && needs.desktop.result == 'success'
+    # every download must be there: no release without the Android app either
+    if: always() && needs.version.outputs.release == 'true' && needs.web.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success'
     needs: [version, web, desktop, android]
     runs-on: ubuntu-latest
     steps:
