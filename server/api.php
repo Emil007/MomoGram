@@ -16,7 +16,7 @@ const SAVE_MAX = 32 * 1024 * 1024; // one player's save (progress, boards, setti
 
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-Momo-Token');
+header('Access-Control-Allow-Headers: Content-Type, X-Momo-Token, X-Momo-Gzip');
 header('Access-Control-Max-Age: 86400');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
