@@ -619,5 +619,6 @@
  "packFileMerge": "Estos juegos ya están instalados: {list}. ¿Unir los packs del archivo con ellos (se añaden música, imágenes y puzles, tu progreso se mantiene)?",
  "packFileMergeYes": "Unir",
  "dailyDoneToday": "Resuelto hoy, bonus conseguido",
- "dailyBonusOpen": "Resuelto antes: hoy aún da el bonus"
+ "dailyBonusOpen": "Resuelto antes: hoy aún da el bonus",
+ "modeSolveIn": "Jugar en otro modo"
 }

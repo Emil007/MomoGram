@@ -338,6 +338,8 @@ async function openRoute() {
   try {
     // (a small game is part of this mode's mix: the link opens the mix)
     const find = (id: string) => allPacks().find(p => p.id === id) ?? allPacks().find(p => p.levels.some(l => l.puzzles.some(z => z.origin?.startsWith(id + '/'))));
+    // a puzzle's link says its mode (its id's "@torus"…): the app switches to it, whatever mode it was in
+    if (parts[0] === 'puzzle' && parts[3] && modeOf(parts[3]) !== curMode()) setMode(modeOf(parts[3]));
     if (parts[0] === 'options') optionsScreen();
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
@@ -512,9 +514,9 @@ export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLEle
     modeIcon(), h('span', { class: 'ms-name' }, modeLabel(m)));
 }
 /** points and best lists: the mode shown, a tap opens the picker (looks like a choice, not like the home switch) */
-export function modePickButton(m: Mode, onPick: (next: Mode) => void): HTMLElement {
-  const b: HTMLElement = h('button', { class: 'mode-choose ms-' + m, title: t('modePick'), 'aria-label': modeLabel(m) + ' · ' + t('modePick'), 'aria-haspopup': 'dialog',
-    onClick: () => modeRing(b, m, onPick) },
+export function modePickButton(m: Mode, onPick: (next: Mode) => void, only?: Mode[], title = t('modePick')): HTMLElement {
+  const b: HTMLElement = h('button', { class: 'mode-choose ms-' + m, title, 'aria-label': modeLabel(m) + ' · ' + title, 'aria-haspopup': 'dialog',
+    onClick: () => modeRing(b, m, onPick, only, title) },
     modeArt(m), h('span', { class: 'ms-name' }, modeLabel(m)), h('span', { class: 'mc-caret', 'aria-hidden': 'true' }, '▾'));
   return b;
 }
@@ -543,7 +545,9 @@ export const modeArt = (m: Mode) => { const s = document.createElement('span'); 
  * The mode picker (a tap on the logo or a mode switch): a sheet with a card per mode – its picture, name and what it
  * is about. The cards come out of where it was opened.
  */
-export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void) {
+/** the mode picker; `only`: just these modes (a puzzle's start screen: the modes the puzzle is in) */
+export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void, only?: Mode[], title = t('modePick')) {
+  const shown = only ? MODES.filter(m => only.includes(m)) : MODES;
   const r = anchor.getBoundingClientRect();
   let closed = false;
   const close = () => { if (closed) return; closed = true; wrap.classList.remove('in'); wrap.classList.add('out'); Gamepads.popModal(sheet); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
@@ -552,10 +556,10 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
     onClick: (e: Event) => { e.stopPropagation(); pick(m); } },
     modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null);
-  const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': t('modePick'), onClick: (e: Event) => e.stopPropagation(),
+  const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': title, onClick: (e: Event) => e.stopPropagation(),
     style: `--ox:${r.left + r.width / 2}px;--oy:${r.top + r.height / 2}px` },
-    h('div', { class: 'mp-head' }, h('h2', {}, t('modePick')), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
-    h('div', { class: 'mp-grid' }, ...MODES.map(card)));
+    h('div', { class: 'mp-head' }, h('h2', {}, title), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
+    h('div', { class: 'mp-grid' }, ...shown.map(card)));
   const wrap = h('div', { class: 'mode-pick', onClick: close }, sheet);
   const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card')];
   const key = (e: KeyboardEvent) => {
@@ -570,7 +574,7 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   document.body.append(wrap);
   // a window for the gamepad too: the d-pad stays on the cards, B closes it, the focus goes back after
   Gamepads.pushModal(sheet);
-  requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); cards[MODES.indexOf(cur)]?.focus({ preventScroll: true }); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); cards[Math.max(0, shown.indexOf(cur))]?.focus({ preventScroll: true }); }));
 }
 let switching = false;
 /** the home screen's switch to another mode (the logo's ring and the mode button both come here) */
@@ -989,6 +993,40 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
 }
 
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
+/** the game and puzzle a puzzle shown in a list is (a daily or a mix names its origin), without the mode */
+function basePuzzle(pack: Pack, pz: PackPuzzle): [string, string] | null {
+  if (pack.id === 'daily' && !pz.origin) return null;
+  const [p, z] = pz.origin ? [pz.origin.slice(0, pz.origin.indexOf('/')), pz.origin.slice(pz.origin.indexOf('/') + 1)] : [pack.id, pz.id];
+  return [p.replace(MODE_SUFFIX_RE, ''), z.replace(MODE_SUFFIX_RE, '')];
+}
+/** the modes a puzzle can be played in (on this device) */
+function modesOfPuzzle(packId: string, pzId: string): Mode[] {
+  const p = storedPacks().find(x => x.id === packId);
+  if (!p) return [];
+  return MODES.filter(m => viewOf(p, m).levels.some(l => l.puzzles.some(z => z.id === pzId + modeSuffix(m))));
+}
+/**
+ * The start screen's "play in another mode": the picker with the modes this puzzle is in. The same picture then
+ * opens in that mode (in its game, or in the mode's mix when the game is folded into it there).
+ */
+function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
+  const base = basePuzzle(pack, pz);
+  if (!base) return null;
+  const modes = modesOfPuzzle(base[0], base[1]);
+  if (modes.length < 2) return null;
+  const cur = curMode();
+  const btn = modePickButton(cur, m => {
+    setMode(m);
+    const want = base[1] + modeSuffix(m), origin = `${base[0]}/${want}`;
+    for (const p of allPacks()) for (const l of p.levels) {
+      const k = l.puzzles.findIndex(z => (p.id === base[0] && z.id === want) || z.origin === origin);
+      if (k >= 0) { puzzleStart(p, l, k, () => packLevels(p)); if (m === 'torus') enterTorus(); else if (m !== 'normal') offerTutorial(m); return; }
+    }
+    home();
+  }, modes, t('modeSolveIn'));
+  btn.classList.add('pstart-modes');
+  return btn;
+}
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   if (pack.id === 'daily' && dailyNeeds.has(lv.puzzles[i].id)) {
     const want = lv.puzzles[i].id;
@@ -1023,6 +1061,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       h('button', { class: 'rbtn ghost', disabled: i + 1 >= lv.puzzles.length && !rnd ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
     h('h2', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
     h('p', { class: 'pstart-from' }, (pz.from ?? `${pickAny(pack.title, packLang())} · ${pickAny(lv.title, packLang())}`) + (pz.exclusive ? ' · ' + t('exclusive', { r: pz.exclusive }) : '')),
+    otherModesButton(pack, pz),
     h('div', { class: 'stats' },
       stat(t('size'), `${pz.width}×${pz.height}`),
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),

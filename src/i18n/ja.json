@@ -619,5 +619,6 @@
  "packFileMerge": "これらのゲームはすでにインストールされています：{list}。ファイルのパックを統合しますか？（音楽・画像・パズルが追加され、進行状況はそのままです）",
  "packFileMergeYes": "統合する",
  "dailyDoneToday": "今日クリア、ボーナス獲得済み",
- "dailyBonusOpen": "以前にクリア：今日はまだボーナスがもらえます"
+ "dailyBonusOpen": "以前にクリア：今日はまだボーナスがもらえます",
+ "modeSolveIn": "別のモードで解く"
 }
