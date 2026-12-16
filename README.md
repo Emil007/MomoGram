@@ -248,7 +248,7 @@ A small PHP server (MySQL or SQLite) on your own web space keeps your progress, 
 | Practice records (per game and mode) | Music on/off, music volume, sound effects, the music style per rule set |
 | Language, hint roulette, logic hints, lazy mode, *Just for fun*, unlock all levels, difficulty, timer shown, how music is picked, the games' own music and colors, Mega mark, which tutorials were offered | Light / dark mode, left-handed layout, tools on the right |
 | How the library is arranged (order, folders, hidden games) | The mode that is on |
-| | Whether your solves are recorded for tuning the par times (asked on each device) |
+| The design picked for all boards; whether your solves are recorded for tuning the par times (asked once, for all your devices) | |
 
 Settings that are synced belong to the profile: two profiles on one device each keep their own. Shared packs can be replaced on the server only by whoever uploaded them and by the admin.
 

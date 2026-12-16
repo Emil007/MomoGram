@@ -333,12 +333,14 @@ export function setSongMark(key: string, m: { broken?: boolean; note?: string } 
 
 /** settings of older versions, no longer used: not sent, and dropped from what's stored */
 const RETIRED = ['logicHints', 'torusUsed', 'have'];
-/** the settings that go with the profile; `local` keeps the recording consent (it's never sent: each device asks) */
-function sharedSettings(local = false): Partial<Settings> {
+/** the settings that go with the profile (and its account: the recording consent too, asked once for all devices) */
+function sharedSettings(_local = false): Partial<Settings> {
   const out: any = {};
-  for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && !RETIRED.includes(k) && (local || k !== 'telemetry')) out[k] = v;
+  for (const [k, v] of Object.entries(settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && !RETIRED.includes(k)) out[k] = v;
   return out;
 }
+/** synced settings that have no default (unset until chosen): taken from a merge like the others */
+const SYNCED_OPTIONAL: Array<keyof Settings> = ['telemetry', 'telemetryAsked', 'designPack'];
 
 // ---- change notifications (the server sync listens) ----
 const listeners: Array<() => void> = [];
@@ -941,8 +943,8 @@ export function mergeSave(s: SaveFile): boolean {
   const asked = [...new Set([...(settings.tutAsked ?? []), ...((s.settings as Partial<Settings> | undefined)?.tutAsked ?? [])])];
   if (asked.length !== (settings.tutAsked ?? []).length) { settings.tutAsked = asked; writeSettings(); any = true; }
   if (s.settings && s.settingsSaved && (!st || s.settingsSaved > st)) {
-    // the recording consent is never taken from elsewhere: it's given on this device, for this profile
-    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && k in DEFAULTS && k !== 'tutAsked' && k !== 'telemetry') (settings as any)[k] = v;
+    // (the recording consent too: asked once, on one device, it holds for the account's other devices)
+    for (const [k, v] of Object.entries(s.settings)) if (!DEVICE_SETTINGS.includes(k as keyof Settings) && (k in DEFAULTS || SYNCED_OPTIONAL.includes(k as keyof Settings)) && k !== 'tutAsked') (settings as any)[k] = v;
     setColorAssist(settings.colorAssist === true);
     writeSettings();
     localStorage.setItem(STIME(), s.settingsSaved);
