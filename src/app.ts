@@ -1070,14 +1070,13 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
     const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back);
   };
   const stat = (label: string, value: Node | string) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value));
-  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart' },
+  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart-corner' }, otherModesButton(pack, pz)), h('div', { class: 'pstart' },
     h('div', { class: 'pstart-pic' },
       h('button', { class: 'rbtn ghost', disabled: i === 0 || rnd ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
       h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),
       h('button', { class: 'rbtn ghost', disabled: i + 1 >= lv.puzzles.length && !rnd ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
     h('h2', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
     h('p', { class: 'pstart-from' }, (pz.from ?? `${pickAny(pack.title, packLang())} · ${pickAny(lv.title, packLang())}`) + (pz.exclusive ? ' · ' + t('exclusive', { r: pz.exclusive }) : '')),
-    otherModesButton(pack, pz),
     h('div', { class: 'stats' },
       stat(t('size'), `${pz.width}×${pz.height}`),
       stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
