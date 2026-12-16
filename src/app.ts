@@ -907,6 +907,12 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
       ...(megaLevelBadge({ ...lv, puzzles: [p] }) ? [megaLevelBadge({ ...lv, puzzles: [p] })!] : []));
   };
   showLevel();
+  // today's daily: its tiles show the original game's progress (a puzzle solved long ago looks solved), so a
+  // puzzle solved today (bonus taken) gets a ✓, one solved before whose bonus is still to get a "+½"
+  const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{4})(\d{2})(\d{2})-/) : null;
+  const day = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : '';
+  const todays = !!day && day === dayKey(new Date()) && !dailyLocal;
+  const bonus = todays ? bonusLog() : {};
   lv.puzzles.forEach((p, i) => {
     const pr = progressOf(pack, p);
     const tile = h('button', { class: 'btn puzzle' + (pr.cleared ? ' cleared' : ''), onClick: () => puzzleStart(pack, lv, i, () => puzzleList(pack, lv, back)),
@@ -923,6 +929,10 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
     if (getBoard(pack.id, lv.id, p.id)) tile.append(h('span', { class: 'inprogress', title: t('continue') }, '✎'));
     if (pr.medal) tile.append(medalEl(pr.medal));
     else if (pr.underLimit) tile.append(h('span', { class: 'star', title: '< 60:00' }, '★'));
+    if (todays && p.origin) {
+      if (bonus[`${day}|${p.origin}`]) { tile.classList.add('today'); tile.append(h('span', { class: 'today-mark', title: t('dailyDoneToday') }, '✓')); }
+      else if (pr.cleared) tile.append(h('span', { class: 'bonus-mark', title: t('dailyBonusOpen') }, '+½'));
+    }
     grid.append(tile);
     if (lastPlayed === `${pack.id}/${lv.id}/${p.id}`) requestAnimationFrame(() => { tile.scrollIntoView({ block: 'center' }); tile.focus({ preventScroll: true }); });
   });
@@ -2159,6 +2169,8 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   let doneBefore = linesDone();
   const view = new BoardView(canvas, board, {
     onChange: r => {
+      // finished while trying something out: the trial is kept and counts
+      if (board.trialSolves()) { board.commitTrial(); trialLabel.textContent = t('tryIt'); trialBtn?.classList.remove('on'); view.invalidate(); }
       const solvedNow = board.checkSolved(), done = linesDone();
       if (r === 'mistake') Snd.sfx('mistake');
       else if (!solvedNow && done > doneBefore) Snd.sfx('line');

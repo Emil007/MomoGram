@@ -271,13 +271,21 @@ export class BoardView {
     return v;
   }
   /**
-   * a clue colour that stays readable on its background: numbers at least 4.5:1, greyed-out (done) numbers at
-   * least 2.2:1, which some games' colours don't give on every stripe (stone-coloured stripes)
+   * A clue colour on its stripe. Open numbers at least 5.5:1 (some games' colours don't give that on every stripe:
+   * dark olive, stone). Greyed-out (done) numbers halfway between: as far from the stripe as from the open
+   * numbers (the square root of their contrast, 1.8 to 3:1), in the done colour's own hue, so on a light and a dark
+   * stripe alike nobody mistakes one for the other.
    */
   private ink(color: string, bg: string, done = false): string {
     const k = color + bg + done;
     let v = this.inkCache.get(k);
-    if (!v) { v = readable(color, bg, done ? 2.2 : 4.5); this.inkCache.set(k, v); }
+    if (!v) {
+      if (done) {
+        const open = readable(this.theme.clue, bg, 5.5);
+        v = towards(color, bg, Math.max(1.8, Math.min(3, Math.sqrt(contrastOf(open, bg)))));
+      } else v = readable(color, bg, 5.5);
+      this.inkCache.set(k, v);
+    }
     return v;
   }
 
@@ -1175,6 +1183,22 @@ const lum = ([r, g, b]: [number, number, number]) => { const f = (v: number) => 
 const contrast = (a: [number, number, number], b: [number, number, number]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const hex = (c: [number, number, number]) => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 /** the colour, moved toward black or white (whichever the background allows) until it has the contrast */
+/** the contrast of two colours (1 when one can't be read) */
+export function contrastOf(a: string, b: string): number { const x = rgbOf(a), y = rgbOf(b); return x && y ? contrast(x, y) : 1; }
+/** a colour moved to `target`:1 against its background: towards the background when it stands out more, away
+ *  from it (to black or white) when less */
+export function towards(color: string, bg: string, target: number): string {
+  const c = rgbOf(color), b = rgbOf(bg);
+  if (!c || !b) return color;
+  const now = contrast(c, b);
+  if (Math.abs(now - target) < 0.1) return color;
+  const to: [number, number, number] = now > target ? b : lum(b) > 0.35 ? [0, 0, 0] : [255, 255, 255];
+  for (let t = 0.025; t <= 1.001; t += 0.025) {
+    const m = c.map((v, i) => v + (to[i] - v) * t) as [number, number, number];
+    if (now > target ? contrast(m, b) <= target : contrast(m, b) >= target) return hex(m);
+  }
+  return hex(to);
+}
 export function readable(color: string, bg: string, min: number): string {
   const c = rgbOf(color), b = rgbOf(bg);
   if (!c || !b || contrast(c, b) >= min) return color;

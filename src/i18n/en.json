@@ -617,5 +617,7 @@
  "upTheirs": "Not uploaded, someone else put these packs on the server (only they or the admin can replace them): {list}",
  "err.future": "This pack's version is in the future (the clock of the device that made it is wrong). Read the game again on a device with the right time.",
  "packFileMerge": "These games are installed already: {list}. Merge the packs from the file into them (music, pictures and puzzles are added, your progress stays)?",
- "packFileMergeYes": "Merge"
+ "packFileMergeYes": "Merge",
+ "dailyDoneToday": "Solved today, bonus taken",
+ "dailyBonusOpen": "Solved before: today it still earns the bonus"
 }

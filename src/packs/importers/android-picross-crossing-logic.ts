@@ -139,7 +139,8 @@ export function levelFromBytes(b: Uint8Array): Level | null {
       }
       if (usable) rowsIdx.push(s);
     }
-    if (usable && pal.length) color = { palette: pal, rows: rowsIdx };
+    // (an image of one colour, all white in some levels, is no picture: the solution is shown instead)
+    if (usable && pal.length > 1) color = { palette: pal, rows: rowsIdx };
   }
   return { hash: '', name: String(j.levelName ?? '').trim(), w, h, rows, color, mode: 'campaign' };
 }
@@ -377,7 +378,7 @@ registerImporter({
   // the packs' short codes for the puzzle ids players see ("PCL#12"): never change or reuse one
   codes: { 'android-picross-crossing-logic': 'PCL' },
   name: 'Nonogram Crossing Logic (Android)',
-  version: 1,
+  version: 2, // 2: no colour picture of a single colour
   detect(data, fileName) {
     if (data.length < 4096) return false;
     // another app's package: no need to unpack it
@@ -397,7 +398,7 @@ registerImporter({
 
 registerSetImporter({
   name: 'Nonogram Crossing Logic (Android)',
-  version: 1,
+  version: 2,
   find(names) {
     const roots = new Set<string>();
     for (const n of names) {

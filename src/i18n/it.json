@@ -617,5 +617,7 @@
  "upTheirs": "Non caricato, qualcun altro ha messo questi pack sul server (solo quella persona o l'admin può sostituirli): {list}",
  "err.future": "La versione di questo pack è nel futuro (l'orologio del dispositivo che l'ha creato è sbagliato). Rileggi il gioco su un dispositivo con l'ora giusta.",
  "packFileMerge": "Questi giochi sono già installati: {list}. Unire i pack del file con loro (musica, immagini e puzzle si aggiungono, i tuoi progressi restano)?",
- "packFileMergeYes": "Unisci"
+ "packFileMergeYes": "Unisci",
+ "dailyDoneToday": "Risolto oggi, bonus preso",
+ "dailyBonusOpen": "Risolto in passato: oggi dà ancora il bonus"
 }

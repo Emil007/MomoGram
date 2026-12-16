@@ -12,6 +12,17 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.65.1',
+    en: [
+      'Today\'s daily shows what you solved today (✓, bonus taken) and which puzzles you solved before still give the bonus (+½).',
+      'Finishing the picture while trying something out counts at once, without pressing "Keep?". Greyed-out numbers are always clearly fainter than the open ones, on light and dark stripes, and a solved picture that would be all white shows the puzzle\'s own picture.',
+    ],
+    de: [
+      'Das heutige Nonogramm des Tages zeigt, was du heute gelöst hast (✓, Bonus geholt), und welche früher gelösten Rätsel heute noch den Bonus bringen (+½).',
+      'Wer beim Probieren das Bild fertig macht, hat sofort gelöst, ohne „Behalten?“. Erledigte Zahlen sind auf hellen und dunklen Streifen immer klar blasser als offene, und ein Lösungsbild, das ganz weiß wäre, zeigt das Bild des Rätsels selbst.',
+    ],
+  },
+  {
     v: '0.65.0',
     en: [
       'The daily nonogram opens much faster: the server only says which puzzles it drew, your device plays them from its own games, and each size goes from easiest to hardest. A puzzle from a game you don\'t have (or an older version of it) offers the download first, with or without music.',
@@ -37,17 +48,6 @@ export const NEWS: News[] = [
       'Jeder neue Modus hat sein eigenes Logo und seinen eigenen Auftritt: Bei Sigma sammeln sich die Zeilen zur Summe, bei Shuffle tauschen sie die Plätze, bei Zebra leuchten die Lücken, Joker dreht Karten um, Duo lehnt Zeilenpaare zusammen und bei Enigma flackern die Buchstaben wie ein Code. Torus rollt jetzt zwei Schritte nach links, einen nach oben.',
       'Die Modi kommen in neuer Reihenfolge, vom klassischsten zum ungewöhnlichsten. Der runde Knopf auf dem Startbildschirm wechselt wieder direkt zum nächsten Modus, das Logo öffnet die Auswahl. In Modi, die nur einen Teil der Rätsel spielen, haben Ordner jetzt 20 bis 50 Rätsel.',
       'Behoben: Enigma hat durch zu frühes Ausgrauen Buchstaben verraten, vorgegebene Buchstaben waren schlecht lesbar, die Torus-Hilfslinien zeigten, wo das Bild wirklich anfängt, Zurück schloss die Modusauswahl nicht, und „Beenden“ tat in der installierten Web-App nichts. SherloCAT lässt sich wieder importieren, und der Import ist etwa viermal so schnell.',
-    ],
-  },
-  {
-    v: '0.63.0',
-    en: [
-      'Six new modes: Sigma (one sum per line, framed by its number of blocks), Shuffle (the right numbers in the wrong order), Zebra (the gaps are the clues), Joker (some numbers are a ?), Duo (two lines share their numbers) and Enigma (the lengths are a code to crack). Each with its own points, high scores, daily nonogram and tutorial.',
-      'Tap the logo to pick a mode. The new modes need the games imported again (or updated from the server); MomoGram\'s own puzzles play right away.',
-    ],
-    de: [
-      'Sechs neue Modi: Sigma (eine Summe pro Linie, gerahmt nach der Zahl der Blöcke), Shuffle (die richtigen Zahlen in falscher Reihenfolge), Zebra (die Lücken sind die Hinweise), Joker (manche Zahlen sind ein ?), Duo (zwei Linien teilen ihre Zahlen) und Enigma (die Längen sind ein Code zum Knacken). Jeder mit eigenen Punkten, Bestenliste, Nonogramm des Tages und Tutorial.',
-      'Tipp aufs Logo, um einen Modus zu wählen. Für die neuen Modi müssen die Spiele neu importiert (oder vom Server aktualisiert) werden; die MomoGram-Rätsel gehen sofort.',
     ],
   },
 ];

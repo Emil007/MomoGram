@@ -21,7 +21,30 @@ export function addPictures(packId: string, m: Map<string, { w: number; h: numbe
 }
 /** the game a puzzle's picture comes from (a daily puzzle: its own game) */
 const picPack = (p: PackPuzzle, packId: string) => (p.origin ? p.origin.slice(0, p.origin.lastIndexOf('/')) : packId).replace(/@mega$/, '');
-const pictureOf = (p: PackPuzzle, packId: string) => colourPics.get(picPack(p, packId) + '|' + p.rows.join('/')) ?? null;
+const pictureOf = (p: PackPuzzle, packId: string) => { const c = colourPics.get(picPack(p, packId) + '|' + p.rows.join('/')); return c && !blank(c) ? c : null; };
+
+/**
+ * A picture of one colour (all white: a game whose colours weren't read right, or that keeps them elsewhere) shows
+ * nothing: the solution's own picture is drawn instead. One colour = the brightness of its visible pixels spans less
+ * than a tenth.
+ */
+const blankSeen = new WeakMap<HTMLCanvasElement, boolean>();
+function blank(c: HTMLCanvasElement): boolean {
+  let b = blankSeen.get(c);
+  if (b !== undefined) return b;
+  let lo = 255, hi = 0;
+  try {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const l = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+      if (l < lo) lo = l; if (l > hi) hi = l;
+      if (hi - lo >= 26) break;
+    }
+  } catch { lo = 0; hi = 255; }
+  blankSeen.set(c, b = hi - lo < 26);
+  return b;
+}
 
 export class PictureAnimator {
   private frames: Frame[] = [];
@@ -134,18 +157,20 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, x: number, y:
 }
 
 /** Picture from pack colour data or from the solution. */
-export function staticPicture(p: PackPuzzle): HTMLCanvasElement {
+export function staticPicture(p: PackPuzzle, useColor = true): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = p.width; c.height = p.height;
   const ctx = c.getContext('2d')!;
   for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
-    if (p.color) {
+    if (p.color && useColor) {
       const ch = p.color.rows[y]?.[x];
       if (ch && ch !== '.') { ctx.fillStyle = p.color.palette[parseInt(ch, 36)] ?? '#000'; ctx.fillRect(x, y, 1, 1); continue; }
     }
     ctx.fillStyle = p.rows[y][x] === '#' ? '#2a3f6e' : '#f4f8fd';
     ctx.fillRect(x, y, 1, 1);
   }
+  // colours that make a blank picture (e.g. a palette of white only): the solution in the usual two colours
+  if (p.color && useColor && p.rows.some(r => r.includes('#')) && blank(c)) return staticPicture(p, false);
   return c;
 }
 

@@ -231,6 +231,17 @@ export class Board {
     this.clearUndo();
     this.version++; this.cache.clear();
   }
+  /** the picture with the trial marks in it is finished (app.ts then keeps the trial: nobody wants to press
+   *  "Keep?" after the last cell) */
+  trialSolves(): boolean {
+    if (!this.trial) return false;
+    const cells = this.cells, colors = this.colors, trial = this.trial, tc = this.trialColors;
+    this.cells = cells.slice(); this.colors = colors.slice();
+    for (let i = 0; i < trial.length; i++) if (trial[i]) { this.cells[i] = trial[i]; this.colors[i] = tc?.[i] ?? 0; }
+    this.trial = null;
+    try { const ok = this.checkSolved(); this.solved = false; return ok; }
+    finally { this.cells = cells; this.colors = colors; this.trial = trial; this.trialColors = tc; }
+  }
   discardTrial() {
     this.rec?.('D');
     this.touch();
