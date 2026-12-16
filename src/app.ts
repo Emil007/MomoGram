@@ -1815,6 +1815,8 @@ function dailyToGames() {
 /** a date as YYYY-MM-DD (local) */
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** daily puzzles whose game isn't on this device: puzzle id → the server pack it is in */
+/** solves recorded since the app started (play recordings) */
+let sessionSolves = 0;
 const dailyNeeds = new Map<string, { pack: string; title: string; update?: boolean }>();
 /** a daily puzzle's par time as the server worked it out (before the mode's factor): for puzzles not here yet */
 const serverPar = new Map<string, number>();
@@ -2167,8 +2169,11 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   // finished lines (all clue numbers greyed): a soft chime for each new one
   const linesDone = () => { let n = 0; for (let y = 0; y < board.h; y++) if (board.rowDone(y).every(Boolean)) n++; for (let x = 0; x < board.w; x++) if (board.colDone(x).every(Boolean)) n++; return n; };
   let doneBefore = linesDone();
+  // (play recording: the cell size when the first move is made, before any zooming)
+  let cellFirst = 0;
   const view = new BoardView(canvas, board, {
     onChange: r => {
+      if (!cellFirst) cellFirst = Math.round(view.cellPx * 10) / 10;
       // finished while trying something out: the trial is kept and counts
       if (board.trialSolves()) { board.commitTrial(); trialLabel.textContent = t('tryIt'); trialBtn?.classList.remove('on'); view.invalidate(); }
       const solvedNow = board.checkSolved(), done = linesDone();
@@ -2478,12 +2483,26 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     const wasRated = !willRate(getProgress(target[0], target[1]));
     const newMedal = recordClear(target[0], target[1], board.totalMs, under, medal, rr, extra);
     if (recorder) {
+      sessionSolves++;
+      const after = localStats(mode);
       void Sync.sendRecording({
-        v: 1, app: (window as any).MOMOGRAM_VERSION, rv: RATING.version, at: nowIso(), pack: target[0], puzzle: target[1], mode, w: board.w, h: board.h,
+        v: 2, app: (window as any).MOMOGRAM_VERSION, rv: RATING.version, at: nowIso(), pack: target[0], puzzle: target[1], mode, w: board.w, h: board.h,
         rows: pz.rows, color: pz.color ?? null, mega: megaPairsOf(pz), rules, counted: rr, medal, first: !wasRated, resumed: !!restore,
         start: recorder.start, ms: board.totalMs, play: board.elapsedMs, penalty: board.penaltyMs, mistakes: board.mistakes,
         hints: usedHints, lazy: usedLazy, wrong: usedWrong, spins: roulette, quickTool: !!settings.quickTool, lefty: !!settings.lefty,
-        touch: navigator.maxTouchPoints || 0, screen: `${innerWidth}x${innerHeight}`, ev: recorder.ev,
+        touch: navigator.maxTouchPoints || 0, screen: `${innerWidth}x${innerHeight}`,
+        // (recordings v2) what can't be worked out later from the rest:
+        // the variant's data (given letters, sums...); where it was played (daily: its level id, a mix: the mix)
+        mx: pz.mx ?? null, daily: pack.id === 'daily' ? lv.id : null, via: pz.origin && pack.id !== 'daily' ? pack.id : null,
+        // the player's skill in this mode before the solve, and what the app showed and gave
+        elo: Math.round(before.elo), rated: before.rated, par: Math.round(par * 10) / 10, pr: Math.round(pr), points: after.points - before.points,
+        // how it looked and on what: the design, the cell size at the first move and at the end, the device
+        design: designNow(pack) || null, cell: [cellFirst, Math.round(view.cellPx * 10) / 10],
+        platform: (window as any).Capacitor ? 'android' : /Electron/.test(navigator.userAgent) ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'webapp' : 'browser',
+        dpr: Math.round(devicePixelRatio * 100) / 100,
+        // when: the local time's offset (minutes east of UTC), minutes since the app started, solves this session
+        tz: -new Date().getTimezoneOffset(), uptime: Math.round(performance.now() / 60000), session: sessionSolves,
+        ev: recorder.ev,
       }).catch(() => { /* kept for the next one */ });
     }
     // a daily puzzle solved on its day: half its points once more, on the bonus account (store.ts addDailyBonus)

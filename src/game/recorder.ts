@@ -12,6 +12,11 @@
 //   q        tap beside the board (quick tool switch)   Z       zoom lens on/off
 //   p r      pause menu opened / closed                 h v     app hidden / visible again
 //   g l w    logic hints on/off, lazy on/off, mistakes shown   R   hint roulette spin
+//
+// A recording (app.ts solved, v 2) also carries what can't be worked out later from the rest: mx (the variant's
+// data), daily / via (played in a daily or a mix), elo and rated (the player's PixELO and rated solves in the mode
+// before this one), par, pr and points (as shown and given), design and cell (CSS px at the first move and at the
+// end), platform and dpr, tz (minutes east of UTC), uptime (minutes since the app started), session (solves so far).
 export type RecEvent = Array<string | number>;
 export const REC_MAX_EVENTS = 20000;
 

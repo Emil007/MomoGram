@@ -81,6 +81,8 @@ export class BoardView {
   private cssH = 0;
   // camera: cell size and scroll offset (in css px, of the grid area)
   private cell = 20;
+  /** the size of a cell on screen now, in CSS pixels (play recordings) */
+  get cellPx() { return this.cell; }
   private fitCell = 20;
   private scrollX = 0;
   private scrollY = 0;
