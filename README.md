@@ -20,16 +20,14 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <img alt="No game data included" src="https://img.shields.io/badge/game%20data-not%20included-f39a2c">
 </p>
 
-| Your library | Pick a puzzle | Play, one-handed | Solved |
+| Your library | Pick a puzzle | Solved | Practice |
 |---|---|---|---|
-| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-play.png" alt="Play screen on a phone: striped clue bands, greyed-out clue numbers, the tools at the bottom" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen with the medal, the picture, its name, the time, points, PixELO and the best times of all players" width="100%"> |
-| **Mega mode** | **Color mode** | **Torus mode** | **Practice** |
-| <img src="docs/screenshots/phone-mega.png" alt="A Mega nonogram: framed Mega numbers that count two rows or columns together" width="100%"> | <img src="docs/screenshots/phone-color.png" alt="A color nonogram: colored clue numbers and the color palette with the tools" width="100%"> | <img src="docs/screenshots/phone-torus.png" alt="A Torus nonogram, rolled around: blocks run over the edge" width="100%"> | <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> |
+| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"> | <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> |
 | **High scores** | **Player page** | | |
 | <img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"> | <img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"> | | |
 
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Torus puzzle rolled around: the faint strips beside the grid show the other side" width="80%"><br>
-<em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players and their progress come from a real server, under names from Michael Ende's <i>Momo</i>.</em></p>
+<em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players and their progress come from a real server, under names from Michael Ende's <i>Momo</i> – and the solved picture is Kassiopeia.</em></p>
 
 > **No game data is included.** MomoGram starts with 650 puzzles of its own (Mini, Easy, Normal, Hard and Color).
 > Everything else it reads from the game files you own; it all stays on your device, or on your own server if you run one.
@@ -43,18 +41,18 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 
 Every mode is a game of its own: its own progress, points, PixELO, high scores, daily nonogram, Random, Practice, tutorial and technique lessons. A tap on the logo opens the mode picker; the round button on the home screen goes straight to the next mode.
 
-| Mode | What's different |
-|---|---|
-| **Normal** | The classic: each line's numbers are its blocks, in order. |
-| **Color** | Every block has a color, and blocks of different colors may touch. The games' own color puzzles, plus color versions of their pictures where those have exactly one solution. |
-| **Mega** | Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for every other picture MomoGram places the pairs. |
-| **Duo** | Two neighbouring lines share one bracket of numbers. Which block goes in which line is up to you; a block never crosses into the other line. |
-| **Shuffle** (⇅) | The numbers are right but sorted by size, so the order of the blocks is yours to find. |
-| **Joker** | A few numbers are a `?`: one block, length unknown. |
-| **Zebra** | A line with three or more blocks shows its first and last block, and between them the gaps (the numbers in dark boxes). |
-| **Sigma** (Σ) | One number per line: how many cells are filled. Its frame tells the blocks – none: one block, circle: two, square: three or more. |
-| **Torus** | The board has no edges: a row goes on at its other end, so a block can run over the edge. Drag the numbers to roll the board. |
-| **Enigma** | Letters instead of numbers. The same letter is always the same length, different letters are different lengths. Crack the code; notes go in the bar below the board. |
+| | Mode | What's different | |
+|:-:|---|---|:-:|
+| <img src="docs/modes/normal.png" alt="" width="40"> | **Normal** | The classic: each line's numbers are its blocks, in order. | <a href="docs/screenshots/modes/normal.png"><img src="docs/screenshots/modes/normal.png" alt="Normal mode on a phone" width="90"></a> |
+| <img src="docs/modes/color.png" alt="" width="40"> | **Color** | Every block has a color, and blocks of different colors may touch. The games' own color puzzles, plus color versions of their pictures where those have exactly one solution. | <a href="docs/screenshots/modes/color.png"><img src="docs/screenshots/modes/color.png" alt="Color mode on a phone" width="90"></a> |
+| <img src="docs/modes/mega.png" alt="" width="40"> | **Mega** | Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for every other picture MomoGram places the pairs. | <a href="docs/screenshots/modes/mega.png"><img src="docs/screenshots/modes/mega.png" alt="Mega mode on a phone" width="90"></a> |
+| <img src="docs/modes/duo.png" alt="" width="40"> | **Duo** | Two neighbouring lines share one bracket of numbers. Which block goes in which line is up to you; a block never crosses into the other line. | <a href="docs/screenshots/modes/duo.png"><img src="docs/screenshots/modes/duo.png" alt="Duo mode on a phone" width="90"></a> |
+| <img src="docs/modes/shuffle.png" alt="" width="40"> | **Shuffle** (⇅) | The numbers are right but sorted by size, so the order of the blocks is yours to find. | <a href="docs/screenshots/modes/shuffle.png"><img src="docs/screenshots/modes/shuffle.png" alt="Shuffle mode on a phone" width="90"></a> |
+| <img src="docs/modes/joker.png" alt="" width="40"> | **Joker** | A few numbers are a `?`: one block, length unknown. | <a href="docs/screenshots/modes/joker.png"><img src="docs/screenshots/modes/joker.png" alt="Joker mode on a phone" width="90"></a> |
+| <img src="docs/modes/zebra.png" alt="" width="40"> | **Zebra** | A line with three or more blocks shows its first and last block, and between them the gaps (the numbers in dark boxes). | <a href="docs/screenshots/modes/zebra.png"><img src="docs/screenshots/modes/zebra.png" alt="Zebra mode on a phone" width="90"></a> |
+| <img src="docs/modes/sigma.png" alt="" width="40"> | **Sigma** (Σ) | One number per line: how many cells are filled. Its frame tells the blocks – none: one block, circle: two, square: three or more. | <a href="docs/screenshots/modes/sigma.png"><img src="docs/screenshots/modes/sigma.png" alt="Sigma mode on a phone" width="90"></a> |
+| <img src="docs/modes/torus.png" alt="" width="40"> | **Torus** | The board has no edges: a row goes on at its other end, so a block can run over the edge. Drag the numbers to roll the board. | <a href="docs/screenshots/modes/torus.png"><img src="docs/screenshots/modes/torus.png" alt="Torus mode on a phone" width="90"></a> |
+| <img src="docs/modes/enigma.png" alt="" width="40"> | **Enigma** | Letters instead of numbers. The same letter is always the same length, different letters are different lengths. Crack the code; notes go in the bar below the board. | <a href="docs/screenshots/modes/enigma.png"><img src="docs/screenshots/modes/enigma.png" alt="Enigma mode on a phone" width="90"></a> |
 
 Every puzzle in these modes can be solved line by line, without guessing. The importer checks each picture for each mode once and writes the answer into the pack, so a pack on a server brings it along. Where a picture needs a little help, a few lines show their plain numbers (Sigma, Shuffle, Zebra) or a few letters are given (Enigma). Such puzzles are marked **½**, and at least 60 % of their telling lines stay in the mode. Folders in these modes hold 20 to 50 puzzles, and small games share a *mix*.
 
@@ -225,7 +223,7 @@ A release is built for all of these whenever the version changes:
 
 | Platform | Download | Notes |
 |---|---|---|
-| **Browser** | [emil007.github.io/MomoGram](https://emil007.github.io/MomoGram/) | Chrome, Edge, Firefox, Safari 16+. Install it as an app (*Add to Home Screen* / *Install app*), works offline. Installed on Android it fills the whole screen (no status or navigation bar). |
+| **Browser** | [emil007.github.io/MomoGram](https://emil007.github.io/MomoGram/) | Chrome, Edge, Firefox, Safari 16+. Install it as an app (*Add to Home Screen* / *Install app*), works offline. |
 | **Android** | `MomoGram-<version>-Android.apk` | Allow installing from your browser / file manager, then open the APK. Also plays on the car screen while parked (Android Auto with Android 15+: turn on *Unknown sources* in Android Auto's developer settings; Android Automotive OS). |
 | **iPhone / iPad** | the browser version | Share → *Add to Home Screen* gives a full-screen app. |
 | **Windows** | `MomoGram-<version>-Windows-x64-Setup.exe` or the `.zip` (x64 / arm64) | Windows 10 or newer. Unsigned: on the SmartScreen warning choose *More info → Run anyway*. |
