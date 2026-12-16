@@ -620,5 +620,8 @@
  "packFileMergeYes": "Fusionner",
  "dailyDoneToday": "Résolu aujourd'hui, bonus pris",
  "dailyBonusOpen": "Déjà résolu : aujourd'hui il rapporte encore le bonus",
- "modeSolveIn": "Jouer dans un autre mode"
+ "modeSolveIn": "Jouer dans un autre mode",
+ "modeNotHere": "Cette grille n'existe pas dans ce mode",
+ "modeOthers": "dans {n} autres modes",
+ "modeOnlyThis": "Cette grille n'existe que dans ce mode"
 }

@@ -620,5 +620,8 @@
  "packFileMergeYes": "Zusammenführen",
  "dailyDoneToday": "Heute gelöst, Bonus geholt",
  "dailyBonusOpen": "Früher gelöst: heute gibt es dafür noch den Bonus",
- "modeSolveIn": "In anderem Modus lösen"
+ "modeSolveIn": "In anderem Modus lösen",
+ "modeNotHere": "Dieses Rätsel gibt es in diesem Modus nicht",
+ "modeOthers": "in {n} weiteren Modi",
+ "modeOnlyThis": "Dieses Rätsel gibt es nur in diesem Modus"
 }

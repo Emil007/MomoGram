@@ -620,5 +620,8 @@
  "packFileMergeYes": "Merge",
  "dailyDoneToday": "Solved today, bonus taken",
  "dailyBonusOpen": "Solved before: today it still earns the bonus",
- "modeSolveIn": "Play in another mode"
+ "modeSolveIn": "Play in another mode",
+ "modeNotHere": "This puzzle isn't in this mode",
+ "modeOthers": "in {n} more modes",
+ "modeOnlyThis": "This puzzle is only in this mode"
 }

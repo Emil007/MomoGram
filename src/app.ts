@@ -545,28 +545,36 @@ export const modeArt = (m: Mode) => { const s = document.createElement('span'); 
  * The mode picker (a tap on the logo or a mode switch): a sheet with a card per mode – its picture, name and what it
  * is about. The cards come out of where it was opened.
  */
-/** the mode picker; `only`: just these modes (a puzzle's start screen: the modes the puzzle is in) */
+/** the mode picker, always all ten in their places; `only`: the others are greyed out (a puzzle's start screen:
+ *  the modes the puzzle is in) */
 export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void, only?: Mode[], title = t('modePick')) {
-  const shown = only ? MODES.filter(m => only.includes(m)) : MODES;
+  const shown = MODES;
+  const off = (m: Mode) => !!only && !only.includes(m);
   const r = anchor.getBoundingClientRect();
   let closed = false;
   const close = () => { if (closed) return; closed = true; wrap.classList.remove('in'); wrap.classList.add('out'); Gamepads.popModal(sheet); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
   const pick = (m: Mode) => { close(); if (m !== cur) setTimeout(() => onPick(m), 120); };
   let n = 0;
-  const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
-    onClick: (e: Event) => { e.stopPropagation(); pick(m); } },
+  const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : '') + (off(m) ? ' off' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
+    disabled: off(m) ? true : undefined, title: off(m) ? t('modeNotHere') : undefined,
+    onClick: (e: Event) => { e.stopPropagation(); if (!off(m)) pick(m); } },
     modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null);
   const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': title, onClick: (e: Event) => e.stopPropagation(),
     style: `--ox:${r.left + r.width / 2}px;--oy:${r.top + r.height / 2}px` },
     h('div', { class: 'mp-head' }, h('h2', {}, title), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
     h('div', { class: 'mp-grid' }, ...shown.map(card)));
   const wrap = h('div', { class: 'mode-pick', onClick: close }, sheet);
-  const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card')];
+  const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card:not(.off)')];
   const key = (e: KeyboardEvent) => {
     // (handled here only: the keys don't go on to the screen under the sheet)
     if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); close(); return; }
-    const at = cards.indexOf(document.activeElement as HTMLElement), cols = innerWidth >= 700 ? 5 : 2;
-    const go = (d: number) => { e.preventDefault(); e.stopPropagation(); cards[Math.max(0, Math.min(cards.length - 1, at + d))]?.focus(); };
+    // (by the grid's places: greyed-out cards are stepped over in the same direction)
+    const all = [...sheet.querySelectorAll<HTMLElement>('.mp-card')];
+    const at = all.indexOf(document.activeElement as HTMLElement), cols = innerWidth >= 700 ? 5 : 2;
+    const go = (d: number) => {
+      e.preventDefault(); e.stopPropagation();
+      for (let j = at + d; j >= 0 && j < all.length; j += d) if (!all[j].classList.contains('off')) { all[j].focus(); return; }
+    };
     if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowDown') go(cols); if (e.key === 'ArrowUp') go(-cols);
   };
   addEventListener('keydown', key, true);
@@ -574,7 +582,7 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   document.body.append(wrap);
   // a window for the gamepad too: the d-pad stays on the cards, B closes it, the focus goes back after
   Gamepads.pushModal(sheet);
-  requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); cards[Math.max(0, shown.indexOf(cur))]?.focus({ preventScroll: true }); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { wrap.classList.add('in'); (cards.find(c => c.classList.contains('cur')) ?? cards[0])?.focus({ preventScroll: true }); }));
 }
 let switching = false;
 /** the home screen's switch to another mode (the logo's ring and the mode button both come here) */
@@ -1013,7 +1021,7 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
   const base = basePuzzle(pack, pz);
   if (!base) return null;
   const modes = modesOfPuzzle(base[0], base[1]);
-  if (modes.length < 2) return null;
+  if (!modes.length) return null;
   const cur = curMode();
   const btn = modePickButton(cur, m => {
     setMode(m);
@@ -1025,6 +1033,14 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
     home();
   }, modes, t('modeSolveIn'));
   btn.classList.add('pstart-modes');
+  // how many other modes have this picture (none: the button stays, greyed out, so the screen looks the same)
+  const others = modes.filter(m => m !== cur).length;
+  // just the mode's logo, small, in the corner (no name, no caret), with the count as a little badge
+  btn.querySelector('.ms-name')?.remove(); btn.querySelector('.mc-caret')?.remove();
+  btn.append(h('span', { class: 'pm-count', 'aria-hidden': 'true' }, '+' + others));
+  btn.setAttribute('aria-label', t('modeSolveIn') + ' · ' + t('modeOthers', { n: others }));
+  if (others) btn.title = t('modeSolveIn') + ' (' + t('modeOthers', { n: others }) + ')';
+  if (!others) { (btn as HTMLButtonElement).disabled = true; btn.title = t('modeOnlyThis'); }
   return btn;
 }
 function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
@@ -2248,7 +2264,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   let roulette = (restore as any)?.roulette ?? 0;
   if (/[?&]debug/.test(location.search)) (window as any).__play = {
     board, view,
-    solve() { for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) board.cells[y * board.w + x] = board.solution[y * board.w + x] ? FILL : CROSS; board.touch(); view.invalidate(); if (board.checkSolved()) solved(); },
+    solve() { for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) { const i = y * board.w + x; board.cells[i] = board.solution[i] ? FILL : CROSS; if (board.color) board.colors[i] = Math.max(0, board.solColor(i)); } board.touch(); view.invalidate(); if (board.checkSolved()) solved(); },
   };
 
   view.onLayout = () => {

@@ -620,5 +620,8 @@
  "packFileMergeYes": "統合する",
  "dailyDoneToday": "今日クリア、ボーナス獲得済み",
  "dailyBonusOpen": "以前にクリア：今日はまだボーナスがもらえます",
- "modeSolveIn": "別のモードで解く"
+ "modeSolveIn": "別のモードで解く",
+ "modeNotHere": "このパズルはこのモードにありません",
+ "modeOthers": "ほかに{n}モード",
+ "modeOnlyThis": "このパズルはこのモードだけです"
 }
