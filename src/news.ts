@@ -12,6 +12,17 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.66.0',
+    en: [
+      'Play a puzzle in another mode: on a puzzle\'s start screen, the small mode logo in the top right corner shows how many other modes have the same picture (+N). Tap it and pick one; the mode picker keeps all ten modes in their places and greys out the ones the puzzle isn\'t in.',
+      'Puzzle links open in their own mode, whichever mode you are in. And the tortoise among MomoGram\'s own puzzles is called Kassiopeia now.',
+    ],
+    de: [
+      'Ein Rätsel in einem anderen Modus spielen: Auf dem Startbildschirm eines Rätsels zeigt das kleine Modus-Logo oben rechts, in wie vielen anderen Modi es dasselbe Bild gibt (+N). Antippen und einen auswählen; die Modusauswahl zeigt alle zehn Modi an ihrem Platz und graut die aus, in denen es das Rätsel nicht gibt.',
+      'Rätsel-Links öffnen sich in ihrem eigenen Modus, egal in welchem du gerade bist. Und die Schildkröte unter MomoGrams eigenen Rätseln heißt jetzt Kassiopeia.',
+    ],
+  },
+  {
     v: '0.65.1',
     en: [
       'Today\'s daily shows what you solved today (✓, bonus taken) and which puzzles you solved before still give the bonus (+½).',
@@ -35,19 +46,6 @@ export const NEWS: News[] = [
       'Die Pack-Liste ist jetzt eine Liste für dieses Gerät und den Server, mit Suche und Filtern; ein kleiner Punkt zeigt, wenn ein Spiel, das du hast, ein Update bekommen hat. Als Web-App auf Android installiert, füllt MomoGram jetzt den ganzen Bildschirm.',
       'Jedes Profil auf einem Gerät hat jetzt seine eigenen Einstellungen. Zurücksetzen löscht nur das Spiel im Modus, in dem du gerade bist. Gamepad und Tastatur: B / Esc schließen das oberste Fenster (und nur das), der Fokus bleibt, wo er war.',
       'Viele Korrekturen und Sicherheitsprüfungen aus einem großen Review: Zebra- und Joker-Zeilen werden nicht mehr zu früh grau, Enigma spielt mehr Rätsel mit weniger vorgegebenen Buchstaben, Rätsel-IDs bleiben beim Zusammenführen gleich, fremde Pack-Dateien werden geprüft und fragen, bevor sie sich mit einem vorhandenen Spiel verbinden, und der Server ist schwerer zu missbrauchen. Bitte importiere deine Spiele neu (oder aktualisiere sie vom Server), um die neuen Prüfungen zu bekommen.',
-    ],
-  },
-  {
-    v: '0.64.0',
-    en: [
-      'Every new mode has its own logo and its own entrance: Sigma\'s rows gather into a sum, Shuffle\'s rows trade places, Zebra\'s gaps light up, Joker turns cards over, Duo\'s rows lean together in pairs, and Enigma\'s letters flicker like a code. Torus now rolls two steps left, one step up.',
-      'The modes come in a new order, from closest to classic to furthest away. The round button on the home screen goes straight to the next mode again; the logo opens the picker. Folders in modes that play only some puzzles hold 20 to 50 puzzles each.',
-      'Fixed: Enigma gave away letters by greying lines too early, the given letters were hard to read, Torus guide lines showed where the picture really starts, Back didn\'t close the mode picker, and "Quit" did nothing in the installed web app. SherloCAT imports again, and importing is about four times faster.',
-    ],
-    de: [
-      'Jeder neue Modus hat sein eigenes Logo und seinen eigenen Auftritt: Bei Sigma sammeln sich die Zeilen zur Summe, bei Shuffle tauschen sie die Plätze, bei Zebra leuchten die Lücken, Joker dreht Karten um, Duo lehnt Zeilenpaare zusammen und bei Enigma flackern die Buchstaben wie ein Code. Torus rollt jetzt zwei Schritte nach links, einen nach oben.',
-      'Die Modi kommen in neuer Reihenfolge, vom klassischsten zum ungewöhnlichsten. Der runde Knopf auf dem Startbildschirm wechselt wieder direkt zum nächsten Modus, das Logo öffnet die Auswahl. In Modi, die nur einen Teil der Rätsel spielen, haben Ordner jetzt 20 bis 50 Rätsel.',
-      'Behoben: Enigma hat durch zu frühes Ausgrauen Buchstaben verraten, vorgegebene Buchstaben waren schlecht lesbar, die Torus-Hilfslinien zeigten, wo das Bild wirklich anfängt, Zurück schloss die Modusauswahl nicht, und „Beenden“ tat in der installierten Web-App nichts. SherloCAT lässt sich wieder importieren, und der Import ist etwa viermal so schnell.',
     ],
   },
 ];
