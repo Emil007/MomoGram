@@ -20,11 +20,11 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <img alt="No game data included" src="https://img.shields.io/badge/game%20data-not%20included-f39a2c">
 </p>
 
-| Your library | Pick a puzzle | Solved | Practice |
-|---|---|---|---|
-| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"> | <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> |
-| **High scores** | **Player page** | | |
-| <img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"> | <img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"> | | |
+| Your library | Pick a puzzle | Solved |
+|:-:|:-:|:-:|
+| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"> |
+| **Practice** | **High scores** | **Player page** |
+| <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> | <img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"> | <img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"> |
 
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Torus puzzle rolled around: the faint strips beside the grid show the other side" width="80%"><br>
 <em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players and their progress come from a real server, under names from Michael Ende's <i>Momo</i> – and the solved picture is Kassiopeia.</em></p>
@@ -41,18 +41,59 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 
 Every mode is a game of its own: its own progress, points, PixELO, high scores, daily nonogram, Random, Practice, tutorial and technique lessons. A tap on the logo opens the mode picker; the round button on the home screen goes straight to the next mode.
 
-| | Mode | What's different | |
-|:-:|---|---|:-:|
-| <img src="docs/modes/normal.png" alt="" width="40"> | **Normal** | The classic: each line's numbers are its blocks, in order. | <a href="docs/screenshots/modes/normal.png"><img src="docs/screenshots/modes/normal.png" alt="Normal mode on a phone" width="90"></a> |
-| <img src="docs/modes/color.png" alt="" width="40"> | **Color** | Every block has a color, and blocks of different colors may touch. The games' own color puzzles, plus color versions of their pictures where those have exactly one solution. | <a href="docs/screenshots/modes/color.png"><img src="docs/screenshots/modes/color.png" alt="Color mode on a phone" width="90"></a> |
-| <img src="docs/modes/mega.png" alt="" width="40"> | **Mega** | Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for every other picture MomoGram places the pairs. | <a href="docs/screenshots/modes/mega.png"><img src="docs/screenshots/modes/mega.png" alt="Mega mode on a phone" width="90"></a> |
-| <img src="docs/modes/duo.png" alt="" width="40"> | **Duo** | Two neighbouring lines share one bracket of numbers. Which block goes in which line is up to you; a block never crosses into the other line. | <a href="docs/screenshots/modes/duo.png"><img src="docs/screenshots/modes/duo.png" alt="Duo mode on a phone" width="90"></a> |
-| <img src="docs/modes/shuffle.png" alt="" width="40"> | **Shuffle** (⇅) | The numbers are right but sorted by size, so the order of the blocks is yours to find. | <a href="docs/screenshots/modes/shuffle.png"><img src="docs/screenshots/modes/shuffle.png" alt="Shuffle mode on a phone" width="90"></a> |
-| <img src="docs/modes/joker.png" alt="" width="40"> | **Joker** | A few numbers are a `?`: one block, length unknown. | <a href="docs/screenshots/modes/joker.png"><img src="docs/screenshots/modes/joker.png" alt="Joker mode on a phone" width="90"></a> |
-| <img src="docs/modes/zebra.png" alt="" width="40"> | **Zebra** | A line with three or more blocks shows its first and last block, and between them the gaps (the numbers in dark boxes). | <a href="docs/screenshots/modes/zebra.png"><img src="docs/screenshots/modes/zebra.png" alt="Zebra mode on a phone" width="90"></a> |
-| <img src="docs/modes/sigma.png" alt="" width="40"> | **Sigma** (Σ) | One number per line: how many cells are filled. Its frame tells the blocks – none: one block, circle: two, square: three or more. | <a href="docs/screenshots/modes/sigma.png"><img src="docs/screenshots/modes/sigma.png" alt="Sigma mode on a phone" width="90"></a> |
-| <img src="docs/modes/torus.png" alt="" width="40"> | **Torus** | The board has no edges: a row goes on at its other end, so a block can run over the edge. Drag the numbers to roll the board. | <a href="docs/screenshots/modes/torus.png"><img src="docs/screenshots/modes/torus.png" alt="Torus mode on a phone" width="90"></a> |
-| <img src="docs/modes/enigma.png" alt="" width="40"> | **Enigma** | Letters instead of numbers. The same letter is always the same length, different letters are different lengths. Crack the code; notes go in the bar below the board. | <a href="docs/screenshots/modes/enigma.png"><img src="docs/screenshots/modes/enigma.png" alt="Enigma mode on a phone" width="90"></a> |
+<table>
+<tr><th width="140">Mode</th><th>What's different</th><th width="196">Example</th></tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/normal.png" alt="" width="112"><br><b>Normal</b></td>
+<td>The classic: each line's numbers are its blocks, in order.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/normal.png"><img src="docs/screenshots/modes/board/normal.png" alt="Normal mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/color.png" alt="" width="112"><br><b>Color</b></td>
+<td>Every block has a color, and blocks of different colors may touch. The games' own color puzzles, plus color versions of their pictures where those have exactly one solution.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/color.png"><img src="docs/screenshots/modes/board/color.png" alt="Color mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/mega.png" alt="" width="112"><br><b>Mega</b></td>
+<td>Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for every other picture MomoGram places the pairs.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/mega.png"><img src="docs/screenshots/modes/board/mega.png" alt="Mega mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/duo.png" alt="" width="112"><br><b>Duo</b></td>
+<td>Two neighbouring lines share one bracket of numbers. Which block goes in which line is up to you; a block never crosses into the other line.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/duo.png"><img src="docs/screenshots/modes/board/duo.png" alt="Duo mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/shuffle.png" alt="" width="112"><br><b>Shuffle</b> (⇅)</td>
+<td>The numbers are right but sorted by size, so the order of the blocks is yours to find.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/shuffle.png"><img src="docs/screenshots/modes/board/shuffle.png" alt="Shuffle mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/joker.png" alt="" width="112"><br><b>Joker</b></td>
+<td>A few numbers are a <code>?</code>: one block, length unknown.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/joker.png"><img src="docs/screenshots/modes/board/joker.png" alt="Joker mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/zebra.png" alt="" width="112"><br><b>Zebra</b></td>
+<td>A line with three or more blocks shows its first and last block, and between them the gaps (the numbers in dark boxes).</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/zebra.png"><img src="docs/screenshots/modes/board/zebra.png" alt="Zebra mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/sigma.png" alt="" width="112"><br><b>Sigma</b> (Σ)</td>
+<td>One number per line: how many cells are filled. Its frame tells the blocks – none: one block, circle: two, square: three or more.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/sigma.png"><img src="docs/screenshots/modes/board/sigma.png" alt="Sigma mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/torus.png" alt="" width="112"><br><b>Torus</b></td>
+<td>The board has no edges: a row goes on at its other end, so a block can run over the edge. Drag the numbers to roll the board.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/torus.png"><img src="docs/screenshots/modes/board/torus.png" alt="Torus mode on a phone" width="168"></a></td>
+</tr>
+<tr>
+<td width="140" align="center"><img src="docs/modes/enigma.png" alt="" width="112"><br><b>Enigma</b></td>
+<td>Letters instead of numbers. The same letter is always the same length, different letters are different lengths. Crack the code; notes go in the bar below the board.</td>
+<td width="196" align="center"><a href="docs/screenshots/modes/enigma.png"><img src="docs/screenshots/modes/board/enigma.png" alt="Enigma mode on a phone" width="168"></a></td>
+</tr>
+</table>
 
 Every puzzle in these modes can be solved line by line, without guessing. The importer checks each picture for each mode once and writes the answer into the pack, so a pack on a server brings it along. Where a picture needs a little help, a few lines show their plain numbers (Sigma, Shuffle, Zebra) or a few letters are given (Enigma). Such puzzles are marked **½**, and at least 60 % of their telling lines stay in the mode. Folders in these modes hold 20 to 50 puzzles, and small games share a *mix*.
 
