@@ -20,11 +20,20 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <img alt="No game data included" src="https://img.shields.io/badge/game%20data-not%20included-f39a2c">
 </p>
 
-| Your library | Pick a puzzle | Solved |
-|:-:|:-:|:-:|
-| <img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"> | <img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"> | <img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"> |
-| **Practice** | **High scores** | **Player page** |
-| <img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"> | <img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"> | <img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"> |
+<table>
+<tr><th width="33.33%">Your library</th><th width="33.33%">Pick a puzzle</th><th width="33.33%">Solved</th></tr>
+<tr>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-home.png" alt="Home screen: your name with PixELO, the daily nonogram, random and practice, the game library" width="100%"></td>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"></td>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"></td>
+</tr>
+<tr><th width="33.33%">Practice</th><th width="33.33%">High scores</th><th width="33.33%">Player page</th></tr>
+<tr>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"></td>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"></td>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"></td>
+</tr>
+</table>
 
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Torus puzzle rolled around: the faint strips beside the grid show the other side" width="80%"><br>
 <em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players and their progress come from a real server, under names from Michael Ende's <i>Momo</i> – and the solved picture is Kassiopeia.</em></p>
