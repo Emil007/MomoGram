@@ -304,7 +304,13 @@ export class Board {
       const n = (kind === 'r' ? this.variant.rowTok : this.variant.colTok)[k].length;
       let progress = false;
       if (r.feasible) for (let i = 0; i < cells.length && !progress; i++) if (blank(cells[i]) && (!r.canFill[i] || !r.canEmpty[i])) progress = true;
-      li = { feasible: r.feasible, done: Array(Math.max(1, n)).fill(whole), progress };
+      // per number, like normal lines, where the numbers say which blocks there are: plain numbers (a Duo line on
+      // its own, a mixed puzzle's plain lines) grey out one by one as in normal mode; Shuffle's sorted numbers as
+      // their blocks are finished (filled, closed by ✕ or the edge), the ⇅ mark with the whole line
+      let done: boolean[] = Array(Math.max(1, n)).fill(whole);
+      if (!whole && r.feasible && rule.k === 'n' && rule.c.length) done = analyzeLine(rule.c, cells).done.slice(0, n);
+      else if (!whole && r.feasible && rule.k === 's') done = [false, ...finishedOf(rule.c, [cells])];
+      li = { feasible: r.feasible, done, progress };
       this.cache.set(key, li);
     }
     if (!li) {
@@ -337,7 +343,10 @@ export class Board {
       const whole = analyzePair(pool, a.map(v => (v === FILL ? FILL : CROSS)), b.map(v => (v === FILL ? FILL : CROSS))).feasible;
       let progress = false;
       if (r.feasible) for (const [c, x] of [[a, r.ra], [b, r.rb]] as const) for (let i = 0; i < c.length && !progress; i++) if (blank(c[i]) && (!x.canFill[i] || !x.canEmpty[i])) progress = true;
-      li = { feasible: r.feasible, done: [whole], progress };
+      // Duo: each number of the pool greys out once a block of its length is finished in one of the two lines
+      // (filled, closed by ✕ or the edge on both sides): whichever line it is in, that block is one of the pool's
+      li = { feasible: r.feasible, done: whole ? pool.map(() => true) : r.feasible ? finishedOf(pool, [a, b]) : pool.map(() => false), progress };
+      if (!li.done.length) li.done = [whole];
       this.cache.set(key, li);
     }
     if (!li) {
@@ -510,6 +519,21 @@ export interface LineInfo {
  * Exact line analysis over every placement of the clue that agrees with the player's marks
  * (cells: 0 = empty, 1 = filled, 2 = crossed).
  */
+/** for sorted numbers (Shuffle, a Duo pool): which are done, given the finished blocks in the lines (a run of
+ *  filled cells with ✕ or the edge on both sides); as many of each length as there are such blocks */
+export function finishedOf(nums: number[], lines: ArrayLike<number>[]): boolean[] {
+  const found = new Map<number, number>();
+  for (const c of lines) {
+    let i = 0;
+    while (i < c.length) {
+      if (c[i] !== FILL) { i++; continue; }
+      const s = i;
+      while (i < c.length && c[i] === FILL) i++;
+      if ((s === 0 || c[s - 1] === CROSS) && (i === c.length || c[i] === CROSS)) found.set(i - s, (found.get(i - s) ?? 0) + 1);
+    }
+  }
+  return nums.map(n => { const k = found.get(n) ?? 0; if (k > 0) { found.set(n, k - 1); return true; } return false; });
+}
 export function analyzeLine(clues: number[], cells: ArrayLike<number>): LineInfo {
   const n = cells.length;
   const cl = clues.length === 1 && clues[0] === 0 ? [] : clues;

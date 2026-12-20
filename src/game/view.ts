@@ -182,11 +182,12 @@ export class BoardView {
   destroy() { cancelAnimationFrame(this.raf); }
   private theme: Theme = { ...THEME };
   /** colours of the pack's original game (null = MomoGram's own) */
-  setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.dirty = true; }
+  setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.inkCache.clear(); this.dirty = true; }
 
   /** a skin picture on the cell at px, py (cs wide): scaled like the cell, centred on it; pixel art stays sharp */
   private sprite(sp: Sprite, px: number, py: number, cs: number, color?: string) {
-    const sc = cs / this.theme.sprites!.cell, w = sp.w * sc, h = sp.h * sc;
+    // (a picture bigger than the design's cell is shrunk to fit: nothing reaches over the grid lines)
+    const sc = cs / Math.max(this.theme.sprites!.cell, sp.w, sp.h), w = sp.w * sc, h = sp.h * sc;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = sc < 1.5;
     ctx.drawImage(color ? this.tinted(sp, color) : sp.img, px + (cs - w) / 2, py + (cs - h) / 2, w, h);
@@ -265,6 +266,16 @@ export class BoardView {
     return line % 2 === 0 ? T.clueBg : T.bg;
   }
   private inkCache = new Map<string, string>();
+  /** a puzzle colour that hardly shows on the empty cells or the clue stripes (white on white) */
+  private faint(c: string): boolean {
+    const T = this.theme, k = 'F' + c;
+    let v = this.inkCache.get(k);
+    if (v === undefined) {
+      v = [T.cell, T.clueBg, T.clueBgAlt, T.bg].some(bg => bg && contrastOf(c, bg) < 1.3) ? '1' : '';
+      this.inkCache.set(k, v);
+    }
+    return v === '1';
+  }
   /** a grid line that can be told from the cells (1.35:1 at least: faint designs stay faint, invisible ones don't) */
   private line(color: string, cell: string): string {
     const k = 'L' + color + cell;
@@ -307,9 +318,10 @@ export class BoardView {
     // leave room for the outer frame
     const W = this.cssW - 10, H = this.cssH - 10;
     const gh = this.board.torus ? 0.32 : 0;
-    let fit = Math.min(W / (b.w + r * 0.62 + 0.3 + gh), H / (b.h + c * 0.66 + 0.3 + gh));
-    // capped clue numbers: their width plus the gap to the grid and the frame (about 24 px) are fixed
-    if (fit * 0.62 > 26) fit = Math.min((W - r * 26 - 24) / b.w, (H - c * 28 - 24) / b.h);
+    // (the gap between clues and grid is about 0.32 cell + 4 px, the frame round the grid 0.1 cell)
+    let fit = Math.min(W / (b.w + r * 0.62 + 0.42 + gh), H / (b.h + c * 0.66 + 0.42 + gh));
+    // capped clue numbers: their width and the gap's 13 px are fixed, the gap's and the frame's 0.1 cell each grow
+    if (fit * 0.62 > 26) fit = Math.min((W - r * 26 - 13) / (b.w + 0.2 + gh), (H - c * 28 - 13) / (b.h + 0.2 + gh));
     this.fitCell = Math.max(6, Math.floor(fit));
     if (reset) this.cell = this.fitCell;
     this.updateClueArea();
@@ -323,12 +335,12 @@ export class BoardView {
     const { r, c } = this.maxClues();
     const b = this.board;
     const gh = b.torus ? 0.32 : 0;
-    let fit = width / (b.w + r * 0.62 + 0.3 + gh);
-    if (fit * 0.62 > 26) fit = (width - r * 26 - 8) / (b.w + gh);
+    let fit = width / (b.w + r * 0.62 + 0.42 + gh);
+    if (fit * 0.62 > 26) fit = (width - r * 26 - 13) / (b.w + 0.2 + gh);
     const cell = Math.max(6, Math.floor(fit));
     const cc = Math.max(cell, 14);
     const clueH = Math.ceil(c * Math.min(cc * 0.66, 28) + Math.min(cc * 0.3, 10));
-    return clueH + b.h * cell + 6 + (b.torus ? Math.max(5, Math.round(cell * 0.32)) : 0);
+    return clueH + b.h * cell + Math.max(2, cell / 10) + 4 + (b.torus ? Math.max(5, Math.round(cell * 0.32)) : 0);
   }
 
   private updateClueArea() {
@@ -340,6 +352,9 @@ export class BoardView {
   }
 
   get zoomed() { return this.cell > this.fitCell + 0.5; }
+  /** how far zoom goes: 64 px cells, or twice the fitted size where cells are big already (tablets: the button
+   *  always does something) */
+  private get maxCell() { return Math.max(64, this.fitCell * 2); }
 
   /** the clue corner (top-left), where the tool pad sits */
   cornerRect() { return { x: this.padX, y: this.padY, w: this.clueW, h: this.clueH }; }
@@ -356,7 +371,7 @@ export class BoardView {
 
   setZoom(cell: number, cx = this.cssW / 2, cy = this.cssH / 2) {
     const old = this.cell;
-    const nc = Math.max(this.fitCell, Math.min(64, cell));
+    const nc = Math.max(this.fitCell, Math.min(this.maxCell, cell));
     // keep the grid point under (cx,cy) fixed
     const gx = (cx - this.padX - this.clueW + this.scrollX) / old, gy = (cy - this.padY - this.clueH + this.scrollY) / old;
     this.cell = nc;
@@ -387,14 +402,16 @@ export class BoardView {
 
   private clampScroll() {
     const b = this.board;
-    const maxX = Math.max(0, b.w * this.cell - (this.cssW - this.clueW));
-    const maxY = Math.max(0, b.h * this.cell - (this.cssH - this.clueH));
+    // the frame round the grid is part of the picture: scrolled to the end it shows, unscrolled it fits
+    const fw = Math.max(2, this.cell / 10);
+    const maxX = Math.max(0, b.w * this.cell + fw - (this.cssW - this.clueW));
+    const maxY = Math.max(0, b.h * this.cell + fw - (this.cssH - this.clueH));
     this.scrollX = Math.max(0, Math.min(maxX, this.scrollX));
     this.scrollY = Math.max(0, Math.min(maxY, this.scrollY));
     // centre the whole puzzle (clues + grid) when it is smaller than the view
-    this.padX = Math.max(0, Math.floor((this.cssW - this.clueW - b.w * this.cell - this.ghost) / 2));
+    this.padX = Math.max(0, Math.floor((this.cssW - this.clueW - b.w * this.cell - fw - this.ghost) / 2));
     // horizontally centred; vertically close to the top screen (thumb reach on phones), centred on wide screens
-    const freeY = Math.max(0, this.cssH - this.clueH - b.h * this.cell - this.ghost);
+    const freeY = Math.max(0, this.cssH - this.clueH - b.h * this.cell - fw - this.ghost);
     this.padY = Math.floor(freeY / 2);
     this.onLayout?.();
   }
@@ -548,7 +565,7 @@ export class BoardView {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
         // stepless: the cell size follows the finger distance exactly
-        this.cell = Math.max(this.fitCell, Math.min(64, this.pinch.cell * (d / Math.max(1, this.pinch.d))));
+        this.cell = Math.max(this.fitCell, Math.min(this.maxCell, this.pinch.cell * (d / Math.max(1, this.pinch.d))));
         this.updateClueArea();
         this.scrollX = (this.pinch.gx ?? 0) * this.cell - (cx - this.padX - this.clueW);
         this.scrollY = (this.pinch.gy ?? 0) * this.cell - (cy - this.padY - this.clueH);
@@ -839,6 +856,8 @@ export class BoardView {
         ctx.fillStyle = c; ctx.fillRect(px, py, cs, cs);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.22)'; ctx.fillRect(px, py, cs, Math.max(1, cs / 10)); ctx.fillRect(px, py, Math.max(1, cs / 10), cs);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.16)'; ctx.fillRect(px, py + cs - Math.max(1, cs / 10), cs, Math.max(1, cs / 10)); ctx.fillRect(px + cs - Math.max(1, cs / 10), py, Math.max(1, cs / 10), cs);
+        // a colour much like the empty cell (white on white): a thin ring so the filled cell shows
+        if (this.faint(c)) { ctx.save(); ctx.globalAlpha = 0.45; ctx.strokeStyle = inkOn(c); ctx.lineWidth = Math.max(1, cs / 16); const m = Math.max(1, cs * 0.06); ctx.strokeRect(px + m, py + m, cs - 2 * m, cs - 2 * m); ctx.restore(); }
         if (trial) { ctx.save(); ctx.strokeStyle = inkOn(c); ctx.setLineDash([cs / 6, cs / 8]); ctx.lineWidth = Math.max(1, cs / 14); ctx.strokeRect(px + cs * 0.15, py + cs * 0.15, cs * 0.7, cs * 0.7); ctx.restore(); }
       } else if (v === FILL && !trial && T.sprites?.fill) {
         this.sprite(T.sprites.fill, px, py, cs, T.fill);
@@ -996,6 +1015,7 @@ export class BoardView {
       ctx.globalAlpha = done ? 0.28 : 1;
       ctx.fillStyle = c;
       ctx.beginPath(); ctx.roundRect(x - wide / 2, y - tall / 2, wide, tall, Math.min(wide, tall) * 0.25); ctx.fill();
+      if (this.faint(c)) { ctx.globalAlpha = done ? 0.3 : 0.5; ctx.strokeStyle = inkOn(c); ctx.lineWidth = Math.max(1, cs / 20); ctx.stroke(); }
       if (cur || blue) { ctx.globalAlpha = 1; ctx.strokeStyle = cur ? T.cursor : T.hint; ctx.lineWidth = Math.max(1.5, cs / 12); ctx.stroke(); }
       ctx.globalAlpha = done ? 0.55 : 1;
       ctx.fillStyle = inkOn(c); ctx.fillText(str, x, y + 1);
@@ -1040,8 +1060,10 @@ export class BoardView {
       ctx.restore();
     };
     /** Duo: a bracket round the pool of a pair of lines */
-    const pairBox = (x0: number, y0: number, bw: number, bh: number, col: string) => {
-      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.min(2.5, Math.max(1, cs / 16));
+    // (filled with the first line's stripe: the numbers sit across both stripes, their ink is made for that one)
+    const pairBox = (x0: number, y0: number, bw: number, bh: number, col: string, bg: string) => {
+      ctx.save(); ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, Math.min(bw, bh) * 0.2); ctx.fill();
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.min(2.5, Math.max(1, cs / 16));
       ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, Math.min(bw, bh) * 0.2); ctx.stroke(); ctx.restore();
     };
     // include one cell past the scroll edge so mega pairs that straddle the viewport still draw full boxes
@@ -1050,12 +1072,12 @@ export class BoardView {
       if (V) {
         const p = V.colPair[x];
         if (p >= 0 && p !== x && x !== cx0) continue;
-        const x0 = p >= 0 ? p : x, toks = V.colTok[x0], done = b.colDone(x0)[0] ?? false, blue = this.logicHints && b.colCanProgress(x0);
+        const x0 = p >= 0 ? p : x, toks = V.colTok[x0], dn = b.colDone(x0), done = dn.length > 0 && dn.every(Boolean), blue = this.logicHints && b.colCanProgress(x0);
         const cue = x0 === cueX || (p >= 0 && x0 + 1 === cueX);
         const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
         const cx = p >= 0 ? ox + (x0 + 1) * cs : ox + x0 * cs + cs / 2;
-        if (p >= 0) pairBox(ox + x0 * cs + 2, this.clueH - gap - toks.length * stepV - 2, cs * 2 - 4, toks.length * stepV + 2, col);
-        toks.forEach((tk, k) => tok(tk, cx, this.clueH - gap - (toks.length - k - 0.5) * stepV + 1, col, st, cs * 0.86, stepV * 0.92));
+        if (p >= 0) pairBox(ox + x0 * cs + 2, this.clueH - gap - toks.length * stepV - 2, cs * 2 - 4, toks.length * stepV + 2, col, this.clueBgOf(x0, cueX));
+        toks.forEach((tk, k) => tok(tk, cx, this.clueH - gap - (toks.length - k - 0.5) * stepV + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(x0, cueX), true), 'd' as const] as const : [col, st] as const), cs * 0.86, stepV * 0.92));
         continue;
       }
       const band = b.colBand(x);
@@ -1096,12 +1118,12 @@ export class BoardView {
       if (V) {
         const p = V.rowPair[y];
         if (p >= 0 && p !== y && y !== cy0) continue;
-        const y0 = p >= 0 ? p : y, toks = V.rowTok[y0], done = b.rowDone(y0)[0] ?? false, blue = this.logicHints && b.rowCanProgress(y0);
+        const y0 = p >= 0 ? p : y, toks = V.rowTok[y0], dn = b.rowDone(y0), done = dn.length > 0 && dn.every(Boolean), blue = this.logicHints && b.rowCanProgress(y0);
         const cue = y0 === cueY || (p >= 0 && y0 + 1 === cueY);
         const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
         const cy = p >= 0 ? oy + (y0 + 1) * cs : oy + y0 * cs + cs / 2;
-        if (p >= 0) pairBox(this.clueW - gap - toks.length * stepH - 2, oy + y0 * cs + 2, toks.length * stepH + 2, cs * 2 - 4, col);
-        toks.forEach((tk, k) => tok(tk, this.clueW - gap - (toks.length - k - 0.5) * stepH, cy + 1, col, st, stepH * 0.92, cs * 0.86));
+        if (p >= 0) pairBox(this.clueW - gap - toks.length * stepH - 2, oy + y0 * cs + 2, toks.length * stepH + 2, cs * 2 - 4, col, this.clueBgOf(y0, cueY));
+        toks.forEach((tk, k) => tok(tk, this.clueW - gap - (toks.length - k - 0.5) * stepH, cy + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(y0, cueY), true), 'd' as const] as const : [col, st] as const), stepH * 0.92, cs * 0.86));
         continue;
       }
       const band = b.rowBand(y);
