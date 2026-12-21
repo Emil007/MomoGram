@@ -303,7 +303,7 @@ function logo(): HTMLElement {
   // Color mode: every letter of the name in its own colour
   const name = m === 'color' ? h('div', { class: 'logo-name rainbow' }, ...[...'MomoGram'].map((ch, i) => h('span', { style: `--k:${i % 6}` }, ch))) : h('div', { class: 'logo-name' }, 'MomoGram');
   // a tap on the logo opens the ring of modes around it
-  const btn: HTMLElement = h('button', { class: 'logo' + (m !== 'normal' ? ' ' + m : ''), title: t('modePick'), 'aria-label': t('modePick'), onClick: () => modeRing(btn, curMode(), switchTo) }, g, h('div', {},
+  const btn: HTMLElement = h('button', { class: 'logo ' + m, title: t('modePick'), 'aria-label': t('modePick'), onClick: () => modeRing(btn, curMode(), switchTo) }, g, h('div', {},
     // "MEGA" / "COLOR" is a stamp over the name: the logo keeps its size and place in every mode
     h('div', { class: 'logo-text' },
       stamp,
