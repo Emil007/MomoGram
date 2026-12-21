@@ -16,7 +16,8 @@
 // A recording (app.ts solved, v 2) also carries what can't be worked out later from the rest: mx (the variant's
 // data), daily / via (played in a daily or a mix), elo and rated (the player's PixELO and rated solves in the mode
 // before this one), par, pr and points (as shown and given), design and cell (CSS px at the first move and at the
-// end), platform and dpr, tz (minutes east of UTC), uptime (minutes since the app started), session (solves so far).
+// end), platform and dpr, tz (minutes east of UTC), uptime (minutes since the app started), session (solves so far),
+// week (played in the mode of the week) and note (the mode's two sentences were on the start screen).
 export type RecEvent = Array<string | number>;
 export const REC_MAX_EVENTS = 20000;
 

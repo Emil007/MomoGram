@@ -66,6 +66,9 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
 
     body.replaceChildren();
     body.append(h('div', { class: 'score-switches' }, modePickButton(m, next => { m = next; shown = 200; draw(); })));
+    // solved in every mode (at least one puzzle each): the explorer badge
+    const solvedOf = (k: Mode) => self ? localStats(k).solved : (u?.modes?.[k] ?? (k === 'normal' ? u : undefined))?.solved ?? 0;
+    if (ALL_MODES.every(k => solvedOf(k) > 0)) body.append(h('p', { class: 'explorer', title: t('explorerHelp') }, '🧭 ' + t('explorer')));
     if (settings.blind) { body.append(h('p', { class: 'fine' }, t('blindHelp'))); return; }
 
     const totalLine = () => {

@@ -16,7 +16,7 @@ import { upgradeStoredPack, replacedPackIds } from './packs/importers/index';
 import { torusCandidate, TORUS_GEN } from './game/torus-check';
 import { modesReady, MODE_LETTER, CHECKS } from './game/mode-check';
 import { torusCheck } from './game/torus';
-import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
+import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, addBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
 import { buildVariant, Variant, VMode } from './game/variants';
 import { puzzleRating, performance as perfScore, points, RatedRules, RATING, RatedKind, parFactor } from './game/rating';
 import { choose, confirmBox, confirmDownload, askText, message, panel } from './ui/dialog';
@@ -555,10 +555,13 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   const close = () => { if (closed) return; closed = true; wrap.classList.remove('in'); wrap.classList.add('out'); Gamepads.popModal(sheet); setTimeout(() => wrap.remove(), 220); removeEventListener('keydown', key, true); };
   const pick = (m: Mode) => { close(); if (m !== cur) setTimeout(() => onPick(m), 120); };
   let n = 0;
+  const solvedIn = new Map(MODES.map(m => [m, localStats(m).solved] as const));
   const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : '') + (off(m) ? ' off' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
     disabled: off(m) ? true : undefined, title: off(m) ? t('modeNotHere') : undefined,
     onClick: (e: Event) => { e.stopPropagation(); if (!off(m)) pick(m); } },
-    modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null);
+    modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null,
+    // never solved in it: new; the mode of the week: its bonus
+    m === weekMode() ? h('span', { class: 'mp-week', title: t('weekModeHelp') }, '+' + Math.round(WEEK_BONUS * 100) + ' %') : m !== 'normal' && !solvedIn.get(m) ? h('span', { class: 'mp-new' }, t('modeNew')) : null);
   const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': title, onClick: (e: Event) => e.stopPropagation(),
     style: `--ox:${r.left + r.width / 2}px;--oy:${r.top + r.height / 2}px` },
     h('div', { class: 'mp-head' }, h('h2', {}, title), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
@@ -890,7 +893,7 @@ function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => vo
   const list = h('div', { class: 'levels' });
   for (const lv of levels) list.append(levelButton(pack, lv, self));
   const title = g ? `${pickAny(pack.title, packLang())} · ${groupTitle(pack, g)}` : pickAny(pack.title, packLang());
-  screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), list, back === packBack ? packFooter(pack, self) : null);
+  screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), pack.id === 'daily' ? rainbowRow() : null, list, back === packBack ? packFooter(pack, self) : null);
 }
 
 /** the puzzle played last (pack/level/puzzle): its list shows it where it was, not from the top */
@@ -1005,6 +1008,17 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
 }
 
 /** between the list and the board: the puzzle, its source, your results, the difficulty, Start */
+/**
+ * On a puzzle's start screen: which mode it is and its rules in two sentences. Always in the daily (its puzzles change
+ * mode one to the next), elsewhere for a player's first ten puzzles of the mode; with the mode's tutorial a tap away.
+ */
+function modeNote(pack: Pack, pz: PackPuzzle, again: () => void): HTMLElement | null {
+  const m = modeOf(pz.id);
+  if (pack.id !== 'daily' && localStats(m).solved >= 10) return null;
+  return h('div', { class: 'mode-note ms-' + m }, tinyArt(m),
+    h('div', { class: 'mn-text' }, h('b', {}, modeLabel(m)), h('span', {}, t(m + 'Remind')),
+      h('button', { class: 'mn-tut', onClick: () => tutorialScreen(again, m === 'normal' ? 'basic' : m) }, '▶ ' + t('tutorial'))));
+}
 /** the game and puzzle a puzzle shown in a list is (a daily or a mix names its origin), without the mode */
 function basePuzzle(pack: Pack, pz: PackPuzzle): [string, string] | null {
   if (pack.id === 'daily' && !pz.origin) return null;
@@ -1073,11 +1087,17 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   const go = () => play(pack, lv, i, back);
   const rnd = inRandomRun(pack, lv, i);
   const nav = (d: number) => {
-    if (rnd) { if (d > 0) void randomNext(randomRun!.bucket, pz.rows); return; }
+    if (rnd) { if (d > 0) void randomNext(randomRun!.bucket, pz.rows, randomRun!.any); return; }
     const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back);
   };
   const stat = (label: string, value: Node | string) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value));
-  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart-corner' }, otherModesButton(pack, pz)), h('div', { class: 'pstart' },
+  // a label too long for its box gets smaller (one line, never cut)
+  requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.pstart .stat > small:first-child').forEach(el => {
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    if (el.scrollWidth > el.clientWidth) el.style.letterSpacing = '0';
+    while (el.scrollWidth > el.clientWidth && fs > 7) { fs -= 0.5; el.style.fontSize = fs + 'px'; }
+  }));
+  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart-corner' }, modeNote(pack, pz, () => puzzleStart(pack, lv, i, back)), pack.id === 'daily' ? null : otherModesButton(pack, pz)), h('div', { class: 'pstart' },
     h('div', { class: 'pstart-pic' },
       h('button', { class: 'rbtn ghost', disabled: i === 0 || rnd ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
       h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),
@@ -1884,6 +1904,34 @@ const serverPar = new Map<string, number>();
 /** extra points for a daily puzzle solved on its day, by size */
 /** a daily puzzle solved on its day: this share of its points once more, on the bonus account */
 export const DAILY_BONUS = 0.5;
+/** the mode of the week: a quarter of every solve's points once more, on the bonus account. The same for everyone:
+ *  the weeks counted from Monday 2024-01-01, the modes but Normal in turn */
+export const WEEK_BONUS = 0.25;
+export function weekMode(d = new Date()): Mode {
+  const days = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2024, 0, 1)) / 86400000);
+  const list = MODES.filter(m => m !== 'normal');
+  return list[((Math.floor(days / 7) % list.length) + list.length) % list.length];
+}
+/** the rainbow: today's daily solved in every mode it has (at least one puzzle each), once a day */
+export const RAINBOW_BONUS = 100;
+/** today's daily: the modes it has, those solved today (their daily bonus taken), and whether the rainbow is taken */
+function rainbowState() {
+  const today = dayKey(new Date());
+  const need = dailyPack && dailyDate === today && !dailyLocal ? [...new Set(dailyPack.levels.flatMap(l => l.puzzles.map(z => modeOf(z.id))))] : [];
+  const log = bonusLog(), done = new Set<Mode>();
+  for (const k of Object.keys(log)) if (k.startsWith(today + '|') && !/^\d{4}-\d\d-\d\d\|(week:|rainbow)/.test(k)) done.add(modeOf(k.slice(11)));
+  return { need: MODES.filter(m => need.includes(m)), done, got: !!log[today + '|rainbow'] };
+}
+/** on the daily's list: the ten modes, lit when solved today, and the rainbow bonus */
+function rainbowRow(): HTMLElement | null {
+  const r = rainbowState();
+  if (!r.need.length) return null;
+  const n = r.need.filter(m => r.done.has(m)).length;
+  return h('div', { class: 'rainbow card' + (r.got ? ' got' : '') },
+    h('div', { class: 'rb-head' }, h('b', {}, '🌈 ' + t('rainbow')), h('span', { class: 'rb-pts' }, r.got ? '✓ +' + RAINBOW_BONUS : `${n}/${r.need.length} · +${RAINBOW_BONUS}`)),
+    h('div', { class: 'rb-modes' }, ...r.need.map(m => { const a = tinyArt(m); a.classList.toggle('off', !r.done.has(m)); a.title = modeLabel(m); return a; })),
+    h('small', {}, t('rainbowHelp')));
+}
 
 /**
  * The daily: 40 puzzles a day, per size (5×5 / 10×10 / 15×15 / Big) one of every mode. With a server: picked from the
@@ -2076,20 +2124,24 @@ async function needPackGet(pz: PackPuzzle, need: { pack: string; title: string; 
 /** "Surprise me": pick a size (the daily puzzles' four), then a random puzzle of it from the whole library */
 type Bucket = 5 | 10 | 15 | 0;
 /** a run of "Surprise me" puzzles: "next" draws another one of the same size instead of the next in its game */
-let randomRun: { bucket: Bucket; key: string } | null = null;
+let randomRun: { bucket: Bucket; key: string; any?: boolean } | null = null;
 const runKey = (pack: Pack, lv: PackLevel, i: number) => `${pack.id}/${lv.id}/${lv.puzzles[i]?.id}`;
 const inRandomRun = (pack: Pack, lv: PackLevel, i: number) => randomRun?.key === runKey(pack, lv, i);
-async function randomNext(bucket: Bucket, after?: string[]) {
-  const [e] = drawBySize(Math.random, bucket, 1, new Set(after ? [after.join('/')] : []));
+async function randomNext(bucket: Bucket, after?: string[], any = false) {
+  // any: a mode drawn too (one that has a puzzle of the size); the home screen goes back to the player's mode
+  const modes = any ? [...MODES].sort(() => Math.random() - 0.5) : [curMode()];
+  let e: ReturnType<typeof drawBySize>[number] | undefined, m = curMode();
+  for (const x of modes) { [e] = drawBySize(Math.random, bucket, 1, new Set(after ? [after.join('/')] : []), false, x); if (e) { m = x; break; } }
   if (!e) return;
+  if (m !== curMode()) { dailyMixFrom ??= curMode(); setMode(m); }
   await loadExtras(e.pack);
-  randomRun = { bucket, key: runKey(e.pack, e.lv, e.i) };
+  randomRun = { bucket, key: runKey(e.pack, e.lv, e.i), any };
   puzzleStart(e.pack, e.lv, e.i, home);
 }
 
 function randomPuzzle() {
-  const go = (bucket: Bucket) => randomNext(bucket);
-  choose(t('randomFrom'), [['5×5', () => go(5)], ['10×10', () => go(10)], ['15×15', () => go(15)], [t('sizeBig'), () => go(0)], [t('back'), () => {}]]);
+  const sizes = (any: boolean): Array<[string, () => void]> => ([[5, '5×5'], [10, '10×10'], [15, '15×15'], [0, t('sizeBig')]] as const).map(([b, l]) => [l, () => { void randomNext(b, undefined, any); }]);
+  choose(t('randomFrom'), [...sizes(false), ['🎲 ' + t('randomAnyMode'), () => { void choose(t('randomAnyMode'), [...sizes(true), [t('back'), () => {}]]); }], [t('back'), () => {}]]);
 }
 
 // ---------------------------------------------------------------- play
@@ -2601,6 +2653,9 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
         // (recordings v2) what can't be worked out later from the rest:
         // the variant's data (given letters, sums...); where it was played (daily: its level id, a mix: the mix)
         mx: pz.mx ?? null, daily: pack.id === 'daily' ? lv.id : null, via: pz.origin && pack.id !== 'daily' ? pack.id : null,
+        // the mode of the week (more points: maybe played differently); the mode's two sentences were on the start
+        // screen (always in the daily, else the mode's first ten solves)
+        week: mode === weekMode(), note: pack.id === 'daily' || before.solved < 10,
         // the player's skill in this mode before the solve, and what the app showed and gave
         elo: Math.round(before.elo), rated: before.rated, par: Math.round(par * 10) / 10, pr: Math.round(pr), points: after.points - before.points,
         // how it looked and on what: the design, the cell size at the first move and at the end, the device
@@ -2618,9 +2673,14 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     // (not for the draw made on this device: that's not everyone's daily, and offline anyone could pick their own)
     const bonus = dm && dailyServed(pz.id) && dm[1] === today.replace(/-/g, '') ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
     const after = localStats(mode);
+    // the mode of the week: a quarter of the points this solve brought, once more
+    const week = mode === weekMode() && after.points > before.points ? addBonus(`${today}|week:${target[0]}/${target[1]}`, (after.points - before.points) * WEEK_BONUS, true) : 0;
+    // the rainbow: with this one, today's daily solved in every mode it has
+    let rainbow = 0;
+    if (dm && dailyServed(pz.id) && dm[1] === today.replace(/-/g, '')) { const r = rainbowState(); if (!r.got && r.need.length && r.need.every(m => r.done.has(m))) rainbow = addBonus(today + '|rainbow', RAINBOW_BONUS); }
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();
-    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus });
+    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus, week, rainbow });
   }
 }
 
@@ -2629,7 +2689,7 @@ export function medalEl(m: Medal, big = false) {
 }
 
 function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, under: boolean, pck: PckGetter | null, back: () => void, medal?: Medal, newMedal = false,
-  score?: { elo: number; rated: boolean; points: number; total: number; now: number; bonus?: number }) {
+  score?: { elo: number; rated: boolean; points: number; total: number; now: number; bonus?: number; week?: number; rainbow?: number }) {
   const pz = lv.puzzles[index];
   const cv = h('canvas', { class: 'solved-pic' });
   const anim = new PictureAnimator(pz as any, pck, pack.id);
@@ -2638,7 +2698,7 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
   const nextPr = index + 1 < lv.puzzles.length ? progressOf(pack, lv.puzzles[index + 1]) : null;
   const open = lv.puzzles.findIndex((z, k) => k > index && !progressOf(pack, z).cleared);
   const rnd = inRandomRun(pack, lv, index);
-  const next = rnd ? h('button', { class: 'btn primary', onClick: () => { stop(); void randomNext(randomRun!.bucket, pz.rows); } }, '🎲 ' + t('next') + ' ›')
+  const next = rnd ? h('button', { class: 'btn primary', onClick: () => { stop(); void randomNext(randomRun!.bucket, pz.rows, randomRun!.any); } }, '🎲 ' + t('next') + ' ›')
     : nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); play(pack, lv, index + 1, back); } },
     t('next') + (nextPr.cleared ? ' ✓' : '') + ' ›') : null;
   const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
@@ -2656,6 +2716,8 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
     score && !blind() ? h('div', { class: 'score-gain' },
       h('span', { class: 'pts' + (score.points ? ' up' : '') }, (score.points ? '+' + score.points : '±0') + ' ' + t('pointsShort')),
       score.bonus ? h('span', { class: 'pts bonus up', title: t('dailyBonusHelp') }, '+' + score.bonus + ' ' + t('bonusShort')) : null,
+      score.week ? h('span', { class: 'pts bonus up', title: t('weekModeHelp') }, '+' + score.week + ' ' + t('weekBonusShort')) : null,
+      score.rainbow ? h('span', { class: 'pts bonus up rainbow-pts', title: t('rainbowHelp') }, '🌈 +' + score.rainbow) : null,
       h('span', { class: 'elo' + (score.elo > 0 ? ' up' : score.elo < 0 ? ' down' : '') }, score.rated ? `${score.elo >= 0 ? '+' : ''}${score.elo} PixELO · ${score.now}` : t('unratedReplay'))) : null,
     fastestOf(pack, pz),
     // .back: the phone's/browser's back key and gamepad B go to the list instead of leaving the app

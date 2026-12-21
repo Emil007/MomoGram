@@ -53,7 +53,7 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 - **All your nonogram games in one library**, with their original levels, puzzle names, solved pictures, music and look.
 - **[Ten modes](#ten-modes)**, from the classic rules to boards without edges and numbers in code.
 - **Made for one hand on a phone**: portrait, tools at the bottom, pinch to zoom. Pens, keyboard, mouse and gamepad work too.
-- **A daily nonogram**, 20 new puzzles a day in four sizes, in every mode.
+- **A daily nonogram**: 40 new puzzles a day, in four sizes, one from each mode per size.
 - **Six practice games**: find the mistakes, finish it, 5×5 sprint, the next step, one line, and memory.
 - **Tutorials and technique lessons** for every mode, and an **editor** for your own puzzles.
 - **[Points and a rating](#points-and-pixelo)** that show how good you are and how far you've come.
@@ -62,7 +62,9 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 
 ## Ten modes
 
-The same picture, ten ways to solve it. Each mode keeps its own progress, points and high scores. Tap the logo on the home screen to pick one. On a puzzle's start screen, the small mode logo at the top right shows how many other modes have the same picture; tap it to play it there.
+The same picture, ten ways to solve it. Each mode keeps its own progress and PixELO. Tap the logo on the home screen to pick one; modes you haven't played yet are marked *New*. On a puzzle's start screen, the small mode logo at the top right shows how many other modes have the same picture; tap it to play it there. *Random* can pick the mode too.
+
+Every week one mode is the **mode of the week** (marked +25 % in the mode list): its puzzles give a quarter more points.
 
 <table>
 <tr><th width="140">Mode</th><th>What's different</th><th width="196">Example</th></tr>
@@ -139,9 +141,14 @@ Your line lights up into its numbers, a counter shows how long the block you're 
 
 ## Points and PixELO
 
-- **Points** show how much you have solved. Harder puzzles, better medals and faster times give more. Each puzzle counts once, with its best result, so points only go up.
-- **PixELO** shows how good you are, like the rating in chess. It goes up when your first solve of a puzzle is faster than expected for your rating, and down when it's slower. Everyone starts at 500.
-- **Daily bonus:** a daily puzzle solved on its day earns half its points again. The bonus counts for your total, not for the rankings of the modes.
+- **Points** show how much you have solved, in all modes together. Harder puzzles, better medals and faster times give more. Each puzzle counts once, with its best result, so points only go up.
+- **PixELO** shows how good you are, like the rating in chess, separately for each mode. It goes up when your first solve of a puzzle is faster than expected for your rating, and down when it's slower. Everyone starts at 500.
+- **Bonus points** come on top:
+  - *Daily:* a daily puzzle solved on its day earns half its points again.
+  - *Rainbow:* solve a daily puzzle in every mode on the same day for 100 more.
+  - *Mode of the week:* a quarter more points for every solve in it.
+
+The high scores rank by points or by a mode's PixELO, and show how many puzzles each player solved in each mode.
 
 Don't care about numbers? *Just for fun* in the options hides points, PixELO and rankings. How it's all worked out: [the formulas](#the-formulas).
 

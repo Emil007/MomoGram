@@ -14,14 +14,18 @@ export const NEWS: News[] = [
   {
     v: '0.67.0',
     en: [
-      'New: Daily mix – 10 puzzles per size, one from every mode. Same bonus. Choose it when you open the daily nonogram.',
-      'High scores: points now count across all modes. PixELO stays per mode. Each player shows how many puzzles they solved in each mode.',
-      'Finished clue numbers are easier to tell apart from open ones.',
+      'Daily nonogram: one for all modes – 10 puzzles per size, one from every mode.',
+      'Rainbow: solve a daily puzzle in every mode on the same day for 100 bonus points.',
+      'Mode of the week: 25 % more points, marked in the mode list. Modes you haven\'t played yet are marked New.',
+      'High scores: points count across all modes, PixELO stays per mode.',
+      'Each puzzle\'s start screen explains its mode in two sentences (always in the daily).',
     ],
     de: [
-      'Neu: Tages-Mix – 10 Rätsel pro Größe, eines aus jedem Modus. Gleicher Bonus. Auswählbar beim Öffnen des Nonogramms des Tages.',
-      'Bestenliste: Punkte zählen jetzt über alle Modi. PixELO bleibt pro Modus. Bei jedem Spieler siehst du, wie viele Rätsel er in jedem Modus gelöst hat.',
-      'Fertige Zahlen heben sich besser von offenen ab.',
+      'Nonogramm des Tages: eines für alle Modi – 10 Rätsel pro Größe, eines aus jedem Modus.',
+      'Regenbogen: An einem Tag in jedem Modus ein Daily-Rätsel lösen – 100 Bonuspunkte.',
+      'Modus der Woche: 25 % mehr Punkte, markiert in der Modusauswahl. Noch nicht gespielte Modi sind mit Neu markiert.',
+      'Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.',
+      'Der Startbildschirm eines Rätsels erklärt seinen Modus in zwei Sätzen (im Daily immer).',
     ],
   },
   {

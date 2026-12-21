@@ -121,7 +121,9 @@ export async function scoresScreen() {
     /** solved per mode: the ten logos with their counts (the mode of the list, PixELO: ringed) */
     const modeStrip = (name: string) => h('div', { class: 'rank-modes' }, ...MODES.map(m => {
       const n = perMode.get(name)?.[m]?.solved ?? 0;
-      return h('span', { class: 'rm' + (n ? '' : ' none') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${n}` }, tinyArt(m), h('b', {}, String(n)));
+      // (on the player's own card a mode never played is marked as one still to try)
+      const todo = !n && name === meName;
+      return h('span', { class: 'rm' + (n ? '' : ' none') + (todo ? ' todo' : '') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${todo ? t('modeTodo') : n}` }, tinyArt(m), h('b', {}, todo ? '?' : String(n)));
     }));
     const medalCount = (m: Medal, n: number | undefined) => h('span', { class: 'mcount' + (n ? '' : ' none') }, medalEl(m, false), String(n ?? 0));
     // the same number shown (PixELO or points): the same place, like the puzzle rankings

@@ -777,6 +777,16 @@ export function addDailyBonus(day: string, packId: string, puzzleId: string, n: 
   changed();
   return add;
 }
+/** another entry on the bonus account (the mode of the week, the rainbow): `more` adds to what the key holds already
+ *  (each better solve of a puzzle that day), else it is given once */
+export function addBonus(key: string, n: number, more = false): number {
+  const b = bonusLog(), add = Math.round(n);
+  if (add <= 0 || (!more && b[key])) return 0;
+  b[key] = (b[key] ?? 0) + add;
+  try { localStorage.setItem(bonusKey(), JSON.stringify(b)); } catch { /* full */ }
+  changed();
+  return add;
+}
 /** the bonus account's sum; with a mode, only its puzzles (the daily puzzles are normal ones) */
 export const bonusTotal = (mode?: Mode) => Object.entries(bonusLog()).reduce((a, [k, v]) => a + (typeof v === 'number' && (!mode || modeOf(k.slice(k.indexOf('|') + 1)) === mode) ? v : 0), 0);
 /** whether today's bonus for a puzzle is taken (and how much) */

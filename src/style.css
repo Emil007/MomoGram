@@ -366,6 +366,8 @@ button.logo:active { transform: scale(.98); }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; width: 100%; }
 .stat { background: var(--surface); border: 2px solid var(--line); border-radius: 10px; padding: .4rem .2rem; display: flex; flex-direction: column; align-items: center; gap: .15rem; min-width: 0; }
 .stat small { color: var(--muted); font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+/* the label on one line: shrunk to fit its box where it is long (SCHWIERIGKEIT on a phone) */
+.stat > small:first-child { display: block; max-width: 100%; height: .9rem; line-height: .9rem; white-space: nowrap; overflow: hidden; text-align: center; }
 .stat b { font-size: .95rem; font-variant-numeric: tabular-nums; }
 .stat small.par { text-transform: none; letter-spacing: 0; font-size: .68rem; color: var(--accent); }
 .stat .medal.big { font-size: .75rem; padding: .05em .55em; box-shadow: none; }
@@ -1158,12 +1160,14 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .puzzle .bonus-mark { position: absolute; bottom: -6px; left: -6px; padding: 0 .3rem; font-size: .68rem; font-weight: 900; line-height: 1.2rem; background: var(--daily, #e8890c); color: #fff; border: 2px solid var(--line); border-radius: .7rem; }
 
 /* a puzzle's start screen: play the same picture in another mode — the mode's logo, top right under the header */
-.pstart-corner { display: flex; justify-content: flex-end; width: min(480px, 100%); margin: 0 auto; padding: .7rem 1rem 0; box-sizing: border-box; }
+.pstart-corner { display: flex; justify-content: flex-end; align-items: flex-start; gap: .7rem; width: min(480px, 100%); margin: 0 auto; padding: .7rem 1rem 0; box-sizing: border-box; }
+.pstart-corner .pstart-modes { flex: none; }
 .pstart-corner .pstart-modes { position: relative; padding: 5px; gap: 0; border-radius: 14px; }
 .pstart-corner .pstart-modes .mode-art { width: 54px; height: 54px; border-radius: 10px; }
 .pstart-corner .pstart-modes .mode-art svg { width: 48px; height: 48px; }
 /* modes a puzzle isn't in: in their place, greyed out */
 .mp-card.off { filter: grayscale(1) brightness(.75); opacity: .4; cursor: not-allowed; box-shadow: none; }
+.mode-pick.in .mp-card.off { opacity: .4; }
 .pstart-modes .pm-count { position: absolute; right: -8px; bottom: -8px; min-width: 1.5rem; padding: 0 .25rem; font-size: .8rem; font-weight: 900; line-height: 1.35rem; text-align: center;
   background: var(--surface); color: var(--muted); border: 1.5px solid var(--line); border-radius: .6rem; }
 .pstart-modes:disabled { filter: grayscale(1); opacity: .45; cursor: default; }
@@ -1184,3 +1188,33 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .ranking .rank-modes b { font-size: .72rem; font-weight: 900; line-height: 1; color: var(--ink); }
 .ranking .rank-modes .rm.none { opacity: .3; filter: grayscale(.8); }
 .ranking .rank-modes .rm.cur .mode-art { outline: 2px solid var(--accent2, #ffd21a); outline-offset: 1px; }
+/* the mode picker: new modes, the mode of the week */
+.mp-card .mp-new, .mp-card .mp-week { position: absolute; top: -9px; right: 8px; padding: 0 .4rem; font-size: .66rem; font-weight: 900; line-height: 1.1rem; text-shadow: none;
+  border: 2px solid var(--line); border-radius: .6rem; }
+.mp-card .mp-new { color: #fff; background: #e8433a; }
+.mp-card .mp-week { color: #6a3a00; background: #ffe08a; }
+.mp-card.off .mp-new, .mp-card.off .mp-week { display: none; }
+/* a puzzle's start screen: its mode in two sentences */
+.mode-note { display: flex; gap: .6rem; align-items: flex-start; flex: 1; min-width: 0; box-sizing: border-box; margin: 0; padding: .6rem .7rem; text-align: left;
+  background: var(--surface); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 2px 0 var(--line); }
+.mode-note .mode-art { width: 32px; height: 32px; flex: none; }
+.mode-note .mn-text { display: grid; gap: .1rem; font-size: .82rem; line-height: 1.28; }
+.mode-note .mn-text b { font-size: .95rem; font-weight: 900; }
+.mode-note .mn-tut { justify-self: start; margin-top: .15rem; padding: 0; font: inherit; font-size: .8rem; font-weight: 900; color: var(--accent-dark, var(--accent)); background: none; border: 0; cursor: pointer; }
+/* the daily: the rainbow */
+.rainbow { display: grid; gap: .4rem; margin: 0 0 .8rem; padding: .6rem .8rem; }
+.rainbow .rb-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.rainbow .rb-pts { font-weight: 900; font-size: .85rem; color: var(--muted); }
+.rainbow.got .rb-pts { color: #2f9e44; }
+.rainbow .rb-modes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; max-width: 24rem; }
+.rainbow .rb-modes .mode-art { width: 100%; height: auto; aspect-ratio: 1; max-width: 30px; }
+.rainbow .rb-modes .mode-art.off { opacity: .28; filter: grayscale(1); }
+.rainbow small { color: var(--muted); font-weight: 700; }
+.pts.rainbow-pts { background: linear-gradient(90deg, #e8433a, #f39a2c, #e8c21a, #3cb557, #1f9be0, #8a52c8); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.5); }
+/* high scores: your modes still to try */
+.ranking .rank-modes .rm.todo { opacity: .75; filter: none; }
+.ranking .rank-modes .rm.todo .mode-art { filter: grayscale(1); outline: 2px dashed var(--accent); outline-offset: 1px; }
+.ranking .rank-modes .rm.todo b { color: var(--accent); }
+/* the player's page: solved in every mode */
+.explorer { justify-self: center; margin: .2rem auto .4rem; padding: .25rem .8rem; width: fit-content; font-weight: 900; font-size: .9rem;
+  background: #ffe08a; color: #6a3a00; border: 2px solid var(--line); border-radius: 1rem; box-shadow: 0 2px 0 var(--line); }
