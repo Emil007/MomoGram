@@ -2694,14 +2694,15 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
   const cv = h('canvas', { class: 'solved-pic' });
   const anim = new PictureAnimator(pz as any, pck, pack.id);
   const best = progressOf(pack, pz).best;
-  // the next one is solved already: a ✓ on the button, and a way on to the next one not solved yet
+  // the next one is solved already: a ✓ on the button, and a way on to the next one not solved yet. Both go to the
+  // puzzle's start screen, not straight into it: its mode (the daily changes it one to the next) and rules first
   const nextPr = index + 1 < lv.puzzles.length ? progressOf(pack, lv.puzzles[index + 1]) : null;
   const open = lv.puzzles.findIndex((z, k) => k > index && !progressOf(pack, z).cleared);
   const rnd = inRandomRun(pack, lv, index);
   const next = rnd ? h('button', { class: 'btn primary', onClick: () => { stop(); void randomNext(randomRun!.bucket, pz.rows, randomRun!.any); } }, '🎲 ' + t('next') + ' ›')
-    : nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); play(pack, lv, index + 1, back); } },
+    : nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); puzzleStart(pack, lv, index + 1, back); } },
     t('next') + (nextPr.cleared ? ' ✓' : '') + ' ›') : null;
-  const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); play(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
+  const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); puzzleStart(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
   screen(h('div', { class: 'solved' },
     h('div', { class: 'stamp' }, t('cleared')),
     medal ? h('div', { class: 'medal-row' + (newMedal ? ' new' : '') }, medalEl(medal, true)) : null,
