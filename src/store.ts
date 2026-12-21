@@ -343,9 +343,10 @@ function sharedSettings(_local = false): Partial<Settings> {
 const SYNCED_OPTIONAL: Array<keyof Settings> = ['telemetry', 'telemetryAsked', 'designPack'];
 
 // ---- change notifications (the server sync listens) ----
-const listeners: Array<() => void> = [];
-export function onLocalChange(f: () => void) { listeners.push(f); }
-function changed() { for (const f of listeners) try { f(); } catch { /* ignore */ } }
+const listeners: Array<(quiet?: boolean) => void> = [];
+/** something here changed; quiet: a board being played (saved on every move) – sent with the next sync, it starts none */
+export function onLocalChange(f: (quiet?: boolean) => void) { listeners.push(f); }
+function changed(quiet = false) { for (const f of listeners) try { f(quiet); } catch { /* ignore */ } }
 
 /** home-screen pack solved totals: pack id, or null when every pack's progress may have changed */
 let packProgressHook: ((packId: string | null) => void) | null = null;
@@ -686,7 +687,7 @@ export function saveBoard(q: QuickSave) {
   const b = loadBoards(), now = nowIso(), key = bkey(q.packId, q.levelId, q.puzzleId);
   for (const k of Object.keys(b)) if (k !== key && b[k].q && samePuzzle(k, q.packId, q.puzzleId)) b[k] = { q: null, saved: now };
   b[key] = { q, saved: now };
-  storeBoards(b); changed();
+  storeBoards(b); changed(true);
 }
 /** the puzzle was solved, restarted or given up: its board is gone (in every folder it was kept under) */
 export function clearBoard(packId: string, levelId: string, puzzleId: string) {

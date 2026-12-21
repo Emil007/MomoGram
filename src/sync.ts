@@ -165,7 +165,9 @@ export function sync(): Promise<boolean> {
         changedHere = (await syncOnce()) || changedHere;
       } while (again);
       lastError = ''; state = 'idle'; if (changes === seen) dirty = false;
-      await refreshScores().catch(() => {});
+      // the high scores are worked out from everyone's saves (the server's costliest answer): after a sync only while
+      // they are on the screen, else at most every few minutes
+      if (document.querySelector('.scores, .player-page') || Date.now() - scoresAt > 5 * 60_000) await refreshScores().catch(() => {});
     } catch (e: any) {
       lastError = e instanceof ServerError ? e.code : String(e?.message || e); state = 'error';
     } finally { running = null; emit(); }
@@ -216,7 +218,9 @@ function sameContent(a: SaveFile, b: SaveFile): boolean {
 let timer = 0, dirty = false, changes = 0;
 export function startAutoSync(onRemoteChange: () => void) {
   const run = () => { timer = 0; if (account()) sync().then(c => { if (c) onRemoteChange(); }); };
-  onLocalChange(() => { changes++; if (!account()) return; dirty = true; clearTimeout(timer); timer = window.setTimeout(run, 4000); });
+  // (a board being played: kept to send, with the next sync or when the app is put away – not a sync of its own every
+  // few seconds of play)
+  onLocalChange(quiet => { changes++; if (!account()) return; dirty = true; if (quiet) return; clearTimeout(timer); timer = window.setTimeout(run, 4000); });
   document.addEventListener('visibilitychange', () => {
     // put away: send what changed since the last sync (only then)
     if (document.visibilityState === 'hidden') { clearTimeout(timer); timer = 0; if (dirty) flush(); }
@@ -249,9 +253,10 @@ export function scores(): Scores | null {
   if (!scoresCache) try { scoresCache = JSON.parse(localStorage.getItem('momogram.scores.' + activeProfile().id) || 'null'); } catch { /* ignore */ }
   return scoresCache;
 }
+let scoresAt = 0;
 export async function refreshScores(): Promise<Scores | null> {
   if (!account()) return null;
-  scoresCache = await call('scores'); scoresOf = activeProfile().id;
+  scoresCache = await call('scores'); scoresOf = activeProfile().id; scoresAt = Date.now();
   try { localStorage.setItem('momogram.scores.' + activeProfile().id, JSON.stringify(scoresCache)); } catch { /* full */ }
   return scoresCache;
 }
