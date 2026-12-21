@@ -23,7 +23,7 @@
  "library": "I tuoi giochi",
  "starter": "Primi passi MomoGram",
  "noGameData": "MomoGram non contiene dati di alcun gioco. Tutto ciò che legge dai tuoi giochi resta su questo dispositivo.",
- "daily": "Nonogramma del giorno",
+ "daily": "Giornaliero",
  "dailyCalendar": "Calendario",
  "dailyOpen": "Apri",
  "dailyNeedPack": "Questo puzzle viene da {name}, che non è ancora su questo dispositivo. Scaricarlo dal server?",
@@ -626,7 +626,7 @@
  "modeOnlyThis": "Questo puzzle c'è solo in questa modalità",
  "scoreTotal": "Punti",
  "rainbow": "Arcobaleno",
- "rainbowHelp": "Risolvi oggi un puzzle in ogni modalità: un bonus extra",
+ "rainbowHelp": "Risolvi tutti i puzzle di una dimensione nello stesso giorno: un bonus extra. Conta la dimensione più grande del giorno.",
  "weekMode": "Modalità della settimana",
  "weekModeHelp": "Questa settimana questa modalità dà il 25 % di punti in più",
  "weekBonusShort": "bonus settimana",
@@ -644,5 +644,14 @@
  "zebraRemind": "Con tre o più blocchi una linea mostra solo il primo e l'ultimo. I numeri invertiti in mezzo sono gli spazi.",
  "jokerRemind": "Alcuni numeri sono un ?: un blocco di lunghezza qualsiasi. Il resto vale come al solito.",
  "duoRemind": "Due linee vicine condividono una parentesi di numeri. Ogni numero è un blocco in una delle due, nessuno passa dall'una all'altra.",
- "enigmaRemind": "Ogni lunghezza è una lettera: stessa lettera, stessa lunghezza, in tutto il puzzle. Decifra il codice!"
+ "enigmaRemind": "Ogni lunghezza è una lettera: stessa lettera, stessa lunghezza, in tutto il puzzle. Decifra il codice!",
+ "tagline_color": "Colorato come i fiori delle ore. Ogni colore conta.",
+ "tagline_mega": "Numeri che abbracciano due linee. Uno sguardo ampio come dalla Casa di Nessun Luogo.",
+ "tagline_torus": "Il tempo gira in tondo. Ciò che esce a destra rientra a sinistra.",
+ "tagline_sigma": "Conta solo la somma, mai la fretta. La cornice svela i pezzi.",
+ "tagline_shuffle": "Tutti i numeri sono giusti, ma non in ordine. Un colpo di scopa alla volta, come Beppo.",
+ "tagline_zebra": "Momo sente anche ciò che non viene detto. Qui sono gli spazi a tradire l'immagine.",
+ "tagline_joker": "Un punto interrogativo può essere qualsiasi cosa. Quasi quanto nelle storie di Gigi.",
+ "tagline_duo": "Due linee si dividono i loro numeri. Come amici nel vecchio anfiteatro.",
+ "tagline_enigma": "Lettere al posto dei numeri, come i messaggi sul guscio di Cassiopea. Decifra il codice!"
 }

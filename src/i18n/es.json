@@ -23,7 +23,7 @@
  "library": "Tus juegos",
  "starter": "Primeros pasos MomoGram",
  "noGameData": "MomoGram no incluye datos de ningún juego. Todo lo que lee de tus juegos se queda en este dispositivo.",
- "daily": "Nonograma del día",
+ "daily": "Diario",
  "dailyCalendar": "Calendario",
  "dailyOpen": "Abrir",
  "dailyNeedPack": "Este puzle es de {name}, que aún no está en este dispositivo. ¿Descargarlo del servidor?",
@@ -626,7 +626,7 @@
  "modeOnlyThis": "Este puzle solo está en este modo",
  "scoreTotal": "Puntos",
  "rainbow": "Arcoíris",
- "rainbowHelp": "Resuelve hoy un puzle en cada modo: un bonus extra",
+ "rainbowHelp": "Resuelve todos los puzles de un tamaño el mismo día: un bonus extra. Cuenta el tamaño más grande del día.",
  "weekMode": "Modo de la semana",
  "weekModeHelp": "Esta semana este modo da un 25 % más de puntos",
  "weekBonusShort": "bonus semanal",
@@ -644,5 +644,14 @@
  "zebraRemind": "Con tres bloques o más, una línea muestra solo su primer y último bloque. Los números invertidos entre ellos son los huecos.",
  "jokerRemind": "Algunos números son un ?: un bloque de cualquier longitud. Lo demás funciona como siempre.",
  "duoRemind": "Dos líneas vecinas comparten un corchete de números. Cada número es un bloque en una de las dos, ninguno pasa de una a otra.",
- "enigmaRemind": "Cada longitud es una letra: misma letra, misma longitud, en todo el puzle. ¡Descifra el código!"
+ "enigmaRemind": "Cada longitud es una letra: misma letra, misma longitud, en todo el puzle. ¡Descifra el código!",
+ "tagline_color": "Colorido como las flores de las horas. Cada color cuenta.",
+ "tagline_mega": "Números que abarcan dos líneas. Una vista tan amplia como desde la Casa de Ninguna Parte.",
+ "tagline_torus": "El tiempo da vueltas. Lo que sale por la derecha vuelve por la izquierda.",
+ "tagline_sigma": "Solo cuenta la suma, nunca la prisa. El marco revela las piezas.",
+ "tagline_shuffle": "Todos los números son correctos, pero no en orden. Barrida a barrida, como Beppo.",
+ "tagline_zebra": "Momo también oye lo que no se dice. Aquí los huecos delatan la imagen.",
+ "tagline_joker": "Un signo de interrogación puede ser cualquier cosa. Casi tanto como en las historias de Gigi.",
+ "tagline_duo": "Dos líneas comparten sus números. Como amigos en el viejo anfiteatro.",
+ "tagline_enigma": "Letras en vez de números, como los mensajes en el caparazón de Casiopea. ¡Descifra el código!"
 }

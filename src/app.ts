@@ -187,7 +187,7 @@ export async function boot() {
   // which packs have a newer version on the server (badges in the library)
   if (Sync.account()) Sync.serverPacks().then(() => { if (document.querySelector('.home')) home(); }).catch(() => {});
   // today's daily puzzles (every mode) in the background, so the daily opens at once
-  if (Sync.account()) setTimeout(() => { void Sync.dailyMix(dayKey(new Date())).catch(() => null); }, 1500);
+  setTimeout(knowToday, 1500);
   // pack updates on the server: the dot on Options (and on Puzzle packs) shows them
   if (Sync.account()) setTimeout(() => { void checkPackUpdates(ctx.packs); }, 2500);
 }
@@ -308,7 +308,8 @@ function logo(): HTMLElement {
     h('div', { class: 'logo-text' },
       stamp,
       name,
-      h('div', { class: 'tagline' }, t('tagline')))));
+      // each mode its own line under the name
+      h('div', { class: 'tagline' }, t(m === 'normal' ? 'tagline' : 'tagline_' + m)))));
   return btn;
 }
 
@@ -712,6 +713,7 @@ function scheduleRebuild() {
 
 /** the pack played last (its menu music plays on the home screen) */
 export function home() {
+  knowToday();
   // back from the daily mix (its puzzles switch the mode): the mode the player was in
   if (playMode) { playMode = null; invalidatePackCount(); }
   setRoute('');
@@ -882,7 +884,7 @@ function levelButton(pack: Pack, lv: PackLevel, self: () => void): HTMLElement {
       class: 'btn level' + (open ? '' : ' locked') + (done === lv.puzzles.length ? ' complete' : ''),
       disabled: open ? undefined : true, title: open ? '' : hint,
       onClick: () => puzzleList(pack, lv, self),
-    }, h('b', {}, pickAny(lv.title, packLang()), megaOrbLevels([lv])), h('small', {}, open ? `${sz} · ${done}/${lv.puzzles.length}` : '🔒 ' + hint));
+    }, h('b', {}, pickAny(lv.title, packLang()), pack.id === 'daily' ? null : megaOrbLevels([lv])), h('small', {}, open ? `${sz} · ${done}/${lv.puzzles.length}` : '🔒 ' + hint));
 }
 
 function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => void) {
@@ -1073,6 +1075,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
     });
     return;
   }
+  knowToday();
   // a daily mix puzzle is played in its own mode (the list keeps going back to the mode the player came from)
   const pm = modeOf(lv.puzzles[i].id);
   if (pack.id === 'daily' && pm !== curMode()) { playIn(pm); if (pm === 'torus') enterTorus(); else if (pm !== 'normal') offerTutorial(pm); }
@@ -1110,7 +1113,9 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
       // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
       h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
         blind() ? null : h('small', { class: 'par' }, t('par') + ' ' + formatTime(puzzleRating(pz.rows, modeOf(pz.origin ?? pz.id)).par * 1000))),
-      stat(t('medal'), pr.medal ? medalEl(pr.medal, true) : '–')),
+      // the medal, and what the puzzle brought (its points, the daily bonus with them)
+      h('div', { class: 'stat' }, h('small', {}, t('medal')), h('b', {}, pr.medal ? medalEl(pr.medal, true) : '–'),
+        !blind() && pr.cleared && typeof pr.pts === 'number' ? h('small', { class: 'par' }, `${pr.pts + (pr.bonus ?? 0)} ${t('pointsShort')}`) : null)),
     fastestOf(pack, pz),
     difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
     h('p', { class: 'rules' }, rulesText(rulesFor(lv))),
@@ -1920,25 +1925,30 @@ export function weekMode(d = new Date()): Mode {
   const list = MODES.filter(m => m !== 'normal');
   return list[((Math.floor(days / 7) % list.length) + list.length) % list.length];
 }
-/** the rainbow: today's daily solved in every mode it has (at least one puzzle each), once a day */
-export const RAINBOW_BONUS = 100;
-/** today's daily: the modes it has, those solved today (their daily bonus taken), and whether the rainbow is taken */
+/** the rainbow: all of a size of today's daily solved that day (one puzzle of every mode, wherever played); more for
+ *  the bigger ones (ten 10×10 are far more work than ten 5×5). Once a day, its highest size: not added up */
+export const RAINBOW_BONUS: Record<string, number> = { s5: 25, s10: 75, s15: 150, big: 250 };
+/** today's daily, per size: how many of its puzzles are solved today (their daily bonus taken), and the rainbow */
 function rainbowState() {
-  const today = dayKey(new Date());
-  const need = dailyPack && dailyDate === today && !dailyLocal ? [...new Set(dailyPack.levels.flatMap(l => l.puzzles.map(z => modeOf(z.id))))] : [];
-  const log = bonusLog(), done = new Set<Mode>();
-  for (const k of Object.keys(log)) if (k.startsWith(today + '|') && !/^\d{4}-\d\d-\d\d\|(week:|rainbow)/.test(k)) done.add(modeOf(k.slice(11)));
-  return { need: MODES.filter(m => need.includes(m)), done, got: !!log[today + '|rainbow'] };
+  const today = dayKey(new Date()), log = bonusLog();
+  // (the rainbow of a day is one bonus: its highest size reached)
+  const had = log[`${today}|rainbow/day`] ?? 0;
+  return (todayDaily?.date === today ? todayDaily.sizes : []).map(x => {
+    const done = x.origins.filter(o => log[`${today}|${o}`]).length, bonus = RAINBOW_BONUS[x.size] ?? 0;
+    return { size: x.size, title: x.title, n: x.origins.length, done, bonus, got: done === x.origins.length && x.origins.length > 0 && had >= bonus };
+  });
 }
-/** on the daily's list: the ten modes, lit when solved today, and the rainbow bonus */
+/** on the daily's list: per size how far, and its rainbow bonus */
 function rainbowRow(): HTMLElement | null {
-  const r = rainbowState();
-  if (!r.need.length) return null;
-  const n = r.need.filter(m => r.done.has(m)).length;
-  return h('div', { class: 'rainbow card' + (r.got ? ' got' : '') },
-    h('div', { class: 'rb-head' }, h('b', {}, '🌈 ' + t('rainbow')), h('span', { class: 'rb-pts' }, r.got ? '✓ +' + RAINBOW_BONUS : `${n}/${r.need.length} · +${RAINBOW_BONUS}`)),
-    h('div', { class: 'rb-modes' }, ...r.need.map(m => { const a = tinyArt(m); a.classList.toggle('off', !r.done.has(m)); a.title = modeLabel(m); return a; })),
-    h('small', {}, t('rainbowHelp')));
+  const r = rainbowState(), wm = weekMode();
+  // the mode of the week too: what gives more this week
+  const week = h('div', { class: 'week-line', title: t('weekModeHelp') }, tinyArt(wm), h('span', {}, h('small', {}, t('weekMode')), h('b', {}, modeLabel(wm))), h('span', { class: 'wm-pts' }, '+' + Math.round(WEEK_BONUS * 100) + ' %'));
+  return h('div', { class: 'daily-rainbow card' },
+    r.length ? h('b', {}, '🌈 ' + t('rainbow')) : null,
+    r.length ? h('div', { class: 'rb-sizes' }, ...r.map(x => h('span', { class: 'rb-size' + (x.done === x.n ? ' got' : '') },
+      h('b', {}, x.title), h('small', {}, x.done === x.n ? '✓ +' + x.bonus : `${x.done}/${x.n} · +${x.bonus}`)))) : null,
+    r.length ? h('small', {}, t('rainbowHelp')) : null,
+    week);
 }
 
 /**
@@ -2032,8 +2042,32 @@ const dailyLocalIds = new Set<string>();
  * for everyone that day (a seeded pick from the mode's draw). Each is played and counted in its own mode.
  */
 async function dailyNow(date: string, gen: number) {
-  const seed = Number(date.replace(/-/g, ''));
+  const d = await buildDaily(date);
   dailyLocalIds.clear();
+  for (const id of d.localIds) dailyLocalIds.add(id);
+  return showDaily(date, gen, d.levels, d.local);
+}
+/** today's daily as far as it counts (served, not drawn here): per size its puzzles, by origin. A puzzle of it solved
+ *  anywhere (its own game, another mode's view) is today's daily puzzle too: bonus and rainbow */
+let todayDaily: { date: string; sizes: Array<{ size: string; title: string; origins: string[] }> } | null = null;
+/** today's daily known (fetched quietly: at the start, on the home screen, on a puzzle's start screen), so a puzzle of
+ *  it counts wherever it is solved */
+let knowing = '';
+function knowToday() {
+  const d = dayKey(new Date());
+  if (!Sync.account() || todayDaily?.date === d || knowing === d) return;
+  knowing = d;
+  void buildDaily(d).catch(e => console.warn('daily', e)).finally(() => { if (todayDaily?.date !== d) knowing = ''; });
+}
+async function buildDaily(date: string): Promise<{ levels: PackLevel[]; local: boolean; localIds: Set<string> }> {
+  const r = await drawDaily(date);
+  if (date === dayKey(new Date()) && !r.local) todayDaily = { date, sizes: r.levels.map(l => ({ size: l.id.slice(l.id.lastIndexOf('-') + 1), title: pickAny(l.title, packLang()),
+    origins: l.puzzles.filter(z => z.origin && !r.localIds.has(z.id)).map(z => z.origin!) })) };
+  return r;
+}
+async function drawDaily(date: string): Promise<{ levels: PackLevel[]; local: boolean; localIds: Set<string> }> {
+  const seed = Number(date.replace(/-/g, ''));
+  const localIds = new Set<string>();
   // the server's daily (0.67.1 and later servers): per size one puzzle of every mode, colour with candidates
   const mixed = Sync.account() ? await Sync.dailyMix(date).catch(e => { console.warn('daily from the server', e); return null; }) : null;
   if (mixed) {
@@ -2041,7 +2075,7 @@ async function dailyNow(date: string, gen: number) {
       const z = sz.puzzles.filter(e => e.mode === m).map(e => dailyPuzzle(e, m, seed, sz.size)).find(z => dailyNeeds.has(z.id) || dailyPlayable(z, m));
       return z ? [dropSure(z)] : [];
     }))).filter(l => l.puzzles.length);
-    if (levels.length) return showDaily(date, gen, levels, false);
+    if (levels.length) return { levels, local: false, localIds };
   }
   // an older server (each mode's draw: one of them per mode) or none (drawn here)
   const all = await Promise.all(MODES.map(async m => ({ m, ...(await dailyLevels(date, m)) })));
@@ -2052,11 +2086,11 @@ async function dailyNow(date: string, gen: number) {
       if (!l?.puzzles.length) return [];
       const rand = rng(seed * 31 + b * 7 + MODES.indexOf(m) * 1013);
       const z = l.puzzles[Math.floor(rand() * l.puzzles.length)];
-      if (loc) dailyLocalIds.add(z.id);
+      if (loc) localIds.add(z.id);
       return [z];
     }));
   }).filter(l => l.puzzles.length);
-  return showDaily(date, gen, levels, all.every(d => d.local));
+  return { levels, local: all.every(d => d.local), localIds };
 }
 /** the daily's list */
 async function showDaily(date: string, gen: number, levels: PackLevel[], local: boolean) {
@@ -2374,6 +2408,7 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   view.showWrong = usedWrong && !!(restore as any)?.wrongOn;
   // roulette spins (PixELO counts each as extra time)
   let roulette = (restore as any)?.roulette ?? 0;
+  if (/[?&]debug/.test(location.search)) (window as any).__today = () => todayDaily;
   if (/[?&]debug/.test(location.search)) (window as any).__play = {
     board, view,
     solve() { for (let y = 0; y < board.h; y++) for (let x = 0; x < board.w; x++) { const i = y * board.w + x; board.cells[i] = board.solution[i] ? FILL : CROSS; if (board.color) board.colors[i] = Math.max(0, board.solColor(i)); } board.touch(); view.invalidate(); if (board.checkSolved()) solved(); },
@@ -2681,13 +2716,19 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     const dm = pack.id === 'daily' ? lv.id.match(/^daily-(\d{8})-(s5|s10|s15|big)$/) : null;
     const today = dayKey(new Date());
     // (not for the draw made on this device: that's not everyone's daily, and offline anyone could pick their own)
-    const bonus = dm && dailyServed(pz.id) && dm[1] === today.replace(/-/g, '') ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
+    // (a puzzle of today's daily played somewhere else, in its own game: today's daily puzzle as well)
+    const key = `${target[0]}/${target[1]}`, ofToday = todayDaily?.date === today && todayDaily.sizes.some(x => x.origins.includes(key));
+    const bonus = (dm && dailyServed(pz.id) && dm[1] === today.replace(/-/g, '')) || (!dm && ofToday) ? addDailyBonus(today, target[0], target[1], points(pz.rows, mode, medal, board.totalMs, par) * DAILY_BONUS) : 0;
     const after = localStats(mode);
     // the mode of the week: a quarter of the points this solve brought, once more
     const week = mode === weekMode() && after.points > before.points ? addBonus(`${today}|week:${target[0]}/${target[1]}`, (after.points - before.points) * WEEK_BONUS, true) : 0;
     // the rainbow: with this one, today's daily solved in every mode it has
     let rainbow = 0;
-    if (dm && dailyServed(pz.id) && dm[1] === today.replace(/-/g, '')) { const r = rainbowState(); if (!r.got && r.need.length && r.need.every(m => r.done.has(m))) rainbow = addBonus(today + '|rainbow', RAINBOW_BONUS); }
+    if (bonus || ofToday) {
+      // the highest size finished today; what it is worth more than the rainbow already given today
+      const best = Math.max(0, ...rainbowState().filter(x => x.n && x.done === x.n).map(x => x.bonus));
+      if (best) rainbow = addDailyBonus(today, 'rainbow', 'day', best);
+    }
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();
     showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus, week, rainbow });

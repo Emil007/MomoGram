@@ -23,7 +23,7 @@
  "library": "Your games",
  "starter": "MomoGram starters",
  "noGameData": "MomoGram ships without any game data. Everything it reads from your games stays on this device.",
- "daily": "Daily nonogram",
+ "daily": "Daily",
  "dailyCalendar": "Calendar",
  "dailyOpen": "Open",
  "dailyNeedPack": "This puzzle is from {name}, which isn't on this device yet. Download it from the server?",
@@ -626,7 +626,7 @@
  "modeOnlyThis": "This puzzle is only in this mode",
  "scoreTotal": "Points",
  "rainbow": "Rainbow",
- "rainbowHelp": "Solve one puzzle in every mode today: an extra bonus, once",
+ "rainbowHelp": "Solve all puzzles of a size on the same day for an extra bonus. The day's biggest size counts.",
  "weekMode": "Mode of the week",
  "weekModeHelp": "This week this mode gives 25 % more points",
  "weekBonusShort": "week bonus",
@@ -644,5 +644,14 @@
  "zebraRemind": "With three or more blocks a line shows only its first and last block. The inverted numbers between them are the gaps.",
  "jokerRemind": "Some numbers are a ?: a block of any length. Everything else works as usual.",
  "duoRemind": "Two neighbouring lines share one bracket of numbers. Each number is a block in one of them, none crosses over.",
- "enigmaRemind": "Every length is a letter: same letter, same length, all over the puzzle. Crack the code!"
+ "enigmaRemind": "Every length is a letter: same letter, same length, all over the puzzle. Crack the code!",
+ "tagline_color": "As bright as the hour-lilies. Every colour counts.",
+ "tagline_mega": "Numbers that reach across two lines. A view as wide as from the Nowhere House.",
+ "tagline_torus": "Time runs in circles. What leaves on the right comes back on the left.",
+ "tagline_sigma": "Only the sum counts, never the hurry. The frame tells you the pieces.",
+ "tagline_shuffle": "Every number is right, just not in order. One stroke at a time, the way Beppo sweeps.",
+ "tagline_zebra": "Momo hears what goes unsaid, too. Here the gaps give the picture away.",
+ "tagline_joker": "A question mark could be anything. Almost as much as in Gigi's stories.",
+ "tagline_duo": "Two lines share their numbers. Like friends in the old amphitheatre.",
+ "tagline_enigma": "Letters instead of numbers, like the messages on Cassiopeia's shell. Crack the code!"
 }

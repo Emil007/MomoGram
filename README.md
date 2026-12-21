@@ -145,7 +145,7 @@ Your line lights up into its numbers, a counter shows how long the block you're 
 - **PixELO** shows how good you are, like the rating in chess, separately for each mode. It goes up when your first solve of a puzzle is faster than expected for your rating, and down when it's slower. Everyone starts at 500.
 - **Bonus points** come on top:
   - *Daily:* a daily puzzle solved on its day earns half its points again.
-  - *Rainbow:* solve a daily puzzle in every mode on the same day for 100 more.
+  - *Rainbow:* solve all daily puzzles of a size on their day for more: 25 for 5×5, 75 for 10×10, 150 for 15×15, 250 for the big ones.
   - *Mode of the week:* a quarter more points for every solve in it.
 
 The high scores rank by points or by a mode's PixELO, and show how many puzzles each player solved in each mode.

@@ -15,14 +15,14 @@ export const NEWS: News[] = [
     v: '0.67.0',
     en: [
       'Daily nonogram: one for all modes – 10 puzzles per size, one from every mode.',
-      'Rainbow: solve a daily puzzle in every mode on the same day for 100 bonus points.',
+      'Rainbow: solve all daily puzzles of a size on the same day for a bonus – the bigger, the more.',
       'Mode of the week: 25 % more points, marked in the mode list. Modes you haven\'t played yet are marked New.',
       'High scores: points count across all modes, PixELO stays per mode.',
       'Each puzzle\'s start screen explains its mode in two sentences (always in the daily).',
     ],
     de: [
       'Nonogramm des Tages: eines für alle Modi – 10 Rätsel pro Größe, eines aus jedem Modus.',
-      'Regenbogen: An einem Tag in jedem Modus ein Daily-Rätsel lösen – 100 Bonuspunkte.',
+      'Regenbogen: Alle Daily-Rätsel einer Größe am selben Tag lösen – Bonus, je größer, desto mehr.',
       'Modus der Woche: 25 % mehr Punkte, markiert in der Modusauswahl. Noch nicht gespielte Modi sind mit Neu markiert.',
       'Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.',
       'Der Startbildschirm eines Rätsels erklärt seinen Modus in zwei Sätzen (im Daily immer).',

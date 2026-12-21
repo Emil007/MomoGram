@@ -23,7 +23,7 @@
  "library": "Vos jeux",
  "starter": "Débuts MomoGram",
  "noGameData": "MomoGram ne contient aucune donnée de jeu. Tout ce qu’il lit dans vos jeux reste sur cet appareil.",
- "daily": "Nonogramme du jour",
+ "daily": "Quotidien",
  "dailyCalendar": "Calendrier",
  "dailyOpen": "Ouvrir",
  "dailyNeedPack": "Ce puzzle vient de {name}, qui n'est pas encore sur cet appareil. Le télécharger depuis le serveur ?",
@@ -626,7 +626,7 @@
  "modeOnlyThis": "Cette grille n'existe que dans ce mode",
  "scoreTotal": "Points",
  "rainbow": "Arc-en-ciel",
- "rainbowHelp": "Résous une grille dans chaque mode aujourd'hui : un bonus en plus",
+ "rainbowHelp": "Résous toutes les grilles d'une taille le même jour : un bonus en plus. C'est la plus grande taille du jour qui compte.",
  "weekMode": "Mode de la semaine",
  "weekModeHelp": "Cette semaine, ce mode rapporte 25 % de points en plus",
  "weekBonusShort": "bonus semaine",
@@ -644,5 +644,14 @@
  "zebraRemind": "Avec trois blocs ou plus, une ligne ne montre que son premier et son dernier bloc. Les nombres inversés entre eux sont les vides.",
  "jokerRemind": "Certains nombres sont un ? : un bloc de longueur quelconque. Le reste fonctionne comme d'habitude.",
  "duoRemind": "Deux lignes voisines partagent un crochet de nombres. Chaque nombre est un bloc dans l'une des deux, aucun ne passe de l'une à l'autre.",
- "enigmaRemind": "Chaque longueur est une lettre : même lettre, même longueur, dans toute la grille. Perce le code !"
+ "enigmaRemind": "Chaque longueur est une lettre : même lettre, même longueur, dans toute la grille. Perce le code !",
+ "tagline_color": "Coloré comme les fleurs des heures. Chaque couleur compte.",
+ "tagline_mega": "Des nombres qui s'étendent sur deux lignes. Une vue aussi large que depuis la Maison de Nulle-Part.",
+ "tagline_torus": "Le temps tourne en rond. Ce qui sort à droite revient à gauche.",
+ "tagline_sigma": "Seule la somme compte, jamais la hâte. Le cadre révèle les morceaux.",
+ "tagline_shuffle": "Tous les nombres sont justes, mais pas dans l'ordre. Un coup de balai après l'autre, comme Beppo.",
+ "tagline_zebra": "Momo entend aussi ce qui n'est pas dit. Ici, les vides trahissent l'image.",
+ "tagline_joker": "Un point d'interrogation peut être n'importe quoi. Presque autant que dans les histoires de Gigi.",
+ "tagline_duo": "Deux lignes partagent leurs nombres. Comme des amis dans le vieil amphithéâtre.",
+ "tagline_enigma": "Des lettres au lieu des nombres, comme les messages sur la carapace de Cassiopée. Percez le code !"
 }

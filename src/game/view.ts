@@ -990,14 +990,23 @@ export class BoardView {
     const text = (str: string, x: number, y: number, col: string) => { ctx.fillStyle = col; ctx.fillText(str, x, y); };
     /** a clue number in the game's own digits (skin), else as text; state: normal, solved, on the cursor's line */
     const digits = T.sprites?.digits;
-    const clueNum = (n: number, x: number, y: number, col: string, state: 'n' | 'd' | 'c') => {
+    // fit: the box a number must stay inside (Sigma's circle and square), else it is as big as the clue font
+    const clueNum = (n: number, x: number, y: number, col: string, state: 'n' | 'd' | 'c', fit?: { w: number; h: number }) => {
       const pick = (v: number) => digits?.[state].get(v) ?? digits?.n.get(v);
       const g = pick(n);
       if (!g) {
         // a number the game has no picture for (Mega clues go past 20): its digits side by side
         const parts = digits && n > 9 ? [...String(n)].map(c => pick(+c)) : [];
-        if (!parts.length || parts.some(p => !p)) { text(String(n), x, y, col); return; }
-        const sc = fs * 0.95 / parts[0]!.h, gapX = fs * 0.04, total = parts.reduce((a, p) => a + p!.w * sc, 0) + gapX * (parts.length - 1);
+        if (!parts.length || parts.some(p => !p)) {
+          if (!fit) { text(String(n), x, y, col); return; }
+          // (the plain font's digits already fit their frame as drawn: only a wide number is made narrower)
+          const w = ctx.measureText(String(n)).width, k = Math.min(1, fit.w / Math.max(1, w));
+          ctx.save(); if (k < 1) ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * k * 10) / 10}px`); text(String(n), x, y, col); ctx.restore();
+          return;
+        }
+        let sc = fs * 0.95 / parts[0]!.h; const gapX = fs * 0.04;
+        if (fit) { const w0 = parts.reduce((a, p) => a + p!.w * sc, 0) + gapX * (parts.length - 1); sc *= Math.min(1, fit.h / (parts[0]!.h * sc), fit.w / w0); }
+        const total = parts.reduce((a, p) => a + p!.w * sc, 0) + gapX * (parts.length - 1);
         let px = x - total / 2;
         ctx.imageSmoothingEnabled = sc < 1.5;
         for (const p of parts) { ctx.drawImage(this.tinted(p!, col), px, y - 1 - p!.h * sc / 2, p!.w * sc, p!.h * sc); px += p!.w * sc + gapX; }
@@ -1005,7 +1014,9 @@ export class BoardView {
         return;
       }
       // as tall as the font, at least; pixel digits stay sharp when enlarged
-      const sc = fs * 0.95 / g.h, w = g.w * sc, hh = g.h * sc;
+      let sc = fs * 0.95 / g.h;
+      if (fit) sc *= Math.min(1, fit.h / (g.h * sc), fit.w / (g.w * sc));
+      const w = g.w * sc, hh = g.h * sc;
       ctx.imageSmoothingEnabled = sc < 1.5;
       ctx.drawImage(this.tinted(g, col), x - w / 2, y - 1 - hh / 2, w, hh);
       ctx.imageSmoothingEnabled = true;
@@ -1046,8 +1057,8 @@ export class BoardView {
       ctx.save();
       switch (tk.s) {
         case 'n': ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
-        case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
-        case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st, { w: r * 1.3, h: r * 1.2 }); return;
+        case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st, { w: r * 1.5, h: r * 1.4 }); return;
         case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = T.clueArea ?? T.bg; ctx.fillText(tk.v, x, y); break;
         case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
         case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;

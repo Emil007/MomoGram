@@ -23,7 +23,7 @@
  "library": "Deine Spiele",
  "starter": "MomoGram-Starter",
  "noGameData": "MomoGram kommt ohne Spieldaten. Alles, was es aus deinen Spielen liest, bleibt auf diesem Gerät.",
- "daily": "Nonogramm des Tages",
+ "daily": "Daily",
  "dailyCalendar": "Kalender",
  "dailyOpen": "Öffnen",
  "dailyNeedPack": "Dieses Rätsel ist aus {name}, das noch nicht auf diesem Gerät ist. Vom Server laden?",
@@ -626,7 +626,7 @@
  "modeOnlyThis": "Dieses Rätsel gibt es nur in diesem Modus",
  "scoreTotal": "Punkte",
  "rainbow": "Regenbogen",
- "rainbowHelp": "Heute in jedem Modus ein Rätsel lösen: einmal Extra-Bonus",
+ "rainbowHelp": "Alle Rätsel einer Größe am selben Tag lösen: Extra-Bonus. Es zählt die höchste Größe des Tages.",
  "weekMode": "Modus der Woche",
  "weekModeHelp": "Diese Woche gibt es in diesem Modus 25 % mehr Punkte",
  "weekBonusShort": "Wochenbonus",
@@ -644,5 +644,14 @@
  "zebraRemind": "Bei drei oder mehr Blöcken zeigt eine Linie nur ihren ersten und letzten Block. Die invertierten Zahlen dazwischen sind die Lücken.",
  "jokerRemind": "Manche Zahlen sind ein ?: ein Block beliebiger Länge. Alles andere gilt wie gewohnt.",
  "duoRemind": "Zwei benachbarte Linien teilen sich eine Klammer mit Zahlen. Jede Zahl ist ein Block in einer der beiden, keiner geht hinüber.",
- "enigmaRemind": "Jede Länge ist ein Buchstabe: gleicher Buchstabe, gleiche Länge, im ganzen Rätsel. Knack den Code!"
+ "enigmaRemind": "Jede Länge ist ein Buchstabe: gleicher Buchstabe, gleiche Länge, im ganzen Rätsel. Knack den Code!",
+ "tagline_color": "Bunt wie die Stundenblumen. Jede Farbe zählt.",
+ "tagline_mega": "Zahlen, die über zwei Zeilen reichen. Weitblick wie im Nirgend-Haus.",
+ "tagline_torus": "Die Zeit läuft im Kreis. Was rechts hinausgeht, kommt links zurück.",
+ "tagline_sigma": "Nur die Summe zählt, nicht die Eile. Der Rahmen verrät die Stücke.",
+ "tagline_shuffle": "Alle Zahlen stimmen, nur nicht der Reihe nach. Stück für Stück, wie Beppo kehrt.",
+ "tagline_zebra": "Momo hört auch, was nicht gesagt wird. Hier verraten die Lücken das Bild.",
+ "tagline_joker": "Ein Fragezeichen kann alles sein. Fast so viel wie in Gigis Geschichten.",
+ "tagline_duo": "Zwei Linien teilen sich ihre Zahlen. Wie Freunde im alten Amphitheater.",
+ "tagline_enigma": "Buchstaben statt Zahlen, wie Kassiopeias Botschaften auf dem Panzer. Knack den Code!"
 }

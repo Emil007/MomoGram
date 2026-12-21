@@ -949,7 +949,8 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .btn.daily .bonus-chip { display: block; width: fit-content; margin: .3em auto 0; background: #fff; color: #c25a00; box-shadow: 0 1px 0 rgba(0,0,0,.15); }
 .news .news-old { margin-top: .9rem; padding-top: .6rem; border-top: 1px solid var(--line); opacity: .85; }
 .news .news-old h4 { margin: 0 0 .2rem; font-size: .95rem; color: var(--muted); }
-.dialog.news { overflow: hidden; height: calc(100dvh - 2.5rem); max-height: calc(100dvh - 2.5rem); padding-bottom: .8rem; }
+/* as tall as its text, at most the screen (then the text scrolls, the buttons stay) */
+.dialog.news { overflow: hidden; height: auto; max-height: calc(100dvh - 2.5rem); padding-bottom: .8rem; }
 .news .news-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-right: .2rem; }
 .news .news-foot { flex: none; display: flex; flex-direction: column; gap: .5rem; padding-top: .6rem; border-top: 1px solid var(--line); }
 .size-why { padding: 0 8px; min-height: 0; }
@@ -1201,15 +1202,16 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .mode-note .mn-text { display: grid; gap: .1rem; font-size: .82rem; line-height: 1.28; }
 .mode-note .mn-text b { font-size: .95rem; font-weight: 900; }
 .mode-note .mn-tut { justify-self: start; margin-top: .15rem; padding: 0; font: inherit; font-size: .8rem; font-weight: 900; color: var(--accent-dark, var(--accent)); background: none; border: 0; cursor: pointer; }
-/* the daily: the rainbow */
-.rainbow { display: grid; gap: .4rem; margin: 0 0 .8rem; padding: .6rem .8rem; }
-.rainbow .rb-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
-.rainbow .rb-pts { font-weight: 900; font-size: .85rem; color: var(--muted); }
-.rainbow.got .rb-pts { color: #2f9e44; }
-.rainbow .rb-modes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; max-width: 24rem; }
-.rainbow .rb-modes .mode-art { width: 100%; height: auto; aspect-ratio: 1; max-width: 30px; }
-.rainbow .rb-modes .mode-art.off { opacity: .28; filter: grayscale(1); }
-.rainbow small { color: var(--muted); font-weight: 700; }
+/* the daily: the rainbow, per size */
+.daily-rainbow { display: grid; gap: .45rem; margin: 0 0 .8rem; padding: .6rem .8rem; }
+.daily-rainbow .rb-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.daily-rainbow .rb-size { display: grid; justify-items: center; gap: .05rem; padding: .3rem .2rem; border: 2px solid var(--line); border-radius: 10px; background: var(--bg, transparent); }
+.daily-rainbow .rb-size b { font-size: .85rem; }
+.daily-rainbow .rb-size small { font-size: .72rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.daily-rainbow .rb-size.got { background: linear-gradient(135deg, #e8433a33, #f39a2c33, #e8c21a33, #3cb55733, #1f9be033, #8a52c833); }
+.daily-rainbow .rb-size.got small { color: #2f9e44; }
+body.dark .daily-rainbow .rb-size.got small { color: #6fd38a; }
+.daily-rainbow > small { color: var(--muted); font-weight: 700; }
 .pts.rainbow-pts { background: linear-gradient(90deg, #e8433a, #f39a2c, #e8c21a, #3cb557, #1f9be0, #8a52c8); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.5); }
 /* high scores: your modes still to try */
 .ranking .rank-modes .rm.todo { opacity: .75; filter: none; }
@@ -1241,3 +1243,10 @@ body.dark .ranking .rank-sub .rs-week { color: #6fd38a; }
 .ranking .rank-sub { gap: .1rem .5rem; }
 .ranking .rank-sub .rank-medals { gap: .3rem; }
 .ranking .rank-sub .rank-medals .mcount { gap: .1rem; }
+/* the daily: the mode of the week */
+.daily-rainbow .week-line { display: flex; align-items: center; gap: .55rem; margin-top: .15rem; padding-top: .5rem; border-top: 2px dashed color-mix(in srgb, var(--line) 35%, transparent); }
+.daily-rainbow .week-line .mode-art { width: 30px; height: 30px; flex: none; }
+.daily-rainbow .week-line > span:nth-child(2) { display: grid; flex: 1; line-height: 1.15; }
+.daily-rainbow .week-line small { font-size: .7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.daily-rainbow .week-line b { font-size: .95rem; }
+.daily-rainbow .week-line .wm-pts { flex: none; padding: .05rem .45rem; font-size: .75rem; font-weight: 900; color: #6a3a00; background: #ffe08a; border: 2px solid var(--line); border-radius: .7rem; }
