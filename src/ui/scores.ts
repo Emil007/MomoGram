@@ -141,12 +141,14 @@ export async function scoresScreen() {
         h('b', { class: 'num' }, main(u), h('small', {}, total ? ' ' + t('pointsShort') : ''))),
       h('div', { class: 'rank-sub' },
         other(u) ? h('span', {}, other(u)) : null,
-        h('span', {}, t('solvedTab') + ' ' + u.solved),
-        u.week ? h('span', {}, t('thisWeek', { n: u.week })) : null,
-        u.records ? h('span', {}, t('recordsN', { n: u.records })) : null,
+        // short: a sign and the number, the words in the tooltip (the medals fit on the same line)
+        h('span', { class: 'rs-n', title: t('solvedTab') + ' ' + u.solved }, h('i', { 'aria-hidden': 'true' }, '✓'), String(u.solved)),
+        u.week ? h('span', { class: 'rs-n rs-week', title: t('thisWeek', { n: u.week }) }, h('i', { 'aria-hidden': 'true' }, '↑'), '+' + u.week) : null,
+        u.records ? h('span', { class: 'rs-n', title: t('recordsN', { n: u.records }) }, h('i', { 'aria-hidden': 'true' }, '🏆'), String(u.records)) : null,
         // the medals on the same line, to the right (ten players' cards stay short)
         h('span', { class: 'rank-medals' },
-          medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze))),
+          // (only the medals the player has: a row of zeros takes the room of the numbers that matter)
+          ...(['platinum', 'gold', 'silver', 'bronze'] as Medal[]).filter(md => u.medals[md]).map(md => medalCount(md, u.medals[md])))),
       modeStrip(u.name))));
     body.append(ranking);
     if (before.size) ranking.querySelectorAll<HTMLElement>('li[data-name]').forEach(li => {
