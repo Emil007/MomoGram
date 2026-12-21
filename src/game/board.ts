@@ -308,8 +308,13 @@ export class Board {
       // its own, a mixed puzzle's plain lines) grey out one by one as in normal mode; Shuffle's sorted numbers as
       // their blocks are finished (filled, closed by ✕ or the edge), the ⇅ mark with the whole line
       let done: boolean[] = Array(Math.max(1, n)).fill(whole);
+      // (an open cell that can't be filled any more closes a block like a ✕ would)
+      const shut = r.feasible ? cells.map((v, i) => (blank(v) && !r.canFill[i] ? CROSS : v)) : cells;
       if (!whole && r.feasible && rule.k === 'n' && rule.c.length) done = analyzeLine(rule.c, cells).done.slice(0, n);
-      else if (!whole && r.feasible && rule.k === 's') done = [false, ...finishedOf(rule.c, [cells])];
+      else if (!whole && r.feasible && rule.k === 's') done = [false, ...finishedOf(rule.c, [shut])];
+      // Joker and Enigma: in order, but a "?" (or a letter) has any length: from either end, the blocks finished there
+      // one by one (a number must match; a "?" or a letter takes the block as it is)
+      else if (!whole && r.feasible && (rule.k === 'j' || rule.k === 'e') && rule.c.length) done = edgeDone(rule.k === 'e' ? rule.c.map(() => 0) : rule.c, shut);
       li = { feasible: r.feasible, done, progress };
       this.cache.set(key, li);
     }
@@ -345,7 +350,8 @@ export class Board {
       if (r.feasible) for (const [c, x] of [[a, r.ra], [b, r.rb]] as const) for (let i = 0; i < c.length && !progress; i++) if (blank(c[i]) && (!x.canFill[i] || !x.canEmpty[i])) progress = true;
       // Duo: each number of the pool greys out once a block of its length is finished in one of the two lines
       // (filled, closed by ✕ or the edge on both sides): whichever line it is in, that block is one of the pool's
-      li = { feasible: r.feasible, done: whole ? pool.map(() => true) : r.feasible ? finishedOf(pool, [a, b]) : pool.map(() => false), progress };
+      const shut = (c: number[], x: { canFill: ArrayLike<number | boolean> }) => c.map((v, i) => (blank(v) && !x.canFill[i] ? CROSS : v));
+      li = { feasible: r.feasible, done: whole ? pool.map(() => true) : r.feasible ? finishedOf(pool, [shut(a, r.ra), shut(b, r.rb)]) : pool.map(() => false), progress };
       if (!li.done.length) li.done = [whole];
       this.cache.set(key, li);
     }
@@ -521,6 +527,29 @@ export interface LineInfo {
  */
 /** for sorted numbers (Shuffle, a Duo pool): which are done, given the finished blocks in the lines (a run of
  *  filled cells with ✕ or the edge on both sides); as many of each length as there are such blocks */
+/** numbers in order where some (0: a Joker "?", an Enigma letter) take any length: which are done, by the blocks finished
+ *  at either end of the line (from the edge on, every cell decided, each block closed by ✕ or the edge) */
+export function edgeDone(c: number[], cells: ArrayLike<number>): boolean[] {
+  const done = c.map(() => false), n = cells.length;
+  const runs = (rev: boolean) => {
+    const at = (i: number) => cells[rev ? n - 1 - i : i], out: number[] = [];
+    let i = 0;
+    while (i < n) {
+      if (at(i) === CROSS) { i++; continue; }
+      if (at(i) !== FILL) break;
+      let j = i;
+      while (j < n && at(j) === FILL) j++;
+      if (j < n && at(j) !== CROSS) break;
+      out.push(j - i); i = j;
+    }
+    return out;
+  };
+  const a = runs(false);
+  for (let k = 0; k < a.length && k < c.length; k++) { if (c[k] && c[k] !== a[k]) break; done[k] = true; }
+  const b = runs(true);
+  for (let k = 0; k < b.length && k < c.length; k++) { const t = c.length - 1 - k; if (c[t] && c[t] !== b[k]) break; done[t] = true; }
+  return done;
+}
 export function finishedOf(nums: number[], lines: ArrayLike<number>[]): boolean[] {
   const found = new Map<number, number>();
   for (const c of lines) {

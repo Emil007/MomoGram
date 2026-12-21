@@ -1063,10 +1063,13 @@ export class BoardView {
         case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
         case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
         case 'e': {
-          ctx.fillStyle = col; ctx.fillText(tk.v, x, y);
-          // the length the player noted for this letter (or the given one), small at its lower right
+          // a letter with a length (given, or noted by the player): the length big, as a number, and the letter small at
+          // its lower right (a code cracked reads like a normal clue); without one just the letter
           const id = V!.letters!.name.indexOf(tk.v), note = V!.letters!.given[id] ? V!.letters!.len[id] : b.decoder.get(id);
-          if (note) { ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.5)}px`); ctx.fillStyle = V!.letters!.given[id] ? col : T.hint; ctx.fillText(String(note), x + wide * 0.36, y + tall * 0.3); }
+          if (!note) { ctx.fillStyle = col; ctx.fillText(tk.v, x, y); break; }
+          ctx.restore(); clueNum(note, x - wide * 0.08, y, V!.letters!.given[id] ? col : T.hint, st);
+          ctx.save(); ctx.font = `800 ${Math.round(fs * 0.45)}px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = col; ctx.globalAlpha = 0.75; ctx.fillText(tk.v, x + wide * 0.36, y + tall * 0.3);
           break;
         }
       }

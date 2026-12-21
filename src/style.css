@@ -1223,7 +1223,7 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .mode-note .mode-art { width: 32px; height: 32px; flex: none; }
 .mode-note .mn-text { display: grid; gap: .1rem; font-size: .82rem; line-height: 1.28; }
 .mode-note .mn-text b { font-size: .95rem; font-weight: 900; }
-.mode-note .mn-tut { justify-self: start; margin-top: .15rem; padding: 0; font: inherit; font-size: .8rem; font-weight: 900; color: var(--accent-dark, var(--accent)); background: none; border: 0; cursor: pointer; }
+.mode-note .mn-tut { justify-self: start; margin-top: .15rem; padding: 0; font: inherit; font-size: .8rem; font-weight: 900; color: var(--accent); background: none; border: 0; cursor: pointer; }
 /* the daily: the rainbow, per size */
 .daily-rainbow { display: grid; gap: .45rem; margin: 0 0 .8rem; padding: .6rem .8rem; }
 .daily-rainbow .rb-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
