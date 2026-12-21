@@ -1935,8 +1935,21 @@ function rainbowState() {
   const had = log[`${today}|rainbow/day`] ?? 0;
   return (todayDaily?.date === today ? todayDaily.sizes : []).map(x => {
     const done = x.origins.filter(o => log[`${today}|${o}`]).length, bonus = RAINBOW_BONUS[x.size] ?? 0;
-    return { size: x.size, title: x.title, n: x.origins.length, done, bonus, got: done === x.origins.length && x.origins.length > 0 && had >= bonus };
+    return { size: x.size, title: x.title, n: x.origins.length, done, bonus, got: done === x.origins.length && x.origins.length > 0 && had >= bonus,
+      modes: x.origins.map(o => ({ m: modeOf(o), ok: !!log[`${today}|${o}`] })) };
   });
+}
+/** a size of the rainbow: its modes, solved today or still to do; on to the size's folder */
+function rainbowSize(x: ReturnType<typeof rainbowState>[number]) {
+  const lv = dailyPack?.levels.find(l => l.id.endsWith('-' + x.size));
+  const box = h('div', { class: 'modal' }, h('div', { class: 'card rb-detail' },
+    h('h2', {}, `🌈 ${x.title} · ${x.done}/${x.n}`),
+    h('div', { class: 'rb-list' }, ...x.modes.map(({ m, ok }) => h('span', { class: 'rb-m' + (ok ? ' ok' : '') }, tinyArt(m), h('b', {}, modeLabel(m)), h('i', {}, ok ? '✓' : '–')))),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => box.remove() }, t('back')),
+      lv ? h('button', { class: 'btn primary', onClick: () => { box.remove(); puzzleList(dailyPack!, lv, () => packLevels(dailyPack!, dailyBack)); } }, t('dailyOpen')) : null)));
+  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+  document.body.append(box);
+  Gamepads.modal(box, () => box.remove(), box.querySelector('.btn.primary') as HTMLElement ?? undefined);
 }
 /** on the daily's list: per size how far, and its rainbow bonus */
 function rainbowRow(): HTMLElement | null {
@@ -1945,7 +1958,8 @@ function rainbowRow(): HTMLElement | null {
   const week = h('div', { class: 'week-line', title: t('weekModeHelp') }, tinyArt(wm), h('span', {}, h('small', {}, t('weekMode')), h('b', {}, modeLabel(wm))), h('span', { class: 'wm-pts' }, '+' + Math.round(WEEK_BONUS * 100) + ' %'));
   return h('div', { class: 'daily-rainbow card' },
     r.length ? h('b', {}, '🌈 ' + t('rainbow')) : null,
-    r.length ? h('div', { class: 'rb-sizes' }, ...r.map(x => h('span', { class: 'rb-size' + (x.done === x.n ? ' got' : '') },
+    // per size: a tap shows which modes are solved today and which are still missing
+    r.length ? h('div', { class: 'rb-sizes' }, ...r.map(x => h('button', { class: 'rb-size' + (x.done === x.n ? ' got' : ''), onClick: () => rainbowSize(x) },
       h('b', {}, x.title), h('small', {}, x.done === x.n ? '✓ +' + x.bonus : `${x.done}/${x.n} · +${x.bonus}`)))) : null,
     r.length ? h('small', {}, t('rainbowHelp')) : null,
     week);

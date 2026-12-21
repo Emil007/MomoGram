@@ -1250,3 +1250,16 @@ body.dark .ranking .rank-sub .rs-week { color: #6fd38a; }
 .daily-rainbow .week-line small { font-size: .7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .daily-rainbow .week-line b { font-size: .95rem; }
 .daily-rainbow .week-line .wm-pts { flex: none; padding: .05rem .45rem; font-size: .75rem; font-weight: 900; color: #6a3a00; background: #ffe08a; border: 2px solid var(--line); border-radius: .7rem; }
+/* the daily's rainbow: a size's card opens which of its modes are solved today */
+.daily-rainbow .rb-size { font: inherit; color: inherit; cursor: pointer; }
+.daily-rainbow .rb-size:active { transform: translateY(2px); }
+.rb-detail { display: grid; gap: .6rem; width: min(22rem, 90vw); }
+.rb-detail h2 { margin: 0; font-size: 1.1rem; }
+.rb-detail .rb-list { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .8rem; }
+.rb-detail .rb-m { display: flex; align-items: center; gap: .45rem; opacity: .45; }
+.rb-detail .rb-m.ok { opacity: 1; }
+.rb-detail .rb-m .mode-art { width: 24px; height: 24px; flex: none; }
+.rb-detail .rb-m b { flex: 1; font-size: .9rem; }
+.rb-detail .rb-m i { font-style: normal; font-weight: 900; }
+.rb-detail .rb-m.ok i { color: #2f9e44; }
+body.dark .rb-detail .rb-m.ok i { color: #6fd38a; }
