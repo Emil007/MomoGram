@@ -339,7 +339,7 @@ async function openRoute() {
     // (a small game is part of this mode's mix: the link opens the mix)
     const find = (id: string) => allPacks().find(p => p.id === id) ?? allPacks().find(p => p.levels.some(l => l.puzzles.some(z => z.origin?.startsWith(id + '/'))));
     // a puzzle's link says its mode (its id's "@torus"…): the app switches to it, whatever mode it was in
-    if (parts[0] === 'puzzle' && parts[3] && modeOf(parts[3]) !== curMode()) setMode(modeOf(parts[3]));
+    if (parts[0] === 'puzzle' && parts[3] && modeOf(parts[3]) !== curMode()) playIn(modeOf(parts[3]));
     if (parts[0] === 'options') optionsScreen();
     else if (parts[0] === 'packs') packsScreen();
     else if (parts[0] === 'check') galleryScreen();
@@ -713,7 +713,7 @@ function scheduleRebuild() {
 /** the pack played last (its menu music plays on the home screen) */
 export function home() {
   // back from the daily mix (its puzzles switch the mode): the mode the player was in
-  if (dailyMixFrom) { setMode(dailyMixFrom); dailyMixFrom = null; }
+  if (playMode) { playMode = null; invalidatePackCount(); }
   setRoute('');
   themeRoot(null);
   // whatever plays keeps playing; only a silent start picks a random track from all games
@@ -1042,7 +1042,7 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
   if (!modes.length) return null;
   const cur = curMode();
   const btn = modePickButton(cur, m => {
-    setMode(m);
+    playIn(m);
     const want = base[1] + modeSuffix(m), origin = `${base[0]}/${want}`;
     for (const p of allPacks()) for (const l of p.levels) {
       const k = l.puzzles.findIndex(z => (p.id === base[0] && z.id === want) || z.origin === origin);
@@ -1075,7 +1075,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   }
   // a daily mix puzzle is played in its own mode (the list keeps going back to the mode the player came from)
   const pm = modeOf(lv.puzzles[i].id);
-  if (pack.id === 'daily' && pm !== curMode()) { dailyMixFrom ??= curMode(); setMode(pm); if (pm === 'torus') enterTorus(); else if (pm !== 'normal') offerTutorial(pm); }
+  if (pack.id === 'daily' && pm !== curMode()) { playIn(pm); if (pm === 'torus') enterTorus(); else if (pm !== 'normal') offerTutorial(pm); }
   setRoute(['puzzle', pack.id, lv.id, lv.puzzles[i].id].map(encodeURIComponent).join('/'));
   usePack(pack, 'menu');
   const pz = lv.puzzles[i];
@@ -1362,8 +1362,16 @@ export async function playPuzzle(packId: string, puzzleId: string, back: () => v
 // every device). Mega puzzles are puzzles of their own for progress and scores: their ids end in "@mega".
 export const MEGA = '@mega';
 /** this device's mode. `mega` is the old flag: it still wins when an older save has no mode of its own */
-export const curMode = (): Mode => (settings.mode && settings.mode !== 'normal' ? settings.mode : settings.mega ? 'mega' : 'normal');
-export function setMode(m: Mode) { settings.mode = m; settings.mega = m === 'mega'; saveSettings(); invalidatePackCount(); }
+/** the mode the player chose (the mode switcher; kept in the settings) */
+const chosenMode = (): Mode => (settings.mode && settings.mode !== 'normal' ? settings.mode : settings.mega ? 'mega' : 'normal');
+/** a puzzle played in another mode for a while (a daily puzzle, a random one in any mode, "play in another mode"):
+ *  the game plays and counts it in that mode, the player's choice stays; gone on the home screen */
+let playMode: Mode | null = null;
+export const curMode = (): Mode => playMode ?? chosenMode();
+/** the mode switcher: the player's choice */
+export function setMode(m: Mode) { playMode = null; settings.mode = m; settings.mega = m === 'mega'; saveSettings(); invalidatePackCount(); }
+/** play in a mode for now, without changing the player's choice */
+function playIn(m: Mode) { playMode = m === chosenMode() ? null : m; invalidatePackCount(); }
 export const COLOR = '@color';
 /** which rules a medal is earned with (its time is what points look at) */
 export const RULES_OF: Record<string, Rules> = { bronze: 'easy', silver: 'normal', gold: 'free', platinum: 'platinum' };
@@ -2067,12 +2075,9 @@ async function showDaily(date: string, gen: number, levels: PackLevel[], local: 
   const name = t('daily');
   const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? name : `${name} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
   dailyDate = date; dailyPack = pack; dailyLocal = local;
-  dailyMixFrom ??= curMode();
   packLevels(pack, dailyBack);
 }
 let dailyDate = '', dailyPack: Pack | null = null, dailyLocal = false;
-/** the mode the player was in before the daily (its puzzles switch the mode): back to it on the home screen */
-let dailyMixFrom: Mode | null = null;
 const dailyBack = () => home();
 /** a daily puzzle that counts with a bonus (not drawn on this device) */
 const dailyServed = (id: string) => !dailyLocal && !dailyLocalIds.has(id);
@@ -2133,7 +2138,7 @@ async function randomNext(bucket: Bucket, after?: string[], any = false) {
   let e: ReturnType<typeof drawBySize>[number] | undefined, m = curMode();
   for (const x of modes) { [e] = drawBySize(Math.random, bucket, 1, new Set(after ? [after.join('/')] : []), false, x); if (e) { m = x; break; } }
   if (!e) return;
-  if (m !== curMode()) { dailyMixFrom ??= curMode(); setMode(m); }
+  if (m !== curMode()) playIn(m);
   await loadExtras(e.pack);
   randomRun = { bucket, key: runKey(e.pack, e.lv, e.i), any };
   puzzleStart(e.pack, e.lv, e.i, home);
