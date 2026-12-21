@@ -12,6 +12,19 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.67.0',
+    en: [
+      'New: Daily mix – 10 puzzles per size, one from every mode. Same bonus. Choose it when you open the daily nonogram.',
+      'High scores: points now count across all modes. PixELO stays per mode. Each player shows how many puzzles they solved in each mode.',
+      'Finished clue numbers are easier to tell apart from open ones.',
+    ],
+    de: [
+      'Neu: Tages-Mix – 10 Rätsel pro Größe, eines aus jedem Modus. Gleicher Bonus. Auswählbar beim Öffnen des Nonogramms des Tages.',
+      'Bestenliste: Punkte zählen jetzt über alle Modi. PixELO bleibt pro Modus. Bei jedem Spieler siehst du, wie viele Rätsel er in jedem Modus gelöst hat.',
+      'Fertige Zahlen heben sich besser von offenen ab.',
+    ],
+  },
+  {
     v: '0.66.0',
     en: [
       'Play a puzzle in another mode: on a puzzle\'s start screen, the small mode logo in the top right corner shows how many other modes have the same picture (+N). Tap it and pick one; the mode picker keeps all ten modes in their places and greys out the ones the puzzle isn\'t in.',
@@ -31,21 +44,6 @@ export const NEWS: News[] = [
     de: [
       'Das heutige Nonogramm des Tages zeigt, was du heute gelöst hast (✓, Bonus geholt), und welche früher gelösten Rätsel heute noch den Bonus bringen (+½).',
       'Wer beim Probieren das Bild fertig macht, hat sofort gelöst, ohne „Behalten?“. Erledigte Zahlen sind auf hellen und dunklen Streifen immer klar blasser als offene, und ein Lösungsbild, das ganz weiß wäre, zeigt das Bild des Rätsels selbst.',
-    ],
-  },
-  {
-    v: '0.65.0',
-    en: [
-      'The daily nonogram opens much faster: the server only says which puzzles it drew, your device plays them from its own games, and each size goes from easiest to hardest. A puzzle from a game you don\'t have (or an older version of it) offers the download first, with or without music.',
-      'The puzzle pack list is one list for this device and the server, with search and filters; a small dot shows when a game you have got an update. Installed as a web app on Android, MomoGram now fills the whole screen.',
-      'Each profile on a device has its own settings now. A reset clears only the game in the mode you are in. Gamepad and keyboard: B / Esc close the window on top (and only that), and focus stays where it was.',
-      'Many fixes and safety checks from a big review: Zebra and Joker lines no longer grey out early, Enigma plays more puzzles with fewer letters given, puzzle ids stay the same when games are merged, foreign pack files are checked and ask before joining a game you have, and the server is harder to misuse. Please import your games again (or update them from the server) to get the new checks.',
-    ],
-    de: [
-      'Das Nonogramm des Tages öffnet viel schneller: Der Server sagt nur, welche Rätsel er gezogen hat, dein Gerät spielt sie aus den eigenen Spielen, und jede Größe geht vom leichtesten zum schwersten. Ein Rätsel aus einem Spiel, das du nicht (oder in älterer Version) hast, bietet zuerst den Download an, mit oder ohne Musik.',
-      'Die Pack-Liste ist jetzt eine Liste für dieses Gerät und den Server, mit Suche und Filtern; ein kleiner Punkt zeigt, wenn ein Spiel, das du hast, ein Update bekommen hat. Als Web-App auf Android installiert, füllt MomoGram jetzt den ganzen Bildschirm.',
-      'Jedes Profil auf einem Gerät hat jetzt seine eigenen Einstellungen. Zurücksetzen löscht nur das Spiel im Modus, in dem du gerade bist. Gamepad und Tastatur: B / Esc schließen das oberste Fenster (und nur das), der Fokus bleibt, wo er war.',
-      'Viele Korrekturen und Sicherheitsprüfungen aus einem großen Review: Zebra- und Joker-Zeilen werden nicht mehr zu früh grau, Enigma spielt mehr Rätsel mit weniger vorgegebenen Buchstaben, Rätsel-IDs bleiben beim Zusammenführen gleich, fremde Pack-Dateien werden geprüft und fragen, bevor sie sich mit einem vorhandenen Spiel verbinden, und der Server ist schwerer zu missbrauchen. Bitte importiere deine Spiele neu (oder aktualisiere sie vom Server), um die neuen Prüfungen zu bekommen.',
     ],
   },
 ];
