@@ -506,7 +506,7 @@
  "bonusShort": "bonus",
  "bonusOffer": "+{n} % de bonus",
  "bonusGot": "+{n} de bonus hoy",
- "bonusLine": "+{n} bonus diario",
+ "bonusLine": "+{n} bonus",
  "pointsTotal": "{n} en total",
  "dailyBonusHelp": "Un puzle diario resuelto en su día da la mitad de sus puntos otra vez, en una cuenta de bonus aparte: suma a tu total, no a las clasificaciones de los modos. Una vez por puzle y día.",
  "recordNo": "No, gracias",

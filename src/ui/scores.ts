@@ -123,7 +123,9 @@ export async function scoresScreen() {
       const n = perMode.get(name)?.[m]?.solved ?? 0;
       // (on the player's own card a mode never played is marked as one still to try)
       const todo = !n && name === meName;
-      return h('span', { class: 'rm' + (n ? '' : ' none') + (todo ? ' todo' : '') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${todo ? t('modeTodo') : n}` }, tinyArt(m), h('b', {}, todo ? '?' : String(n)));
+      // a tap: the player's page in that mode
+      return h('button', { class: 'rm' + (n ? '' : ' none') + (todo ? ' todo' : '') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${todo ? t('modeTodo') : n}`, 'aria-label': `${name} · ${modeLabel(m)}: ${n}`,
+        onClick: (e: Event) => { e.stopPropagation(); playerScreen(name, m, name === meName, () => scoresScreen()); } }, tinyArt(m), h('b', {}, String(n)));
     }));
     const medalCount = (m: Medal, n: number | undefined) => h('span', { class: 'mcount' + (n ? '' : ' none') }, medalEl(m, false), String(n ?? 0));
     // the same number shown (PixELO or points): the same place, like the puzzle rankings
@@ -134,17 +136,18 @@ export async function scoresScreen() {
       h('button', { class: 'rank-line' },
         h('span', { class: 'rank' }, place[k] <= 3 ? ['🥇', '🥈', '🥉'][place[k] - 1] : String(place[k])),
         h('b', { class: 'who-name' }, u.name),
+        // (the daily bonus in the total: small, left of it)
+        bonusOf(u.name) ? h('span', { class: 'bonus-chip rank-bonus', title: t('dailyBonusHelp') }, t('bonusLine', { n: bonusOf(u.name) })) : null,
         h('b', { class: 'num' }, main(u), h('small', {}, total ? ' ' + t('pointsShort') : ''))),
       h('div', { class: 'rank-sub' },
         other(u) ? h('span', {}, other(u)) : null,
         h('span', {}, t('solvedTab') + ' ' + u.solved),
         u.week ? h('span', {}, t('thisWeek', { n: u.week })) : null,
         u.records ? h('span', {}, t('recordsN', { n: u.records })) : null,
-        // the daily bonus account (apart from the mode's points, only in the player's total)
-        bonusOf(u.name) ? h('span', { class: 'bonus-chip', title: t('dailyBonusHelp') }, t('bonusLine', { n: bonusOf(u.name) })) : null),
-      modeStrip(u.name),
-      h('div', { class: 'rank-medals' },
-        medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze)))));
+        // the medals on the same line, to the right (ten players' cards stay short)
+        h('span', { class: 'rank-medals' },
+          medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze))),
+      modeStrip(u.name))));
     body.append(ranking);
     if (before.size) ranking.querySelectorAll<HTMLElement>('li[data-name]').forEach(li => {
       const was = before.get(li.dataset.name!);

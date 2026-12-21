@@ -506,7 +506,7 @@
  "bonusShort": "bonus",
  "bonusOffer": "+{n}% bonus",
  "bonusGot": "+{n} bonus today",
- "bonusLine": "+{n} daily bonus",
+ "bonusLine": "+{n} bonus",
  "pointsTotal": "{n} in total",
  "dailyBonusHelp": "A daily puzzle solved on its day earns half its points once more, on a bonus account of its own: it adds to your total, not to the rankings of the modes. Once per puzzle and day.",
  "recordNo": "No, thanks",

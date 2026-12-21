@@ -506,7 +506,7 @@
  "bonusShort": "Bonus",
  "bonusOffer": "+{n} % Bonus",
  "bonusGot": "+{n} Bonus heute",
- "bonusLine": "+{n} Daily-Bonus",
+ "bonusLine": "+{n} Bonus",
  "pointsTotal": "{n} gesamt",
  "dailyBonusHelp": "Ein Daily-Rätsel, an seinem Tag gelöst, bringt die Hälfte seiner Punkte noch einmal, auf ein eigenes Bonuskonto: Es zählt zu deiner Gesamtpunktzahl, nicht zu den Wertungen der Modi. Einmal pro Rätsel und Tag.",
  "recordNo": "Nein, danke",
