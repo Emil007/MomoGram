@@ -655,5 +655,20 @@
  "tagline_duo": "Deux lignes partagent leurs nombres. Comme des amis dans le vieil amphithéâtre.",
  "tagline_enigma": "Des lettres au lieu des nombres, comme les messages sur la carapace de Cassiopée. Percez le code !",
  "rainbowMade": "Bonus {size}",
- "cancel": "Annuler"
+ "cancel": "Annuler",
+ "syncFailed": "Échec de la synchronisation",
+ "syncRetry": "Réessayer",
+ "noStatus": "pas de réponse",
+ "noAnswer.device": "Cet appareil n'a pas de connexion internet en ce moment.",
+ "noAnswer.blocked": "Le serveur est joignable, mais sa réponse n'est pas arrivée. Soit c'était une brève coupure, soit l'hébergeur ou un pare-feu a rejeté la requête.",
+ "noAnswer.unreachable": "Le serveur ne répond pas. Il est éteint, l'adresse est fausse ou quelque chose bloque la connexion.",
+ "err.timeout": "Le serveur n'a pas répondu à temps.",
+ "http.403": "Le serveur refuse l'accès (peut-être le pare-feu de l'hébergeur).",
+ "http.404": "Il n'y a pas d'api.php à cette adresse.",
+ "http.413": "La sauvegarde dépasse la taille acceptée par le serveur.",
+ "http.429": "Trop de requêtes à la fois. Attends quelques minutes.",
+ "http.500": "Une erreur s'est produite sur le serveur (détails dans son journal PHP).",
+ "http.502": "Le serveur web n'arrive pas à joindre PHP. Attendre un peu suffit souvent.",
+ "http.503": "Le serveur est surchargé ou en maintenance.",
+ "http.504": "PHP a mis trop de temps sur le serveur."
 }

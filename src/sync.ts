@@ -31,7 +31,7 @@ export function loggedOut(): string | null { return localStorage.getItem('momogr
 export function account(): Account | null { try { return JSON.parse(localStorage.getItem(akey()) || 'null'); } catch { return null; } }
 function storeAccount(a: Account | null, id?: string) { if (a) localStorage.setItem(akey(id), JSON.stringify(a)); else localStorage.removeItem(akey(id)); }
 
-export class ServerError extends Error { constructor(public code: string, public status: number, public data?: any) { super(code); } }
+export class ServerError extends Error { /** the request (api.php a=…) it came from */ call?: string; constructor(public code: string, public status: number, public data?: any) { super(code); } }
 
 function endpoint(a: string, args: Record<string, string | number> = {}): string {
   const base = serverUrl();
@@ -78,9 +78,28 @@ async function call(a: string, opts: { method?: string; json?: unknown; body?: B
   let r: Response;
   const started = performance.now();
   try { r = await fetch(endpoint(a, opts.args), { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, keepalive: opts.keepalive, signal: ctl.signal }); }
-  catch { window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); noteCall(a, 0, performance.now() - started); throw new ServerError('offline', 0); }
+  catch {
+    window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); noteCall(a, 0, performance.now() - started);
+    // no answer in time (our own limit, not the player's cancel), or none at all
+    throw failed(a, new ServerError(ctl.signal.aborted && !opts.signal?.aborted ? 'timeout' : 'offline', 0));
+  }
   noteCall(a, r.status, performance.now() - started);
-  try { return await readResponse(r, opts.raw, tok ? { who, tok } : undefined); } finally { window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); }
+  try { return await readResponse(r, opts.raw, tok ? { who, tok } : undefined); }
+  catch (e) { throw failed(a, e); } finally { window.clearTimeout(timeout); opts.signal?.removeEventListener('abort', outer); }
+}
+
+/** which request failed (the sync error's details name it) */
+function failed<E>(a: string, e: E): E { if (e instanceof ServerError) e.call = a; return e; }
+/**
+ * Why no answer came (a browser says nothing about it): the device is offline; the server answers, but the browser may
+ * not read it (an error page of the host or a firewall, without the header that allows it); or it can't be reached.
+ */
+export async function whyNoAnswer(): Promise<'device' | 'blocked' | 'unreachable'> {
+  if (navigator.onLine === false) return 'device';
+  const ctl = new AbortController(), timer = window.setTimeout(() => ctl.abort(), 10000);
+  try { await fetch(endpoint('info'), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }); return 'blocked'; }
+  catch { return 'unreachable'; }
+  finally { window.clearTimeout(timer); }
 }
 
 async function readResponse(r: Response, raw?: boolean, sent?: { who: string; tok: string }): Promise<any> {
@@ -117,11 +136,13 @@ export async function serverInfo(): Promise<{ register: boolean }> {
 // ---- status for the UI ----
 export type SyncState = 'off' | 'idle' | 'syncing' | 'error';
 let state: SyncState = 'off', lastError = '';
+/** the last sync's error in full: HTTP status (0: no answer), request, when */
+let lastFail: { status: number; call: string; at: number } | null = null;
 const watchers: Array<() => void> = [];
 export function onSyncChange(f: () => void) { watchers.push(f); }
 export function offSyncChange(f: () => void) { const i = watchers.indexOf(f); if (i >= 0) watchers.splice(i, 1); }
 function emit() { for (const f of watchers) try { f(); } catch { /* ignore */ } }
-export function syncState(): { state: SyncState; error: string } { return { state: account() ? state : 'off', error: lastError }; }
+export function syncState(): { state: SyncState; error: string; fail: typeof lastFail } { return { state: account() ? state : 'off', error: lastError, fail: lastError ? lastFail : null }; }
 
 /** log in or create an account, then join it with a profile on this device */
 export async function signIn(name: string, password: string, invite?: string, ask?: (q: { local: string; remote: string }) => Promise<'merge' | 'separate'>): Promise<void> {
@@ -170,6 +191,7 @@ export function sync(): Promise<boolean> {
       if (document.querySelector('.scores, .player-page') || Date.now() - scoresAt > 5 * 60_000) await refreshScores().catch(() => {});
     } catch (e: any) {
       lastError = e instanceof ServerError ? e.code : String(e?.message || e); state = 'error';
+      lastFail = { status: e instanceof ServerError ? e.status : -1, call: e instanceof ServerError ? e.call ?? '' : '', at: Date.now() };
     } finally { running = null; emit(); }
     return changedHere;
   })();
@@ -298,7 +320,7 @@ export function dailyAll(date: string): Promise<Record<string, DailyDay> | null>
       // mode is fetched (and kept) on its own instead, without first waiting for this one to fail again
       if (sessionStorage.getItem(key + '.failed')) return null;
       let offline = false;
-      const r = await call('daily', { args: { date, all: 1 } }).catch(e => { offline = e instanceof ServerError && e.code === 'offline'; return null; });
+      const r = await call('daily', { args: { date, all: 1 } }).catch(e => { offline = e instanceof ServerError && e.status === 0; return null; });
       // (being offline once says nothing about the server: asked again next time)
       if (!r?.modes) { if (!offline) try { sessionStorage.setItem(key + '.failed', '1'); } catch { /* none */ } return null; }
       // a day the server hasn't fixed yet (after local midnight it is still yesterday in UTC): not kept, it may change
@@ -329,8 +351,8 @@ export function dailyMix(date: string): Promise<DailyDay | null> {
       try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v?.mix) return v; } catch { /* none */ }
       const r = await call('daily', { args: { date, mix: 1 } });
       if (!r?.mix) return null;
-      // (tomorrow's may still change on the server: only today and earlier are kept)
-      if (date <= serverToday()) try { pruneDaily(date); localStorage.setItem(key, JSON.stringify(r)); } catch { /* full */ }
+      // (fixed: the server draws a day once; before 0.67.12 tomorrow's could still change: only today and earlier kept)
+      if (r.fixed || date <= serverToday()) try { pruneDaily(date); localStorage.setItem(key, JSON.stringify(r)); } catch { /* full */ }
       return r;
     })();
     // a failed answer (offline) is asked again next time

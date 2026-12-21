@@ -655,5 +655,20 @@
  "tagline_duo": "Two lines share their numbers. Like friends in the old amphitheatre.",
  "tagline_enigma": "Letters instead of numbers, like the messages on Cassiopeia's shell. Crack the code!",
  "rainbowMade": "Bonus {size}",
- "cancel": "Cancel"
+ "cancel": "Cancel",
+ "syncFailed": "Sync failed",
+ "syncRetry": "Try again",
+ "noStatus": "no answer",
+ "noAnswer.device": "This device has no internet connection right now.",
+ "noAnswer.blocked": "The server can be reached, but its answer didn't get through. Either it was just a short hiccup, or the host or a firewall turned the request away.",
+ "noAnswer.unreachable": "The server doesn't answer. It is off, the address is wrong, or something on the way blocks the connection.",
+ "err.timeout": "The server didn't answer in time.",
+ "http.403": "The server refuses access (maybe the host's firewall).",
+ "http.404": "There is no api.php at this address.",
+ "http.413": "The save is bigger than the server accepts.",
+ "http.429": "Too many requests at once. Wait a few minutes.",
+ "http.500": "Something went wrong on the server (details in its PHP log).",
+ "http.502": "The web server can't reach PHP. Waiting a moment usually helps.",
+ "http.503": "The server is overloaded or being maintained right now.",
+ "http.504": "PHP took too long on the server."
 }

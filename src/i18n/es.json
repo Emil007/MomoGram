@@ -655,5 +655,20 @@
  "tagline_duo": "Dos líneas comparten sus números. Como amigos en el viejo anfiteatro.",
  "tagline_enigma": "Letras en vez de números, como los mensajes en el caparazón de Casiopea. ¡Descifra el código!",
  "rainbowMade": "Bonus {size}",
- "cancel": "Cancelar"
+ "cancel": "Cancelar",
+ "syncFailed": "La sincronización ha fallado",
+ "syncRetry": "Reintentar",
+ "noStatus": "sin respuesta",
+ "noAnswer.device": "Este dispositivo no tiene conexión a internet ahora mismo.",
+ "noAnswer.blocked": "Se puede llegar al servidor, pero su respuesta no ha pasado. O fue un corte breve, o el proveedor o un cortafuegos ha rechazado la petición.",
+ "noAnswer.unreachable": "El servidor no responde. Está apagado, la dirección es incorrecta o algo bloquea la conexión.",
+ "err.timeout": "El servidor no ha respondido a tiempo.",
+ "http.403": "El servidor deniega el acceso (quizá el cortafuegos del proveedor).",
+ "http.404": "En esta dirección no hay ninguna api.php.",
+ "http.413": "La partida guardada es mayor de lo que acepta el servidor.",
+ "http.429": "Demasiadas peticiones a la vez. Espera unos minutos.",
+ "http.500": "Ha ocurrido un error en el servidor (detalles en su registro de PHP).",
+ "http.502": "El servidor web no llega a PHP. Suele bastar con esperar un poco.",
+ "http.503": "El servidor está sobrecargado o en mantenimiento.",
+ "http.504": "PHP ha tardado demasiado en el servidor."
 }

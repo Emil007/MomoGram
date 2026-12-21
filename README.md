@@ -53,7 +53,7 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 - **All your nonogram games in one library**, with their original levels, puzzle names, solved pictures, music and look.
 - **[Ten modes](#ten-modes)**, from the classic rules to boards without edges and numbers in code.
 - **Made for one hand on a phone**: portrait, tools at the bottom, pinch to zoom. Pens, keyboard, mouse and gamepad work too.
-- **A daily nonogram**: 40 new puzzles a day, in four sizes, one from each mode per size.
+- **A daily nonogram**: 40 new puzzles a day, in four sizes, one from each mode per size. On a server they are the same for everyone, picked so that nobody has solved them yet if possible.
 - **Six practice games**: find the mistakes, finish it, 5×5 sprint, the next step, one line, and memory.
 - **Tutorials and technique lessons** for every mode, and an **editor** for your own puzzles.
 - **[Points and a rating](#points-and-pixelo)** that show how good you are and how far you've come.

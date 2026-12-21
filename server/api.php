@@ -114,7 +114,7 @@ try { $db->exec("ALTER TABLE momo_packs ADD COLUMN assets $big"); } catch (Throw
 try { $db->exec('ALTER TABLE momo_users ADD COLUMN locked INTEGER NOT NULL DEFAULT 0'); } catch (Throwable $e) { /* there already */ }
 
 /**
- * The daily puzzles of a date for some modes: 5 per size (5×5, 10×10, 15×15, bigger), drawn from the packs on this
+ * The daily puzzles of a date: per size (5×5, 10×10, 15×15, bigger) one of every mode, drawn from the packs on this
  * server (not the ones made in the editor), the same for everyone. Only where each one is (pack, folder, puzzle), its
  * size and the game's name are sent: the app plays it from its own copy of the pack (and offers the download when it
  * doesn't have it). Which puzzles a mode plays: the letters the importer wrote into the pack ("modes": c Colour,
@@ -134,7 +134,48 @@ function dailyPar(string $hard, int $i, int $area, bool $torus): ?float {
   $v = 0.095 * max(1, $filled) ** 1.0 * max(1, $area - $filled) ** 0.18 * max(1, $passes) ** 1.6 * ($logic ? 1 : 2.35) * ($torus ? 1.3 : 1);
   return round(max(5, $v), 1);
 }
-function dailyDraw(string $dataDir, string $date, array $modes, bool $mix = false): array {
+/**
+ * Who has solved what, from the players' saves: "pack\0puzzle" → mode → a bit per player ('' : in any mode). The daily
+ * looks for puzzles new to everyone with it.
+ */
+function solvedBy(): array {
+  $by = []; $bit = 1;
+  foreach (q('SELECT user_id FROM momo_saves ORDER BY user_id')->fetchAll() as $u) {
+    if ($bit <= 0) break; // (more players than bits: never with MAX_USERS)
+    $s = json_decode((string)q('SELECT data FROM momo_saves WHERE user_id = ?', [$u['user_id']])->fetchColumn(), true);
+    foreach ((is_array($s['packs'] ?? null) ? $s['packs'] : []) as $pid => $pk) foreach ((is_array($pk['progress'] ?? null) ? $pk['progress'] : []) as $pz => $v) {
+      if (empty($v['cleared'])) continue;
+      $k = $pid . "\0" . preg_replace(MODE_RE, '', (string)$pz); $m = modeOf((string)$pz);
+      $by[$k][$m] = ($by[$k][$m] ?? 0) | $bit; $by[$k][''] = ($by[$k][''] ?? 0) | $bit;
+    }
+    unset($s);
+    $bit <<= 1;
+  }
+  return $by;
+}
+/** the daily of a date (one file per day), drawn when it is first asked for and fixed from then on */
+function dailyMix(string $dataDir, string $date): array {
+  $f = "$dataDir/daily/$date-mix.json";
+  $read = function () use ($f) { $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : null; return is_array($d) && !empty($d['mix']) ? $d : null; };
+  if ($d = $read()) return $d;
+  if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
+  // (a lock file, not the database: the draw reads every pack for seconds, and a database lock held that long made
+  // every other request of the morning wait and fail)
+  return fileLock("$dataDir/daily/.lock", function () use ($dataDir, $date, $f, $read) {
+    if ($d = $read()) return $d;
+    $o = dailyDraw($dataDir, $date);
+    // fixed at once, tomorrow's too (east of UTC the day begins earlier): the draw depends on what is solved by then,
+    // drawn again it would be another one
+    putAtomic($f, json_encode($o, JSON_UNESCAPED_UNICODE));
+    // the draws per mode of servers before 0.67.12 (a dozen files a day): nothing reads them any more
+    foreach (glob("$dataDir/daily/*.json") ?: [] as $old) if (preg_match('/^\d{4}-\d\d-\d\d(-(all|mega|color|torus|sigma|shuffle|zebra|joker|duo|enigma))?\.json$/', basename($old))) @unlink($old);
+    return $o;
+  });
+}
+function dailyDraw(string $dataDir, string $date): array {
+  $modes = MODES;
+  $solved = solvedBy();         // "pack\0puzzle" → mode → players
+  $known = [];                  // a picture's fingerprint → mode → players who solved it (in whichever game)
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
   $packs = [];                  // number → [pack id, title, importer's letters]
   $where = [];                  // puzzle number → pack << 40 | level << 20 | place
@@ -171,6 +212,8 @@ function dailyDraw(string $dataDir, string $date, array $modes, bool $mix = fals
         $ml = (string)($pz['modes'] ?? '');
         $plain = empty($pz['megaOnly']) && empty($pz['colorOnly']);
         $idx = -1;
+        $by = $solved[$r['pack_id'] . "\0" . ($pz['id'] ?? '')] ?? null;
+        if ($by) { $fp = md5(implode('/', $rows), true); foreach ($by as $m => $bits) $known[$fp][$m] = ($known[$fp][$m] ?? 0) | $bits; }
         foreach ($modes as $m) {
           // which puzzles a mode plays (app.ts megaView / colorView / torusView)
           if ($m === 'normal') $ok = $plain;
@@ -205,65 +248,37 @@ function dailyDraw(string $dataDir, string $date, array $modes, bool $mix = fals
     if ($par !== null) $e['par'] = $par;
     return $e;
   };
-  if ($mix) {
-    // the daily (the same in every mode): per size one puzzle of every mode, from the puzzles that mode plays, no
-    // picture twice that day. Colour: a picture the importer checked; a pack from an older app has none checked, then
-    // up to four candidates and the app keeps the first that has one solution
-    mt_srand(crc32("momogram-daily-mix-$date"));
-    $seen = []; $sizes = [];
-    foreach ([5, 10, 15, 0] as $b) {
-      $pick = [];
-      foreach ($modes as $m) {
-        $list = $pool[$m][$b]; $got = null; $maybe = [];
-        for ($tries = 0; $tries < 4000 && $list && !$got; $tries++) {
-          $k = mt_rand(0, count($list) - 1);
-          $i = $list[$k]; $list[$k] = $list[count($list) - 1]; array_pop($list);
-          if (isset($seen[substr($prints, $i * 16, 16)])) continue;
-          $e = $entry($i, $m);
-          if ($m === 'color' && empty($e['sure'])) { if (count($maybe) < 4) $maybe[] = [$i, $e]; continue; }
-          $got = [$i, $e];
-        }
-        foreach ($got ? [$got] : $maybe as [$i, $e]) { $seen[substr($prints, $i * 16, 16)] = true; $pick[] = ['mode' => $m] + $e; }
-      }
-      $sizes[] = ['size' => $b, 'puzzles' => $pick];
-    }
-    return ['date' => $date, 'mix' => true, 'sizes' => $sizes];
-  }
-  $res = [];
-  foreach ($modes as $m) {
-    // the same draw for a date on every call (and every server with the same packs)
-    mt_srand(crc32("momogram-daily-$date" . ($m === 'normal' ? '' : "-$m")));
-    $days = ['date' => $date, 'sizes' => []];
-    foreach ([5, 10, 15, 0] as $b) {
-      $list = $pool[$m][$b]; $seen = []; $pick = []; $sure = 0;
-      // colour pictures from older packs: the app checks them and keeps five, so a few more are sent
-      $want = $m === 'color' ? 15 : 5;
-      for ($tries = 0; $tries < 4000 && count($pick) < $want && $list; $tries++) {
+  // per size one puzzle of every mode, from the puzzles that mode plays (none that big: the mode is left out, Enigma
+  // stops at 15×15), no picture twice that day, and as new to the players as it gets: the first drawn that nobody has
+  // solved in this mode nor knows the picture of; when there is none (few packs, someone who has played it all), of
+  // those looked at the one the fewest have solved in this mode, then the one the fewest know the picture of.
+  // Colour: a picture the importer checked; a pack from an older app has none checked, then up to four candidates and
+  // the app keeps the first that has one solution
+  $count = fn(int $bits): int => substr_count(decbin($bits), '1');
+  mt_srand(crc32("momogram-daily-mix-$date"));
+  $seen = []; $sizes = [];
+  foreach ([5, 10, 15, 0] as $b) {
+    $pick = [];
+    foreach ($modes as $m) {
+      $list = $pool[$m][$b]; $best = null; $low = PHP_INT_MAX; $maybe = [];
+      for ($tries = 0; $tries < 4000 && $list && $low > 0; $tries++) {
         $k = mt_rand(0, count($list) - 1);
         // (taken out by moving the last one into its place: no shifting of a list of 100 000)
         $i = $list[$k]; $list[$k] = $list[count($list) - 1]; array_pop($list);
         $fp = substr($prints, $i * 16, 16);
         if (isset($seen[$fp])) continue;
-        $seen[$fp] = true;
-        $pi = $where[$i] >> 40; $li = ($where[$i] >> 20) & 0xfffff; $zi = $where[$i] & 0xfffff;
-        $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
-        // colour: the importer checked it (the app needn't); five of those are enough
-        if ($m === 'color' && $packs[$pi][2]) { $e['sure'] = true; $sure++; }
-        $par = dailyPar($hard, $i, $e['w'] * $e['h'], $m === 'torus');
-        if ($par !== null) $e['par'] = $par;
-        $pick[] = $e;
-        if ($sure >= 5 && count($pick) >= 5) break;
+        $old = 100 * $count($known[$fp][$m] ?? 0) + $count($known[$fp][''] ?? 0);
+        if ($m === 'color' && !$packs[$where[$i] >> 40][2]) {
+          if (count($maybe) < 4 || $old < $maybe[3][0]) { $maybe[] = [$old, $i]; usort($maybe, fn($x, $y) => $x[0] <=> $y[0]); $maybe = array_slice($maybe, 0, 4); }
+          continue;
+        }
+        if ($old < $low) { $low = $old; $best = $i; }
       }
-      // from the easiest to the hardest (puzzles of packs imported before the numbers were kept: last, as drawn)
-      $order = array_keys($pick);
-      usort($order, fn($x, $y) => [$pick[$x]['par'] ?? INF, $x] <=> [$pick[$y]['par'] ?? INF, $y]);
-      $pick = array_map(fn($k) => $pick[$k], $order);
-      $days['sizes'][] = ['size' => $b, 'puzzles' => $pick];
+      foreach ($best !== null ? [$best] : array_column($maybe, 1) as $i) { $seen[substr($prints, $i * 16, 16)] = true; $pick[] = ['mode' => $m] + $entry($i, $m); }
     }
-    $res[$m] = $days;
-    unset($pool[$m]);
+    $sizes[] = ['size' => $b, 'puzzles' => $pick];
   }
-  return $res;
+  return ['date' => $date, 'mix' => true, 'fixed' => true, 'sizes' => $sizes];
 }
 
 /** remove stored files no pack refers to any more */
@@ -671,9 +686,11 @@ switch ($a) {
         unset($x);
         $perDay = [];
         foreach ((is_array($s['bonus'] ?? null) ? $s['bonus'] : []) as $k => $v) if (is_numeric($v) && $v > 0 && $v <= 5000 && preg_match('/^\d{4}-\d{2}-\d{2}\|/', (string)$k)) {
-          // a day has 20 daily puzzles per mode: more entries than that aren't real
-          $slot = substr((string)$k, 0, 10) . modeOf(substr((string)$k, strpos((string)$k, '|') + 1));
-          if (($perDay[$slot] = ($perDay[$slot] ?? 0) + 1) > 20) continue;
+          // a day has 20 daily puzzles per mode at most: more entries than that aren't real. The mode of the week's
+          // bonus ("…|week:pack/puzzle") comes with every puzzle solved in it: counted apart, up to 500 a day
+          $week1 = strncmp(substr((string)$k, 11), 'week:', 5) === 0;
+          $slot = substr((string)$k, 0, 10) . ($week1 ? 'week' : '') . modeOf(substr((string)$k, 11));
+          if (($perDay[$slot] = ($perDay[$slot] ?? 0) + 1) > ($week1 ? 500 : 20)) continue;
           $bonus += (int)$v;
           // and per mode, by the puzzle it was for (daily puzzles are normal ones)
           $m[modeOf(substr((string)$k, strpos((string)$k, '|') + 1))]['bonus'] += (int)$v;
@@ -700,7 +717,7 @@ switch ($a) {
   }
 
   // ---- packs: everyone with an account here sees every pack ----
-  // the daily puzzles: 5 per size (5×5, 10×10, 15×15, bigger), the same for everyone on a date, drawn from the
+  // the daily puzzles: one of every mode per size, the same for everyone on a date, drawn from the
   // packs on this server (not the ones made in the editor); worked out once per date and kept
   case 'daily': {
     user();
@@ -708,51 +725,12 @@ switch ($a) {
     if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1])) fail('date');
     // no later than tomorrow (time zones), no earlier than the first daily of the server
     if ($date > gmdate('Y-m-d', time() + 86400) || $date < '2024-01-01') fail('date');
-    // each mode has daily puzzles of its own (the normal ones stay what they were): Mega from every puzzle, Torus
-    // from the puzzles checked for it (their mark in the pack), Colour from the colour pictures; whether a colour
-    // picture has one solution is worked out by the app, so Colour sends more and the app keeps the first five
-    // all=1: every mode's draw in one answer (one file per date, fetched by the app at its start). mode=…: one mode
-    // (older versions of the app)
-    $all = !empty($_GET['all']);
-    // mix=1: the daily of MomoGram 0.67.1 and later, the same in every mode: per size one puzzle of every mode
-    if (!empty($_GET['mix'])) {
-      if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
-      $f = "$dataDir/daily/$date-mix.json";
-      if (is_file($f)) { header('Content-Type: application/json'); readfile($f); exit; }
-      out(fileLock("$dataDir/daily/.lock", function () use ($dataDir, $date, $f) {
-        if (is_file($f)) return json_decode((string)file_get_contents($f), true);
-        $o = dailyDraw($dataDir, $date, MODES, true);
-        // a date in the past or today is fixed; tomorrow's may still change with new packs
-        if ($date <= gmdate('Y-m-d')) putAtomic($f, json_encode($o, JSON_UNESCAPED_UNICODE));
-        return $o;
-      }));
-    }
-    $mode = in_array($_GET['mode'] ?? '', MODES, true) ? (string)$_GET['mode'] : 'normal';
-    if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
-    $fileOf = fn(string $m) => "$dataDir/daily/$date" . ($m === 'normal' ? '' : "-$m") . '.json';
-    $cache = $all ? "$dataDir/daily/$date-all.json" : $fileOf($mode);
-    // a day's file from before a mode was added is made again (the modes it has stay as they were)
-    $complete = function (string $f) use ($all) { if (!is_file($f)) return false; if (!$all) return true; $d = json_decode((string)file_get_contents($f), true); return is_array($d['modes'] ?? null) && !array_diff(MODES, array_keys($d['modes'])); };
-    if ($complete($cache)) { header('Content-Type: application/json'); readfile($cache); exit; }
-    // (a lock file, not the database: the draw reads every pack for seconds, and a database lock held that long made
-    // every other request of the morning wait and fail)
-    $out = fileLock("$dataDir/daily/.lock", function () use ($dataDir, $date, $cache, $mode, $all, $fileOf, $complete) {
-      if ($complete($cache)) return json_decode((string)file_get_contents($cache), true);
-      $modes = $all ? MODES : [$mode];
-      $res = [];
-      // a mode's draw made before (by an older app) stays what it was
-      $todo = [];
-      foreach ($modes as $m) { $f = $fileOf($m); if (is_file($f) && ($d = json_decode((string)file_get_contents($f), true))) $res[$m] = $d; else $todo[] = $m; }
-      if ($todo) foreach (dailyDraw($dataDir, $date, $todo) as $m => $d) {
-        $res[$m] = $d;
-        if ($date <= gmdate('Y-m-d')) putAtomic($fileOf($m), json_encode($d, JSON_UNESCAPED_UNICODE));
-      }
-      $o = $all ? ['date' => $date, 'modes' => $res] : $res[$mode];
-      // a date in the past or today is fixed; tomorrow's may still change with new packs
-      if ($all && $date <= gmdate('Y-m-d')) putAtomic($cache, json_encode($o, JSON_UNESCAPED_UNICODE));
-      return $o;
-    });
-    out($out);
+    $o = dailyMix($dataDir, $date);
+    // mix=1: as it is. all=1 / mode=… (apps before 0.67.1, with a daily per mode): the same puzzles, sorted by mode
+    if (!empty($_GET['mix'])) out($o);
+    $of = fn(string $m) => ['date' => $date, 'sizes' => array_map(fn($z) => ['size' => $z['size'], 'puzzles' => array_values(array_filter($z['puzzles'], fn($e) => $e['mode'] === $m))], $o['sizes'])];
+    if (!empty($_GET['all'])) out(['date' => $date, 'modes' => array_combine(MODES, array_map($of, MODES))]);
+    out($of(in_array($_GET['mode'] ?? '', MODES, true) ? (string)$_GET['mode'] : 'normal'));
   }
 
   case 'packs': {

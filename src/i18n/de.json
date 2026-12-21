@@ -655,5 +655,20 @@
  "tagline_duo": "Zwei Linien teilen sich ihre Zahlen. Wie Freunde im alten Amphitheater.",
  "tagline_enigma": "Buchstaben statt Zahlen, wie Kassiopeias Botschaften auf dem Panzer. Knack den Code!",
  "rainbowMade": "Bonus {size}",
- "cancel": "Abbrechen"
+ "cancel": "Abbrechen",
+ "syncFailed": "Abgleich fehlgeschlagen",
+ "syncRetry": "Noch einmal versuchen",
+ "noStatus": "keine Antwort",
+ "noAnswer.device": "Dieses Gerät hat gerade keine Internetverbindung.",
+ "noAnswer.blocked": "Der Server ist erreichbar, aber seine Antwort kam nicht durch. Entweder war es nur ein kurzer Aussetzer, oder der Hoster oder eine Firewall hat die Anfrage abgewiesen.",
+ "noAnswer.unreachable": "Der Server antwortet nicht. Er ist aus, die Adresse stimmt nicht, oder etwas auf dem Weg blockiert die Verbindung.",
+ "err.timeout": "Der Server hat nicht rechtzeitig geantwortet.",
+ "http.403": "Der Server verweigert den Zugriff (vielleicht eine Firewall des Hosters).",
+ "http.404": "Unter dieser Adresse gibt es keine api.php.",
+ "http.413": "Der Spielstand ist größer, als der Server annimmt.",
+ "http.429": "Zu viele Anfragen auf einmal. Warte ein paar Minuten.",
+ "http.500": "Auf dem Server ist ein Fehler passiert (Details im PHP-Log).",
+ "http.502": "Der Webserver erreicht PHP nicht. Meist hilft kurz warten.",
+ "http.503": "Der Server ist gerade überlastet oder wird gewartet.",
+ "http.504": "PHP hat auf dem Server zu lange gebraucht."
 }

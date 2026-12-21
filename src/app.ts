@@ -1147,12 +1147,30 @@ export function toolSwitchArt(): Element {
   return tpl.content.firstElementChild!;
 }
 
+/** what the last sync failed on: in words, and the HTTP status, request and time; try again */
+function syncErrorBox() {
+  const s = Sync.syncState(), f = s.fail;
+  panel((box, close) => {
+    const st = f?.status ?? 0;
+    const known = st > 0 && t('http.' + st) !== 'http.' + st ? t('http.' + st) : '';
+    // (the server's own words when it has some, else what the status means)
+    const own = /^http\d|^notmomogram$|^server$/.test(s.error) ? '' : serverError(new Sync.ServerError(s.error, st));
+    const why = h('p', { class: 'dialog-text' }, own || known || serverError(new Sync.ServerError(s.error, st)));
+    const line = [st > 0 ? 'HTTP ' + st : st === 0 ? t('noStatus') : '', f?.call ? 'a=' + f.call : '', s.error, f ? new Date(f.at).toLocaleTimeString() : ''].filter(Boolean).join(' · ');
+    box.append(h('h3', {}, '⚠ ' + t('syncFailed')), why, h('p', { class: 'sync-detail' }, line),
+      h('button', { class: 'btn primary', onClick: () => { close(); void Sync.sync(); } }, '⟳ ' + t('syncRetry')),
+      h('button', { class: 'btn', onClick: () => close() }, t('ok')));
+    // no answer: find out more (offline, blocked on the way, or not reachable)
+    if (st === 0 && s.error === 'offline') void Sync.whyNoAnswer().then(w => { why.textContent = t('noAnswer.' + w); });
+  });
+}
 /** home: is this profile in sync with the server? tap to sync now */
 function syncChip(): HTMLElement | null {
   const gone = Sync.loggedOut();
   if (!Sync.account() && gone) return h('button', { class: 'btn sync-chip bad', onClick: () => optionsScreen() }, '⚠ ' + t('loggedOutChip'));
   if (!Sync.account()) return null;
-  const b = h('button', { class: 'btn sync-chip', onClick: () => Sync.sync() });
+  // (after an error a tap says what went wrong first, and offers to try again)
+  const b = h('button', { class: 'btn sync-chip', onClick: () => { if (Sync.syncState().state === 'error') syncErrorBox(); else void Sync.sync(); } });
   const draw = () => {
     const a = Sync.account(), s = Sync.syncState();
     if (!a) {
@@ -2267,7 +2285,9 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     h('div', { class: 'hud-pic' }, preview),
     h('div', { class: 'hud-info' },
       h('div', { class: 'hud-lvl' }, h('span', { class: 'badge ' + rules }, rulesName(rules).slice(0, 1)), h('b', {}, pickAny(lv.title, packLang()) + ' · ' + levelLetter(index))),
-      h('div', { class: 'hud-size' }, `${pz.width}×${pz.height} · ${pz.from ?? pickAny(pack.title, packLang())}`, mistakesEl)),
+      h('div', { class: 'hud-size' }, h('span', { class: 'hud-from' }, `${pz.width}×${pz.height} · ${pz.from ?? pickAny(pack.title, packLang())}`), mistakesEl)),
+    // the mode being played: a sign, not a button to look at; a tap explains it (the clock stands meanwhile)
+    h('button', { class: 'hud-mode', title: modeLabel(modeOf(pz.id)), 'aria-label': modeLabel(modeOf(pz.id)), onClick: () => modeInfo() }, tinyArt(modeOf(pz.id)), h('span', {}, modeLabel(modeOf(pz.id)))),
     h('div', { class: 'lcd' }, timeEl));
   const canvas = h('canvas', { class: 'board' });
   // bottom bar: one tool button that switches between filling and crossing out, zoom, then hints / undo / try it
@@ -2527,6 +2547,16 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
 
   // timer. A hidden tab delays the next tick by the whole gap, so that gap must not count.
   let last = performance.now(), running = true, finished = false, away = document.visibilityState === 'hidden';
+  const modeInfo = () => {
+    if (finished || !running) return;
+    const m = modeOf(pz.id);
+    running = false;
+    panel((box, close) => {
+      const end = () => { close(); last = performance.now(); if (!view.spinning) running = true; };
+      box.append(h('h3', { class: 'mode-info' }, tinyArt(m), modeLabel(m)), h('p', { class: 'dialog-text' }, t(m + 'Remind')), h('button', { class: 'btn primary', onClick: end }, t('ok')));
+      return end;
+    });
+  };
   const tick = () => {
     if (finished) return;
     const now = performance.now();
