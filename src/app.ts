@@ -310,6 +310,13 @@ function logo(): HTMLElement {
       name,
       // each mode its own line under the name
       h('div', { class: 'tagline' }, t(m === 'normal' ? 'tagline' : 'tagline_' + m)))));
+  // a line too long for its three rows gets smaller (the logo never moves when the mode changes)
+  requestAnimationFrame(() => {
+    const tl = btn.querySelector<HTMLElement>('.tagline');
+    if (!tl) return;
+    let fs = parseFloat(getComputedStyle(tl).fontSize);
+    while (tl.scrollHeight > tl.clientHeight + 1 && fs > 9) { fs -= 0.5; tl.style.fontSize = fs + 'px'; }
+  });
   return btn;
 }
 
@@ -2737,15 +2744,15 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     // the mode of the week: a quarter of the points this solve brought, once more
     const week = mode === weekMode() && after.points > before.points ? addBonus(`${today}|week:${target[0]}/${target[1]}`, (after.points - before.points) * WEEK_BONUS, true) : 0;
     // the rainbow: with this one, today's daily solved in every mode it has
-    let rainbow = 0;
+    let rainbow = 0, rainbowOf = '';
     if (bonus || ofToday) {
       // the highest size finished today; what it is worth more than the rainbow already given today
-      const best = Math.max(0, ...rainbowState().filter(x => x.n && x.done === x.n).map(x => x.bonus));
-      if (best) rainbow = addDailyBonus(today, 'rainbow', 'day', best);
+      const done = rainbowState().filter(x => x.n && x.done === x.n).sort((a, b) => b.bonus - a.bonus)[0];
+      if (done) { rainbow = addDailyBonus(today, 'rainbow', 'day', done.bonus); rainbowOf = done.title; }
     }
     clearBoard(pack.id, lv.id, pz.id);
     cleanup();
-    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus, week, rainbow });
+    showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus, week, rainbow, rainbowOf });
   }
 }
 
@@ -2753,9 +2760,26 @@ export function medalEl(m: Medal, big = false) {
   return h('span', { class: 'medal ' + m + (big ? ' big' : ''), title: t(m) }, big ? t(m) : '');
 }
 
+/** a rainbow made: a banner and rainbow confetti over the solved screen, gone by itself (nothing to tap away) */
+function rainbowParty(title: string, n: number) {
+  const layer = h('div', { class: 'rb-party', 'aria-live': 'polite' },
+    h('div', { class: 'rb-banner' }, h('span', { class: 'rb-arc', 'aria-hidden': 'true' }, '🌈'), h('b', {}, t('rainbowMade', { size: title })), h('span', { class: 'rb-plus' }, '+' + n)));
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const cols = ['#e8433a', '#f39a2c', '#e8c21a', '#3cb557', '#1f9be0', '#8a52c8'];
+    for (let i = 0; i < 90; i++) {
+      const c = h('i', { class: 'rb-bit', style: `--x:${Math.random() * 100}vw;--dx:${(Math.random() - 0.5) * 30}vw;--r:${Math.random() * 900 - 450}deg;--d:${Math.random() * 0.6}s;--t:${2.2 + Math.random() * 1.4}s;--c:${cols[i % 6]};--w:${5 + Math.random() * 6}px` });
+      layer.append(c);
+    }
+  }
+  document.body.append(layer);
+  setTimeout(() => layer.classList.add('out'), 3600);
+  setTimeout(() => layer.remove(), 4300);
+}
+
 function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, under: boolean, pck: PckGetter | null, back: () => void, medal?: Medal, newMedal = false,
-  score?: { elo: number; rated: boolean; points: number; total: number; now: number; bonus?: number; week?: number; rainbow?: number }) {
+  score?: { elo: number; rated: boolean; points: number; total: number; now: number; bonus?: number; week?: number; rainbow?: number; rainbowOf?: string }) {
   const pz = lv.puzzles[index];
+  if (score?.rainbow) setTimeout(() => rainbowParty(score.rainbowOf ?? '', score.rainbow!), 450);
   const cv = h('canvas', { class: 'solved-pic' });
   const anim = new PictureAnimator(pz as any, pck, pack.id);
   const best = progressOf(pack, pz).best;

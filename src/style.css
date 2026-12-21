@@ -1263,3 +1263,26 @@ body.dark .ranking .rank-sub .rs-week { color: #6fd38a; }
 .rb-detail .rb-m i { font-style: normal; font-weight: 900; }
 .rb-detail .rb-m.ok i { color: #2f9e44; }
 body.dark .rb-detail .rb-m.ok i { color: #6fd38a; }
+/* a rainbow made: a banner and confetti over everything, gone by itself, never in the way of a tap */
+.rb-party { position: fixed; inset: 0; z-index: 9000; pointer-events: none; overflow: hidden; transition: opacity .6s; }
+.rb-party.out { opacity: 0; }
+.rb-banner { position: absolute; left: 50%; top: 14%; display: flex; align-items: center; gap: .6rem; padding: .7rem 1rem .7rem .8rem; width: max-content; max-width: calc(100vw - 1.5rem); box-sizing: border-box;
+  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); border: 3px solid var(--line); border-radius: 18px; box-shadow: 0 5px 0 var(--line), 0 10px 30px rgba(0,0,0,.25);
+  background: linear-gradient(110deg, #e8433a, #f39a2c, #e8c21a, #3cb557, #1f9be0, #8a52c8, #e8433a); background-size: 300% 100%;
+  animation: rb-pop .55s cubic-bezier(.2, 1.6, .4, 1) both, rb-flow 2.4s linear infinite; }
+.rb-banner b { font-size: clamp(.95rem, 4.2vw, 1.15rem); font-weight: 900; line-height: 1.2; }
+.rb-banner .rb-plus { flex: none; }
+.rb-banner .rb-arc { font-size: 1.8rem; animation: rb-wiggle 1s ease-in-out infinite alternate; }
+.rb-banner .rb-plus { padding: .05rem .5rem; font-weight: 900; color: #6a3a00; text-shadow: none; background: #ffe08a; border: 2px solid var(--line); border-radius: .7rem; }
+@keyframes rb-pop { from { transform: translate(-50%, -30px) scale(.4); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
+@keyframes rb-flow { to { background-position: 300% 0; } }
+@keyframes rb-wiggle { from { transform: rotate(-12deg) scale(1); } to { transform: rotate(10deg) scale(1.15); } }
+.rb-bit { position: absolute; top: -20px; left: var(--x); width: var(--w); height: calc(var(--w) * 1.6); background: var(--c); border-radius: 2px;
+  animation: rb-fall var(--t) cubic-bezier(.25, .6, .4, 1) var(--d) both; }
+.rb-bit:nth-child(3n) { border-radius: 50%; height: var(--w); }
+@keyframes rb-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(var(--dx), 105vh) rotate(var(--r)); opacity: 0; } }
+/* the logo stays put when the mode changes: a fixed width (not the width of its line under the name) and room for
+   three lines of it */
+button.logo { width: min(100%, 27rem); justify-content: flex-start; }
+.logo .logo-text { flex: 1; min-width: 0; }
+.logo .tagline { height: 3.43rem; line-height: 1.3; overflow: hidden; }
