@@ -315,6 +315,8 @@ export class Board {
       // Joker and Enigma: in order, but a "?" (or a letter) has any length: from either end, the blocks finished there
       // one by one (a number must match; a "?" or a letter takes the block as it is)
       else if (!whole && r.feasible && (rule.k === 'j' || rule.k === 'e') && rule.c.length) done = edgeDone(rule.k === 'e' ? rule.c.map(() => 0) : rule.c, shut);
+      // Zebra: the first and last block, and the gaps between the blocks, from either end
+      else if (!whole && r.feasible && rule.k === 'z') done = zebraDone(rule.a, rule.gaps, rule.b, shut);
       li = { feasible: r.feasible, done, progress };
       this.cache.set(key, li);
     }
@@ -527,6 +529,28 @@ export interface LineInfo {
  */
 /** for sorted numbers (Shuffle, a Duo pool): which are done, given the finished blocks in the lines (a run of
  *  filled cells with ✕ or the edge on both sides); as many of each length as there are such blocks */
+/** Zebra: which of its numbers (first block, gaps, last block) are done, from either end of the line: a block closed by ✕
+ *  or the edge, a gap once the block after it has begun; every cell up to there decided */
+export function zebraDone(first: number, gaps: number[], last: number, cells: ArrayLike<number>): boolean[] {
+  const done = Array<boolean>(gaps.length + 2).fill(false), n = cells.length;
+  for (const rev of [false, true]) {
+    const at = (i: number) => cells[rev ? n - 1 - i : i], tok = (k: number) => (rev ? done.length - 1 - k : k);
+    let i = 0;
+    while (i < n && at(i) === CROSS) i++;
+    for (let k = 0; k <= gaps.length; k++) {
+      const s = i;
+      while (i < n && at(i) === FILL) i++;
+      if (i === s || (i < n && at(i) !== CROSS)) break; // no block here, or it isn't closed yet
+      if (k === 0) { if (i - s !== (rev ? last : first)) break; done[tok(0)] = true; }
+      if (k === gaps.length) break; // the last block: the other end's walk marks it
+      const g = i;
+      while (i < n && at(i) === CROSS) i++;
+      if (i >= n || at(i) !== FILL || i - g !== gaps[rev ? gaps.length - 1 - k : k]) break;
+      done[tok(k + 1)] = true;
+    }
+  }
+  return done;
+}
 /** numbers in order where some (0: a Joker "?", an Enigma letter) take any length: which are done, by the blocks finished
  *  at either end of the line (from the edge on, every cell decided, each block closed by ✕ or the edge) */
 export function edgeDone(c: number[], cells: ArrayLike<number>): boolean[] {

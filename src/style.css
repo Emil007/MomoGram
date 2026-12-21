@@ -994,6 +994,8 @@ body.dark .bonus-chip { background: #4a3a10; color: #ffd36b; }
 .swatch.letter.given, .swatch.letter.given:disabled { --sw: var(--line); --ink: var(--surface); background: var(--line); color: var(--surface); opacity: 1; cursor: default; }
 .decoder-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
 .decoder-pick .btn.used { opacity: .45; }
+.decoder-acts { display: flex; gap: .5rem; margin-top: .6rem; }
+.decoder-acts .btn { flex: 1; }
 
 /* ---------- the mode picker (a tap on the logo or a mode switch): a sheet of cards ---------- */
 .mode-switch .ms-name { white-space: nowrap; }

@@ -654,5 +654,6 @@
  "tagline_joker": "Un signo de interrogación puede ser cualquier cosa. Casi tanto como en las historias de Gigi.",
  "tagline_duo": "Dos líneas comparten sus números. Como amigos en el viejo anfiteatro.",
  "tagline_enigma": "Letras en vez de números, como los mensajes en el caparazón de Casiopea. ¡Descifra el código!",
- "rainbowMade": "Bonus {size}"
+ "rainbowMade": "Bonus {size}",
+ "cancel": "Cancelar"
 }

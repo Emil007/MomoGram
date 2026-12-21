@@ -654,5 +654,6 @@
  "tagline_joker": "Un punto interrogativo può essere qualsiasi cosa. Quasi quanto nelle storie di Gigi.",
  "tagline_duo": "Due linee si dividono i loro numeri. Come amici nel vecchio anfiteatro.",
  "tagline_enigma": "Lettere al posto dei numeri, come i messaggi sul guscio di Cassiopea. Decifra il codice!",
- "rainbowMade": "Bonus {size}"
+ "rainbowMade": "Bonus {size}",
+ "cancel": "Annulla"
 }

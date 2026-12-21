@@ -1067,7 +1067,7 @@ export class BoardView {
           // its lower right (a code cracked reads like a normal clue); without one just the letter
           const id = V!.letters!.name.indexOf(tk.v), note = V!.letters!.given[id] ? V!.letters!.len[id] : b.decoder.get(id);
           if (!note) { ctx.fillStyle = col; ctx.fillText(tk.v, x, y); break; }
-          ctx.restore(); clueNum(note, x - wide * 0.08, y, V!.letters!.given[id] ? col : T.hint, st);
+          ctx.restore(); clueNum(note, x - wide * 0.08, y, V!.letters!.given[id] || st === 'd' ? col : T.hint, st); // (done: grey like the others)
           ctx.save(); ctx.font = `800 ${Math.round(fs * 0.45)}px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = col; ctx.globalAlpha = 0.75; ctx.fillText(tk.v, x + wide * 0.36, y + tall * 0.3);
           break;

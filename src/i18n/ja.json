@@ -654,5 +654,6 @@
  "tagline_joker": "「？」は何にでもなれる。ジジの話と同じくらいに。",
  "tagline_duo": "2列が数字を分け合う。古い円形劇場の友だちのように。",
  "tagline_enigma": "数字の代わりに文字、カシオペイアの甲羅のメッセージのように。暗号を解こう！",
- "rainbowMade": "ボーナス {size}"
+ "rainbowMade": "ボーナス {size}",
+ "cancel": "キャンセル"
 }

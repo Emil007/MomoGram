@@ -1534,8 +1534,11 @@ export function decoderBar(board: Board, changed: () => void): HTMLElement {
       addEventListener('keydown', digits, true);
       box.append(h('h3', {}, `${L.name[id]} = ?`), h('div', { class: 'decoder-pick' },
         ...Array.from({ length: max }, (_, i) => i + 1).map(n => h('button', { class: 'btn' + (board.decoder.get(id) === n ? ' primary' : '') + (used.has(n) ? ' used' : ''),
-          onClick: () => set(n) }, String(n))),
-        h('button', { class: 'btn ghost', onClick: () => set(0) }, '–')));
+          onClick: () => set(n) }, String(n)))),
+        // cancel leaves the note as it is; delete only when there is one
+        h('div', { class: 'decoder-acts' },
+          board.decoder.has(id) ? h('button', { class: 'btn', onClick: () => set(0) }, t('delete')) : null,
+          h('button', { class: 'btn', onClick: () => { removeEventListener('keydown', digits, true); close(); } }, t('cancel'))));
       // the noted length (or 1) has the focus, for the arrows and a gamepad
       (box.querySelectorAll<HTMLElement>('.decoder-pick .btn')[(board.decoder.get(id) ?? 1) - 1])?.focus();
       return () => { removeEventListener('keydown', digits, true); close(); };
