@@ -266,7 +266,7 @@ export async function setPassword(name: string, password: string) { await call('
 
 // ---- the daily puzzles: the same for everyone on a date, from the server's packs ----
 /** a daily puzzle: where it is (newer servers send only that, its size and the game's name; older ones the picture too) */
-export interface DailyEntry { pack: string; level: string; puzzle: string; rows?: string[]; w?: number; h?: number; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any; sure?: boolean; mx?: string; /** par time (s) before the mode's factor, from the pack's import numbers */ par?: number }
+export interface DailyEntry { pack: string; level: string; puzzle: string; rows?: string[]; w?: number; h?: number; title?: Record<string, string> | null; color?: any; colorGame?: boolean; mega?: any; sure?: boolean; mx?: string; /** par time (s) before the mode's factor, from the pack's import numbers */ par?: number; /** the daily: the mode it is played in */ mode?: string }
 /** a day's daily puzzles for a mode (each mode has its own) */
 export type DailyDay = { date: string; sizes: Array<{ size: number; puzzles: DailyEntry[] }> };
 export async function daily(date: string, mode = 'normal'): Promise<DailyDay> {
@@ -311,6 +311,29 @@ export function dailyAll(date: string): Promise<Record<string, DailyDay> | null>
 /** today in UTC by the server's clock (the server fixes a day's draw from then on) */
 const serverToday = () => nowIso().slice(0, 10);
 /** only the last few days' dailies are kept */
+/**
+ * The daily of a date, the same in every mode (servers of 0.67.1 and later): per size one puzzle of every mode (colour:
+ * a few candidates when none was checked by the importer). Kept on this device; null from an older server.
+ */
+const mixKept = new Map<string, Promise<DailyDay | null>>();
+export function dailyMix(date: string): Promise<DailyDay | null> {
+  const key = `momogram.daily.${serverHost()}.mix.${date}`;
+  let p = mixKept.get(key);
+  if (!p) {
+    p = (async () => {
+      try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (v?.mix) return v; } catch { /* none */ }
+      const r = await call('daily', { args: { date, mix: 1 } });
+      if (!r?.mix) return null;
+      // (tomorrow's may still change on the server: only today and earlier are kept)
+      if (date <= serverToday()) try { pruneDaily(date); localStorage.setItem(key, JSON.stringify(r)); } catch { /* full */ }
+      return r;
+    })();
+    // a failed answer (offline) is asked again next time
+    p.catch(() => mixKept.delete(key));
+    mixKept.set(key, p);
+  }
+  return p;
+}
 function pruneDaily(date: string) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('momogram.daily.') && /\d{4}-\d\d-\d\d$/.test(k) && k.slice(-10) < dayBefore(date, 3)) localStorage.removeItem(k);
 }

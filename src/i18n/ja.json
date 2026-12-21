@@ -624,8 +624,5 @@
  "modeNotHere": "このパズルはこのモードにありません",
  "modeOthers": "ほかに{n}モード",
  "modeOnlyThis": "このパズルはこのモードだけです",
- "dailyMix": "デイリーミックス",
- "dailyMixHelp": "サイズごとに10問 – 各モードから1問",
- "dailyModeHelp": "サイズごとに5問、すべて今のモード",
  "scoreTotal": "ポイント"
 }

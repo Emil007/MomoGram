@@ -187,7 +187,7 @@ export async function boot() {
   // which packs have a newer version on the server (badges in the library)
   if (Sync.account()) Sync.serverPacks().then(() => { if (document.querySelector('.home')) home(); }).catch(() => {});
   // today's daily puzzles (every mode) in the background, so the daily opens at once
-  if (Sync.account()) setTimeout(() => { void Sync.dailyAll(dayKey(new Date())); }, 1500);
+  if (Sync.account()) setTimeout(() => { void Sync.dailyMix(dayKey(new Date())).catch(() => null); }, 1500);
   // pack updates on the server: the dot on Options (and on Puzzle packs) shows them
   if (Sync.account()) setTimeout(() => { void checkPackUpdates(ctx.packs); }, 2500);
 }
@@ -736,7 +736,7 @@ export function home() {
 
   const quick = h('div', { class: 'menu quick' },
     qPack ? h('button', { class: 'btn primary big', onClick: () => resumeQuick() }, h('b', {}, '▶ ' + t('continue')), h('small', {}, pickAny(qPack.title, packLang()))) : null,
-    h('button', { class: 'btn big mode daily', onClick: () => dailyAsk() }, h('b', {}, t('daily')), dailyBonusChip()),
+    h('button', { class: 'btn big mode daily', onClick: () => daily() }, h('b', {}, t('daily')), dailyBonusChip()),
     h('button', { class: 'btn big mode random', onClick: () => randomPuzzle() }, h('b', {}, t('random'))),
     h('button', { class: 'btn big mode practice', onClick: () => practiceScreen() }, h('b', {}, t('practice'))));
 
@@ -944,7 +944,7 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
     if (pr.medal) tile.append(medalEl(pr.medal));
     else if (pr.underLimit) tile.append(h('span', { class: 'star', title: '< 60:00' }, '★'));
     // (a mix puzzle: the mode it is played in)
-    if (pack.id === 'daily' && dailyKind === 'mix') { const a = tinyArt(modeOf(p.id)); a.classList.add('tile-mode'); a.title = modeLabel(modeOf(p.id)); tile.append(a); }
+    if (pack.id === 'daily') { const a = tinyArt(modeOf(p.id)); a.classList.add('tile-mode'); a.title = modeLabel(modeOf(p.id)); tile.append(a); }
     if (todays && p.origin && dailyServed(p.id)) {
       if (bonus[`${day}|${p.origin}`]) { tile.classList.add('today'); tile.append(h('span', { class: 'today-mark', title: t('dailyDoneToday') }, '✓')); }
       else if (pr.cleared) tile.append(h('span', { class: 'bonus-mark', title: t('dailyBonusOpen') }, '+½'));
@@ -1886,73 +1886,76 @@ const serverPar = new Map<string, number>();
 export const DAILY_BONUS = 0.5;
 
 /**
- * 20 puzzles a day, 5 per size (5×5 / 10×10 / 15×15 / Big). With a server: the server's draw from its packs, the
- * same for every player, any earlier day too (calendar); otherwise drawn on this device from its games.
- * Daily always uses Normal/Silver rules and plain (non-Mega, non-Color) pictures — document that for players.
+ * The daily: 40 puzzles a day, per size (5×5 / 10×10 / 15×15 / Big) one of every mode. With a server: picked from the
+ * server's draw of each mode (the same for every player, any earlier day too: calendar); otherwise drawn on this device.
  * Clears score once on the original puzzle via `origin` (see progressOf / solved); on its day with a bonus.
  */
 /** on the daily button: the bonus there is to win, or what today's daily puzzles brought so far */
 function dailyBonusChip(): HTMLElement {
   const today = dayKey(new Date()) + '|';
   let got = 0;
-  // the mode being played only: every mode has its own daily nonograms, and its own points
-  const mode = curMode();
-  for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today) && modeOf(k.slice(k.indexOf('|') + 1)) === mode) got += v;
+  // (the daily holds puzzles of every mode: all of today's bonus)
+  for (const [k, v] of Object.entries(bonusLog())) if (k.startsWith(today) && typeof v === 'number') got += v;
   return h('small', { class: 'bonus-chip', title: t('dailyBonusHelp') }, got ? t('bonusGot', { n: got }) : t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));
 }
 let dailyBusy = false;
-async function daily(date = dayKey(new Date()), kind: 'mode' | 'mix' = dailyKind) {
+async function daily(date = dayKey(new Date())) {
   // one at a time (a second tap waits for the first), with a note when the server takes a moment
   if (dailyBusy) return;
   dailyBusy = true;
   const gen = navGen;
   const note = setTimeout(() => toast('⏳ ' + t('daily') + ' …'), 400);
-  try { await dailyNow(date, gen, kind); } finally { dailyBusy = false; clearTimeout(note); hideToast(); }
+  try { await dailyNow(date, gen); } finally { dailyBusy = false; clearTimeout(note); hideToast(); }
 }
+/** a daily puzzle as the server sent it, as played here (from this device's copy of its game, or downloaded first) */
+function dailyPuzzle(e: Sync.DailyEntry, mode: Mode, seed: number, size: number): PackPuzzle & { sure?: boolean } {
+  const sfx = modeSuffix(mode);
+  // (the whole game: a Mega or colour daily can be one of its Mega-only or colour-only puzzles)
+  const plain = new Map([STARTER, ...ctx.packs].map(p => [p.id, p] as const));
+  // a game the server still has under an older id (an importer now makes it under a new one, see
+  // Importer.replaces): the puzzle is played from the new game, found by its picture
+  const replaced = replacedPackIds();
+  const sz = { size };
+      let packId = e.pack, puzzleId = e.puzzle;
+      let mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
+      // (the game here may keep it in another folder)
+      if (mine && !z) for (const l of mine.levels) { const q = l.puzzles.find(x => x.id === e.puzzle); if (q) { lv = l; z = q; break; } }
+      const now = replaced[e.pack];
+      if (!z && now && plain.get(now)) {
+        // the game under its new id: the puzzle by its picture (older answers) or by its id
+        const np = plain.get(now)!, key = e.rows?.join('/');
+        for (const l of np.levels) { const q = l.puzzles.find(x => key ? x.rows.join('/') === key : x.id === e.puzzle); if (q) { mine = np; lv = l; z = q; packId = np.id; puzzleId = q.id; break; } }
+      }
+      // its id: by its picture when the answer brought it (older servers: so played days keep their ids), else by
+      // where it is – the same before and after the game is downloaded
+      const id = `daily-${seed}-${e.rows ? patternId(e.rows) : patternId([`${e.pack}/${e.puzzle}`])}` + sfx;
+      const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
+      // the game isn't here, or this copy of it doesn't have the puzzle (an older version): it is downloaded first.
+      // Never played from the empty stand-in board (that would count as solved at once).
+      if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title, update: !!mine }); else dailyNeeds.delete(id);
+      if (typeof e.par === 'number') serverPar.set(id, e.par);
+      // the picture: from this device's copy of the game; until it is downloaded an empty board of its size
+      const w = e.w ?? (e.rows ? Math.max(...e.rows.map(r => r.length)) : z?.width ?? (sz.size || 20)), hgt = e.h ?? e.rows?.length ?? z?.height ?? w;
+      const rows = z?.rows ?? e.rows ?? Array.from({ length: hgt }, () => '.'.repeat(w));
+      return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}), ...(typeof e.mx === 'string' && VARIANT_OF[mode] ? { mx: { [VARIANT_OF[mode]!]: e.mx } } : {}),
+        id, width: z?.width ?? w, height: z?.height ?? hgt, rows, name: undefined,
+        from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
+}
+/** whether this device can play a daily puzzle in its mode (an older server's draw can hold any puzzle; colour
+ *  pictures of older packs are checked here) */
+const dailyPlayable = (z: PackPuzzle & { sure?: boolean }, mode: Mode) => z.sure ? true : mode === 'color' ? CHECKS.c.test(z) : mode === 'torus' ? torusCheck(z.rows).ok : true;
+const dropSure = ({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle;
 /** a day's daily puzzles of one mode, by size (in the server's or the seeded draw's order), and whether they were
  *  drawn on this device */
 async function dailyLevels(date: string, mode: Mode): Promise<{ levels: PackLevel[]; local: boolean }> {
   const seed = Number(date.replace(/-/g, ''));
   let levels: PackLevel[] = [];
   const sfx = modeSuffix(mode);
-  // the server's draw may hold more than is played (Colour) or come from an older server (any puzzle): only the
-  // ones the mode can play, five per size
-  const playable = (z: PackPuzzle & { sure?: boolean }) => z.sure ? true : mode === 'color' ? CHECKS.c.test(z) : mode === 'torus' ? torusCheck(z.rows).ok : true;
   if (Sync.account()) {
     try {
       // today's (fetched at the start) or a calendar day's draw for every mode; one mode's from an older server
       const d = (await Sync.dailyAll(date))?.[mode] ?? await Sync.daily(date, mode);
-      // (the whole game: a Mega or colour daily can be one of its Mega-only or colour-only puzzles)
-      const plain = new Map([STARTER, ...ctx.packs].map(p => [p.id, p] as const));
-      // a game the server still has under an older id (an importer now makes it under a new one, see
-      // Importer.replaces): the puzzle is played from the new game, found by its picture
-      const replaced = replacedPackIds();
-      levels = d.sizes.map(sz => dailyLevel(seed, sz.size, sz.puzzles.map(e => {
-        let packId = e.pack, puzzleId = e.puzzle;
-        let mine = plain.get(e.pack), lv = mine?.levels.find(l => l.id === e.level), z = lv?.puzzles.find(q => q.id === e.puzzle);
-        // (the game here may keep it in another folder)
-        if (mine && !z) for (const l of mine.levels) { const q = l.puzzles.find(x => x.id === e.puzzle); if (q) { lv = l; z = q; break; } }
-        const now = replaced[e.pack];
-        if (!z && now && plain.get(now)) {
-          // the game under its new id: the puzzle by its picture (older answers) or by its id
-          const np = plain.get(now)!, key = e.rows?.join('/');
-          for (const l of np.levels) { const q = l.puzzles.find(x => key ? x.rows.join('/') === key : x.id === e.puzzle); if (q) { mine = np; lv = l; z = q; packId = np.id; puzzleId = q.id; break; } }
-        }
-        // its id: by its picture when the answer brought it (older servers: so played days keep their ids), else by
-        // where it is – the same before and after the game is downloaded
-        const id = `daily-${seed}-${e.rows ? patternId(e.rows) : patternId([`${e.pack}/${e.puzzle}`])}` + sfx;
-        const title = pickAny((e.title ?? { en: e.pack }) as Partial<Record<Lang, string>>, packLang());
-        // the game isn't here, or this copy of it doesn't have the puzzle (an older version): it is downloaded first.
-        // Never played from the empty stand-in board (that would count as solved at once).
-        if (!mine || !z) dailyNeeds.set(id, { pack: now ?? e.pack, title, update: !!mine }); else dailyNeeds.delete(id);
-        if (typeof e.par === 'number') serverPar.set(id, e.par);
-        // the picture: from this device's copy of the game; until it is downloaded an empty board of its size
-        const w = e.w ?? (e.rows ? Math.max(...e.rows.map(r => r.length)) : z?.width ?? (sz.size || 20)), hgt = e.h ?? e.rows?.length ?? z?.height ?? w;
-        const rows = z?.rows ?? e.rows ?? Array.from({ length: hgt }, () => '.'.repeat(w));
-        return { ...(z ?? {}), ...(e.color ? { color: e.color, colorGame: e.colorGame } : {}), ...(e.mega ? { mega: e.mega } : {}), ...(e.sure ? { sure: true } : {}), ...(typeof e.mx === 'string' && VARIANT_OF[mode] ? { mx: { [VARIANT_OF[mode]!]: e.mx } } : {}),
-          id, width: z?.width ?? w, height: z?.height ?? hgt, rows, name: undefined,
-          from: mine && lv ? fromText({ pack: mine, lv }) : title, origin: `${packId}/${puzzleId}` + sfx } as PackPuzzle;
-      }).filter(z => dailyNeeds.has(z.id) || playable(z)).slice(0, 5).map(({ sure: _s, ...z }: PackPuzzle & { sure?: boolean }) => z as PackPuzzle))).filter(l => l.puzzles.length);
+      levels = d.sizes.map(sz => dailyLevel(seed, sz.size, sz.puzzles.map(e => dailyPuzzle(e, mode, seed, sz.size)).filter(z => dailyNeeds.has(z.id) || dailyPlayable(z, mode)).slice(0, 5).map(dropSure))).filter(l => l.puzzles.length);
     } catch (e) { console.warn('daily from the server', e); }
   }
   const local = !levels.length;
@@ -1968,33 +1971,39 @@ async function dailyLevels(date: string, mode: Mode): Promise<{ levels: PackLeve
 const dailyLevel = (seed: number, b: number, puzzles: PackPuzzle[]): PackLevel => ({ id: `daily-${seed}-${b ? 's' + b : 'big'}`, title: { [packLang()]: b ? `${b}×${b}` : t('sizeBig') }, rules: 'normal', puzzles });
 /** the daily's puzzles drawn on this device (no server, offline): no bonus for them */
 const dailyLocalIds = new Set<string>();
-async function dailyNow(date: string, gen: number, kind: 'mode' | 'mix') {
+/**
+ * The daily nonogram, the same in every mode: per size one puzzle of every mode's daily draw (10 per size), the same
+ * for everyone that day (a seeded pick from the mode's draw). Each is played and counted in its own mode.
+ */
+async function dailyNow(date: string, gen: number) {
   const seed = Number(date.replace(/-/g, ''));
-  let levels: PackLevel[] = [];
-  const mode = curMode();
   dailyLocalIds.clear();
-  let local = false;
-  if (kind === 'mode') {
-    const d = await dailyLevels(date, mode);
-    levels = d.levels; local = d.local;
-    if (local) for (const l of levels) for (const z of l.puzzles) dailyLocalIds.add(z.id);
-  } else {
-    // the mix: of every mode's daily, one puzzle per size (the same for everyone that day: a seeded pick from the
-    // mode's own daily draw). Played and counted as that mode's daily puzzle: the same bonus, once
-    const all = await Promise.all(MODES.map(async m => ({ m, ...(await dailyLevels(date, m)) })));
-    levels = ([5, 10, 15, 0] as const).map(b => {
-      const id = dailyLevel(seed, b, []).id;
-      return dailyLevel(seed, b, all.flatMap(({ m, levels: ls, local: loc }) => {
-        const l = ls.find(x => x.id === id);
-        if (!l?.puzzles.length) return [];
-        const rand = rng(seed * 31 + b * 7 + MODES.indexOf(m) * 1013);
-        const z = l.puzzles[Math.floor(rand() * l.puzzles.length)];
-        if (loc) dailyLocalIds.add(z.id);
-        return [z];
-      }));
-    }).filter(l => l.puzzles.length);
-    local = all.every(d => d.local);
+  // the server's daily (0.67.1 and later servers): per size one puzzle of every mode, colour with candidates
+  const mixed = Sync.account() ? await Sync.dailyMix(date).catch(e => { console.warn('daily from the server', e); return null; }) : null;
+  if (mixed) {
+    const levels = mixed.sizes.map(sz => dailyLevel(seed, sz.size, MODES.flatMap(m => {
+      const z = sz.puzzles.filter(e => e.mode === m).map(e => dailyPuzzle(e, m, seed, sz.size)).find(z => dailyNeeds.has(z.id) || dailyPlayable(z, m));
+      return z ? [dropSure(z)] : [];
+    }))).filter(l => l.puzzles.length);
+    if (levels.length) return showDaily(date, gen, levels, false);
   }
+  // an older server (each mode's draw: one of them per mode) or none (drawn here)
+  const all = await Promise.all(MODES.map(async m => ({ m, ...(await dailyLevels(date, m)) })));
+  const levels = ([5, 10, 15, 0] as const).map(b => {
+    const id = dailyLevel(seed, b, []).id;
+    return dailyLevel(seed, b, all.flatMap(({ m, levels: ls, local: loc }) => {
+      const l = ls.find(x => x.id === id);
+      if (!l?.puzzles.length) return [];
+      const rand = rng(seed * 31 + b * 7 + MODES.indexOf(m) * 1013);
+      const z = l.puzzles[Math.floor(rand() * l.puzzles.length)];
+      if (loc) dailyLocalIds.add(z.id);
+      return [z];
+    }));
+  }).filter(l => l.puzzles.length);
+  return showDaily(date, gen, levels, all.every(d => d.local));
+}
+/** the daily's list */
+async function showDaily(date: string, gen: number, levels: PackLevel[], local: boolean) {
   if (!levels.length) return;
   // each size from the easiest to the hardest (by par time, in the puzzle's mode); puzzles of a game this device
   // doesn't have yet (difficulty unknown until it is downloaded) come last
@@ -2007,36 +2016,20 @@ async function dailyNow(date: string, gen: number, kind: 'mode' | 'mix') {
   // the player went somewhere else meanwhile: the daily list doesn't jump in over it
   if (gen !== navGen) return;
   const today = date === dayKey(new Date());
-  const name = kind === 'mix' ? t('dailyMix') : t('daily') + (mode === 'normal' ? '' : ' · ' + modeLabel(mode));
+  const name = t('daily');
   const pack: Pack = { format: 'momogram-pack', version: 1, id: 'daily', title: { [packLang()]: today ? name : `${name} · ${new Date(date + 'T12:00').toLocaleDateString()}` }, source: { game: 'MomoGram', platform: 'MomoGram' }, levels };
-  dailyDate = date; dailyPack = pack; dailyLocal = local; dailyKind = kind;
-  if (kind === 'mix') dailyMixFrom ??= mode;
+  dailyDate = date; dailyPack = pack; dailyLocal = local;
+  dailyMixFrom ??= curMode();
   packLevels(pack, dailyBack);
 }
-let dailyDate = '', dailyPack: Pack | null = null, dailyLocal = false, dailyKind: 'mode' | 'mix' = 'mode';
-/** the mode the player was in before the mix (its puzzles switch the mode): back to it when leaving the mix */
+let dailyDate = '', dailyPack: Pack | null = null, dailyLocal = false;
+/** the mode the player was in before the daily (its puzzles switch the mode): back to it on the home screen */
 let dailyMixFrom: Mode | null = null;
 const dailyBack = () => home();
 /** a daily puzzle that counts with a bonus (not drawn on this device) */
 const dailyServed = (id: string) => !dailyLocal && !dailyLocalIds.has(id);
 /** a mode's logo on its own colour, small (any size: the CSS around it sets it) */
 export function tinyArt(m: Mode): HTMLElement { const a = modeArt(m); a.classList.add('tiny-art', 'ms-' + m); return a; }
-/** Daily: this mode's, or the mix of all modes */
-function dailyAsk() {
-  const m = curMode(), chip = () => h('span', { class: 'dp-bonus' }, t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));
-  const pick = (kind: 'mode' | 'mix') => { box.remove(); void daily(undefined, kind); };
-  const big = tinyArt(m); big.classList.add('dp-art');
-  const box = h('div', { class: 'modal' }, h('div', { class: 'card daily-ask' },
-    h('h2', {}, t('daily')),
-    h('button', { class: 'daily-pick ms-' + m, onClick: () => pick('mode') }, big,
-      h('span', { class: 'dp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t('dailyModeHelp')), chip()), h('span', { class: 'dp-go' }, '›')),
-    h('button', { class: 'daily-pick dp-mix', onClick: () => pick('mix') }, h('span', { class: 'mix-art' }, ...MODES.map(tinyArt)),
-      h('span', { class: 'dp-text' }, h('b', {}, t('dailyMix')), h('small', {}, t('dailyMixHelp')), chip()), h('span', { class: 'dp-go' }, '›')),
-    h('button', { class: 'btn ghost dp-back', onClick: () => box.remove() }, t('back'))));
-  document.body.append(box);
-  Gamepads.modal(box, () => box.remove(), box.querySelector('.daily-pick') as HTMLElement);
-  (box.querySelector('.daily-pick') as HTMLElement)?.focus();
-}
 
 /** the calendar: an earlier day's daily puzzles */
 function dailyCalendar() {

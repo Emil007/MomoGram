@@ -134,7 +134,7 @@ function dailyPar(string $hard, int $i, int $area, bool $torus): ?float {
   $v = 0.095 * max(1, $filled) ** 1.0 * max(1, $area - $filled) ** 0.18 * max(1, $passes) ** 1.6 * ($logic ? 1 : 2.35) * ($torus ? 1.3 : 1);
   return round(max(5, $v), 1);
 }
-function dailyDraw(string $dataDir, string $date, array $modes): array {
+function dailyDraw(string $dataDir, string $date, array $modes, bool $mix = false): array {
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
   $packs = [];                  // number → [pack id, title, importer's letters]
   $where = [];                  // puzzle number → pack << 40 | level << 20 | place
@@ -195,6 +195,39 @@ function dailyDraw(string $dataDir, string $date, array $modes): array {
       }
     }
     unset($pk);
+  }
+  // one daily puzzle as sent: where it is, its size, the game's name, its par time
+  $entry = function (int $i, string $m) use ($where, $packs, $levels, $dims, $hard): array {
+    $pi = $where[$i] >> 40; $li = ($where[$i] >> 20) & 0xfffff; $zi = $where[$i] & 0xfffff;
+    $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
+    if ($m === 'color' && $packs[$pi][2]) $e['sure'] = true;
+    $par = dailyPar($hard, $i, $e['w'] * $e['h'], $m === 'torus');
+    if ($par !== null) $e['par'] = $par;
+    return $e;
+  };
+  if ($mix) {
+    // the daily (the same in every mode): per size one puzzle of every mode, from the puzzles that mode plays, no
+    // picture twice that day. Colour: a picture the importer checked; a pack from an older app has none checked, then
+    // up to four candidates and the app keeps the first that has one solution
+    mt_srand(crc32("momogram-daily-mix-$date"));
+    $seen = []; $sizes = [];
+    foreach ([5, 10, 15, 0] as $b) {
+      $pick = [];
+      foreach ($modes as $m) {
+        $list = $pool[$m][$b]; $got = null; $maybe = [];
+        for ($tries = 0; $tries < 4000 && $list && !$got; $tries++) {
+          $k = mt_rand(0, count($list) - 1);
+          $i = $list[$k]; $list[$k] = $list[count($list) - 1]; array_pop($list);
+          if (isset($seen[substr($prints, $i * 16, 16)])) continue;
+          $e = $entry($i, $m);
+          if ($m === 'color' && empty($e['sure'])) { if (count($maybe) < 4) $maybe[] = [$i, $e]; continue; }
+          $got = [$i, $e];
+        }
+        foreach ($got ? [$got] : $maybe as [$i, $e]) { $seen[substr($prints, $i * 16, 16)] = true; $pick[] = ['mode' => $m] + $e; }
+      }
+      $sizes[] = ['size' => $b, 'puzzles' => $pick];
+    }
+    return ['date' => $date, 'mix' => true, 'sizes' => $sizes];
   }
   $res = [];
   foreach ($modes as $m) {
@@ -681,6 +714,19 @@ switch ($a) {
     // all=1: every mode's draw in one answer (one file per date, fetched by the app at its start). mode=…: one mode
     // (older versions of the app)
     $all = !empty($_GET['all']);
+    // mix=1: the daily of MomoGram 0.67.1 and later, the same in every mode: per size one puzzle of every mode
+    if (!empty($_GET['mix'])) {
+      if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
+      $f = "$dataDir/daily/$date-mix.json";
+      if (is_file($f)) { header('Content-Type: application/json'); readfile($f); exit; }
+      out(fileLock("$dataDir/daily/.lock", function () use ($dataDir, $date, $f) {
+        if (is_file($f)) return json_decode((string)file_get_contents($f), true);
+        $o = dailyDraw($dataDir, $date, MODES, true);
+        // a date in the past or today is fixed; tomorrow's may still change with new packs
+        if ($date <= gmdate('Y-m-d')) putAtomic($f, json_encode($o, JSON_UNESCAPED_UNICODE));
+        return $o;
+      }));
+    }
     $mode = in_array($_GET['mode'] ?? '', MODES, true) ? (string)$_GET['mode'] : 'normal';
     if (!is_dir("$dataDir/daily")) @mkdir("$dataDir/daily", 0770, true);
     $fileOf = fn(string $m) => "$dataDir/daily/$date" . ($m === 'normal' ? '' : "-$m") . '.json';

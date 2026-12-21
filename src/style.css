@@ -1171,31 +1171,7 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .mode-art.tiny-art { display: grid; place-items: center; background: var(--ms, var(--ink)); border-radius: 22%; overflow: hidden; }
 .mode-art.tiny-art.ms-zebra { background: #1d1d1d; }
 .mode-art.tiny-art svg { width: 88%; height: 88%; }
-/* Daily: this mode's or the mix — two cards like the mode picker's */
-.daily-ask { display: grid; gap: .75rem; width: min(26rem, 92vw); }
-.daily-ask h2 { margin: 0 0 .1rem; }
-.daily-pick { position: relative; display: flex; align-items: center; gap: .9rem; width: 100%; padding: .85rem .9rem; min-height: 6rem;
-  font: inherit; color: #fff; text-align: left; cursor: pointer; background: var(--ms, #2b3440);
-  border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 4px 0 var(--line); text-shadow: 0 1px 2px rgba(0,0,0,.55);
-  transition: transform .12s, box-shadow .12s, filter .12s; overflow: hidden; }
-.daily-pick::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%, rgba(0,0,0,.12)); }
-.daily-pick:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 5px 0 var(--line); }
-.daily-pick:active { transform: translateY(4px); box-shadow: none; }
-.daily-pick:focus-visible { outline: 3px solid var(--accent2, #ffd21a); outline-offset: 2px; }
-.daily-pick.ms-zebra { background: #1d1d1d; }
-.daily-pick.dp-mix { background: linear-gradient(#f09a3e, #d9740c 55%, #a95508); }
-.daily-pick .dp-art { width: 64px; height: 64px; flex: none; border: 3px solid rgba(255,255,255,.85); border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
-.daily-pick .mix-art { display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; flex: none; padding: 4px; background: rgba(0,0,0,.22); border-radius: 12px; }
-.daily-pick .mix-art .mode-art { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 1px 0 rgba(0,0,0,.35); }
-.daily-pick .dp-text { display: grid; gap: .2rem; flex: 1; min-width: 0; }
-.daily-pick .dp-text b { font-size: 1.25rem; font-weight: 900; line-height: 1.1; }
-.daily-pick .dp-text small { font-size: .82rem; font-weight: 700; opacity: .92; line-height: 1.25; }
-.daily-pick .dp-bonus { justify-self: start; margin-top: .15rem; padding: .05rem .5rem; font-size: .72rem; font-weight: 900; text-shadow: none;
-  color: #6a3a00; background: #ffe08a; border: 2px solid var(--line); border-radius: .7rem; }
-.daily-pick .dp-go { flex: none; font-size: 2rem; font-weight: 900; opacity: .8; }
-.daily-ask .dp-back { justify-self: center; }
-/* a daily mix puzzle's mode */
+/* a daily puzzle's mode */
 .puzzle .tile-mode { position: absolute; bottom: 3px; right: 3px; width: 18px; height: 18px; border-radius: 5px; pointer-events: none; }
 /* high scores: total points of all modes, or PixELO of one mode */
 .sc-tabs { display: inline-flex; padding: 3px; gap: 3px; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 3px 0 var(--line); }
