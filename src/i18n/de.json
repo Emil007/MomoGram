@@ -623,5 +623,8 @@
  "modeSolveIn": "In anderem Modus lösen",
  "modeNotHere": "Dieses Rätsel gibt es in diesem Modus nicht",
  "modeOthers": "in {n} weiteren Modi",
- "modeOnlyThis": "Dieses Rätsel gibt es nur in diesem Modus"
+ "modeOnlyThis": "Dieses Rätsel gibt es nur in diesem Modus",
+ "dailyMix": "Tages-Mix",
+ "dailyMixHelp": "10 Rätsel je Größe – eines aus jedem Modus",
+ "dailyModeHelp": "5 Rätsel je Größe, alle in deinem Modus"
 }

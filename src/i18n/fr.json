@@ -623,5 +623,8 @@
  "modeSolveIn": "Jouer dans un autre mode",
  "modeNotHere": "Cette grille n'existe pas dans ce mode",
  "modeOthers": "dans {n} autres modes",
- "modeOnlyThis": "Cette grille n'existe que dans ce mode"
+ "modeOnlyThis": "Cette grille n'existe que dans ce mode",
+ "dailyMix": "Mix du jour",
+ "dailyMixHelp": "10 grilles par taille – une de chaque mode",
+ "dailyModeHelp": "5 grilles par taille, toutes dans ton mode"
 }

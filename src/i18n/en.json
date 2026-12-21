@@ -623,5 +623,8 @@
  "modeSolveIn": "Play in another mode",
  "modeNotHere": "This puzzle isn't in this mode",
  "modeOthers": "in {n} more modes",
- "modeOnlyThis": "This puzzle is only in this mode"
+ "modeOnlyThis": "This puzzle is only in this mode",
+ "dailyMix": "Daily mix",
+ "dailyMixHelp": "10 puzzles per size – one from every mode",
+ "dailyModeHelp": "5 puzzles per size, all in your mode"
 }
