@@ -626,5 +626,6 @@
  "modeOnlyThis": "Cette grille n'existe que dans ce mode",
  "dailyMix": "Mix du jour",
  "dailyMixHelp": "10 grilles par taille – une de chaque mode",
- "dailyModeHelp": "5 grilles par taille, toutes dans ton mode"
+ "dailyModeHelp": "5 grilles par taille, toutes dans ton mode",
+ "scoreTotal": "Points au total"
 }

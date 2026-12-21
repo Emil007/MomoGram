@@ -1197,3 +1197,14 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 .daily-ask .dp-back { justify-self: center; }
 /* a daily mix puzzle's mode */
 .puzzle .tile-mode { position: absolute; bottom: 3px; right: 3px; width: 18px; height: 18px; border-radius: 5px; pointer-events: none; }
+/* high scores: total points of all modes, or PixELO of one mode */
+.sc-tabs { display: inline-flex; padding: 3px; gap: 3px; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 3px 0 var(--line); }
+.sc-tab { font: inherit; font-weight: 900; font-size: .95rem; padding: .45rem .9rem; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+.sc-tab.on { background: var(--accent); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+/* solved per mode: ten small logos with their counts */
+.ranking .rank-modes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; padding: .35rem 0 .1rem 2.2rem; max-width: 26rem; }
+.ranking .rank-modes .rm { display: grid; justify-items: center; gap: 1px; }
+.ranking .rank-modes .mode-art { width: 20px; height: 20px; border-radius: 6px; }
+.ranking .rank-modes b { font-size: .72rem; font-weight: 900; line-height: 1; color: var(--ink); }
+.ranking .rank-modes .rm.none { opacity: .3; filter: grayscale(.8); }
+.ranking .rank-modes .rm.cur .mode-art { outline: 2px solid var(--accent2, #ffd21a); outline-offset: 1px; }

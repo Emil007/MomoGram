@@ -2020,7 +2020,7 @@ const dailyBack = () => home();
 /** a daily puzzle that counts with a bonus (not drawn on this device) */
 const dailyServed = (id: string) => !dailyLocal && !dailyLocalIds.has(id);
 /** a mode's logo on its own colour, small (any size: the CSS around it sets it) */
-function tinyArt(m: Mode): HTMLElement { const a = modeArt(m); a.classList.add('tiny-art', 'ms-' + m); return a; }
+export function tinyArt(m: Mode): HTMLElement { const a = modeArt(m); a.classList.add('tiny-art', 'ms-' + m); return a; }
 /** Daily: this mode's, or the mix of all modes */
 function dailyAsk() {
   const m = curMode(), chip = () => h('span', { class: 'dp-bonus' }, t('bonusOffer', { n: Math.round(DAILY_BONUS * 100) }));

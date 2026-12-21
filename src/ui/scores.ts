@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Medal, Mode, activeProfile, bonusTotal, getProgress, localStats, practiceBests, settings } from '../store';
 import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
-import { PlayRules, RULES_OF, curMode, h, header, home, medalEl, modePickButton, rulesName, screen, setMode, setRoute } from '../app';
+import { MODES, PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeLabel, modePickButton, rulesName, screen, setMode, setRoute, tinyArt } from '../app';
 import { playerScreen } from './player';
 
 /**
@@ -65,7 +65,7 @@ export function strictestTime(p: { best?: number; times?: Partial<Record<string,
  * Everyone on the server (up to 10 players), for the mode that is on (normal and Mega are two games): ranked by
  * points, PixELO or puzzles solved; medals; and per game.
  */
-let scoreSort: 'elo' | 'points' = 'elo';
+let scoreSort: 'total' | 'elo' = 'total';
 /**
  * High scores: a ranking (PixELO or points) for Normal or Mega, then one card per player with everything at a
  * glance (PixELO and peak, points, solved, medals, this week, records); a card opens that player's games.
@@ -84,29 +84,45 @@ export async function scoresScreen() {
     body.replaceChildren();
     const me = Sync.account()?.name;
     type Row = Sync.ScoreStats & { name: string };
-    const of = (u: NonNullable<typeof sc>['users'][0]): Row => ({ name: u.name, ...(u.modes?.[mode] ?? (mode === 'normal' ? u : { solved: 0, medals: {}, packs: {}, time: 0 })) });
-    let users: Row[] = sc ? sc.users.map(of) : [];
-    // this profile's own numbers come from this device: they may be newer than the server's
-    const mine: Row = { ...(users.find(u => u.name === me) ?? { medals: {}, packs: {}, time: 0 }), ...localStats(mode), name: me ?? activeProfile().name };
-    users = [...users.filter(u => u.name !== mine.name), mine];
-    // the daily bonus of this mode's puzzles, shown with the points (not with PixELO)
-    const bonusOf = (name: string) => scoreSort !== 'points' ? 0 : name === mine.name ? bonusTotal(mode) : (sc?.users.find(x => x.name === name)?.modes?.[mode] as { bonus?: number } | undefined)?.bonus ?? 0;
+    const total = scoreSort === 'total';
+    const empty = (): Sync.ScoreStats => ({ solved: 0, medals: {}, packs: {}, time: 0 });
+    const statsOf = (u: NonNullable<typeof sc>['users'][0], m: Mode): Sync.ScoreStats => u.modes?.[m] ?? (m === 'normal' ? u : empty());
+    // everything a player has, per mode (the profile's own from this device: it may be newer than the server's)
+    const meName = me ?? activeProfile().name;
+    const perMode = new Map<string, Partial<Record<Mode, Sync.ScoreStats>>>();
+    for (const u of sc?.users ?? []) if (u.name !== meName) perMode.set(u.name, Object.fromEntries(MODES.map(m => [m, statsOf(u, m)])));
+    perMode.set(meName, Object.fromEntries(MODES.map(m => [m, { ...(sc?.users.find(u => u.name === meName) ? statsOf(sc.users.find(u => u.name === meName)!, m) : empty()), ...localStats(m) }])));
+    /** all modes together: points (with the daily bonus), solved, medals, this week, records */
+    const sumOf = (name: string): Row => {
+      const ms = Object.values(perMode.get(name) ?? {}), medals: Record<string, number> = {};
+      for (const x of ms) for (const [k, n] of Object.entries(x.medals ?? {})) medals[k] = (medals[k] ?? 0) + (n ?? 0);
+      const bonus = name === meName ? bonusTotal() : sc?.users.find(x => x.name === name)?.bonus ?? 0;
+      const add = (f: (x: Sync.ScoreStats) => number | undefined) => ms.reduce((a, x) => a + (f(x) ?? 0), 0);
+      return { name, solved: add(x => x.solved), week: add(x => x.week), records: add(x => x.records), medals, packs: {}, time: add(x => x.time), points: add(x => x.points) + bonus };
+    };
+    let users: Row[] = [...perMode.keys()].map(n => total ? sumOf(n) : { name: n, ...(perMode.get(n)![mode] ?? empty()) });
+    const mine = users.find(u => u.name === meName)!;
+    // the daily bonus in the total (how much of it)
+    const bonusOf = (name: string) => !total ? 0 : name === meName ? bonusTotal() : sc?.users.find(x => x.name === name)?.bonus ?? 0;
     const elo = (u: Row) => (u.rated ? u.elo ?? 1000 : -1);
-    const key = (u: Row) => scoreSort === 'points' ? [u.points ?? 0, u.solved] : [elo(u), u.rated ?? 0, u.points ?? 0];
+    const key = (u: Row) => total ? [u.points ?? 0, u.solved] : [elo(u), u.rated ?? 0, u.points ?? 0];
     users.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
 
     // one list, sorted by PixELO or points: a switch, not two pages
-    const sortName = (v: 'elo' | 'points') => (v === 'elo' ? 'PixELO' : t('pointsTab'));
+    // total points of all modes, or PixELO (each mode its own)
+    const tab = (v: 'total' | 'elo', label: string) => h('button', { class: 'sc-tab' + (scoreSort === v ? ' on' : ''), 'aria-pressed': String(scoreSort === v), onClick: () => { scoreSort = v; draw(); } }, label);
     body.append(h('div', { class: 'score-switches' },
-      modePickButton(mode, next => { setMode(next); draw(); }),
-      h('button', { class: 'btn sort-switch', title: t('sortBy'), onClick: () => { scoreSort = scoreSort === 'elo' ? 'points' : 'elo'; draw(); } },
-        h('small', {}, t('sortBy')), h('b', {}, sortName(scoreSort)), h('span', { class: 'sw-icon', 'aria-hidden': 'true' }, '⇅'))));
+      h('div', { class: 'sc-tabs' }, tab('total', t('scoreTotal')), tab('elo', 'PixELO')),
+      total ? null : modePickButton(mode, next => { setMode(next); draw(); })));
     if (!users.some(u => u.solved)) { body.append(h('p', { class: 'fine' }, t('noScores'))); if (note) body.append(h('p', { class: 'fine' }, note)); return; }
 
-    const main = (u: Row) => scoreSort === 'points' ? String(u.points ?? 0) : u.rated ? String(u.elo) + (u.rated < 15 ? '?' : '') : '–';
-    const other = (u: Row) => scoreSort === 'points'
-      ? (u.rated ? 'PixELO ' + u.elo + (u.rated < 15 ? '?' : '') : '')
-      : String(u.points ?? 0) + ' ' + t('pointsShort');
+    const main = (u: Row) => total ? String(u.points ?? 0) : u.rated ? String(u.elo) + (u.rated < 15 ? '?' : '') : '–';
+    const other = (u: Row) => total ? '' : String(u.points ?? 0) + ' ' + t('pointsShort');
+    /** solved per mode: the ten logos with their counts (the mode of the list, PixELO: ringed) */
+    const modeStrip = (name: string) => h('div', { class: 'rank-modes' }, ...MODES.map(m => {
+      const n = perMode.get(name)?.[m]?.solved ?? 0;
+      return h('span', { class: 'rm' + (n ? '' : ' none') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${n}` }, tinyArt(m), h('b', {}, String(n)));
+    }));
     const medalCount = (m: Medal, n: number | undefined) => h('span', { class: 'mcount' + (n ? '' : ' none') }, medalEl(m, false), String(n ?? 0));
     // the same number shown (PixELO or points): the same place, like the puzzle rankings
     const place: number[] = [];
@@ -116,7 +132,7 @@ export async function scoresScreen() {
       h('button', { class: 'rank-line' },
         h('span', { class: 'rank' }, place[k] <= 3 ? ['🥇', '🥈', '🥉'][place[k] - 1] : String(place[k])),
         h('b', { class: 'who-name' }, u.name),
-        h('b', { class: 'num' }, main(u), h('small', {}, scoreSort === 'points' ? ' ' + t('pointsShort') : ''))),
+        h('b', { class: 'num' }, main(u), h('small', {}, total ? ' ' + t('pointsShort') : ''))),
       h('div', { class: 'rank-sub' },
         other(u) ? h('span', {}, other(u)) : null,
         h('span', {}, t('solvedTab') + ' ' + u.solved),
@@ -124,6 +140,7 @@ export async function scoresScreen() {
         u.records ? h('span', {}, t('recordsN', { n: u.records })) : null,
         // the daily bonus account (apart from the mode's points, only in the player's total)
         bonusOf(u.name) ? h('span', { class: 'bonus-chip', title: t('dailyBonusHelp') }, t('bonusLine', { n: bonusOf(u.name) })) : null),
+      modeStrip(u.name),
       h('div', { class: 'rank-medals' },
         medalCount('platinum', u.medals.platinum), medalCount('gold', u.medals.gold), medalCount('silver', u.medals.silver), medalCount('bronze', u.medals.bronze)))));
     body.append(ranking);
