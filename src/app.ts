@@ -2158,8 +2158,11 @@ function play(pack: Pack, lv: PackLevel, index: number, back: () => void, restor
   // a board without a single filled cell is no puzzle (a stand-in): it would count as solved at once
   if (!lv.puzzles[index]?.rows.some(r => r.includes('#'))) { void message(t('dailyGone', { name: pickAny(pack.title, lang()) })); return; }
   if (settings.packColors && settings.designPack === RANDOM_DESIGN) {
+    // a board left earlier goes on in the design it was rolled with (still there); a new one rolls
+    const kept = fresh ? null : (restore ?? getBoard(pack.id, lv.id, lv.puzzles[index].id)?.state) as { design?: string } | null | undefined;
+    const keptDesign = typeof kept?.design === 'string' ? designOf(kept.design) : null;
     const gs = designGroups();
-    rolled = gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
+    rolled = keptDesign ? { pack: pack.id, design: keptDesign } : gs.length ? { pack: pack.id, design: gs[Math.floor(Math.random() * gs.length)].design } : null;
     if (rolled && !ctx.pcks.has(rolled.design.pack.id)) {
       // (a second tap while the design loads starts nothing more; leaving meanwhile starts nothing at all)
       if (rolling) return;
@@ -2516,7 +2519,9 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   /** keep the board as it is, to come back to (pause menu, or when the app is put away) */
   function keepBoard() {
     if (finished) return;
-    saveBoard({ packId: pack.id, levelId: lv.id, puzzleId: pz.id, state: { ...board.snapshot(), rules, usedHints, roulette, usedWrong, usedLazy, wrongOn: view.showWrong } as any,
+    saveBoard({ packId: pack.id, levelId: lv.id, puzzleId: pz.id, state: { ...board.snapshot(), rules, usedHints, roulette, usedWrong, usedLazy, wrongOn: view.showWrong,
+        // (design "random": the one rolled, so the board goes on in it)
+        design: settings.designPack === RANDOM_DESIGN && rolled && rolled.pack === pack.id ? designId(rolled.design) : undefined } as any,
       puzzle: pz, level: { title: lv.title, rules: lv.rules }, packTitle: pack.title });
   }
   const onHide = () => {
