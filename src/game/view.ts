@@ -285,9 +285,11 @@ export class BoardView {
   }
   /**
    * A clue colour on its stripe. Open numbers at least 5.5:1 (some games' colours don't give that on every stripe:
-   * dark olive, stone). Greyed-out (done) numbers halfway between: as far from the stripe as from the open
-   * numbers (the square root of their contrast, 1.8 to 3:1), in the done colour's own hue, so on a light and a dark
-   * stripe alike nobody mistakes one for the other.
+   * dark olive, stone, a mid blue-grey: then towards black or white, whichever gets further). Greyed-out (done)
+   * numbers on the open numbers' side of the stripe but much nearer the stripe, by lightness as the eye sees it
+   * (CIE L*): a third of the way from the stripe to the open numbers, at least 14 L* off the stripe, in the done
+   * colour's own hue. (By contrast ratios alone, done numbers on a mid-tone stripe, light green say, came out
+   * nearly as dark as the open ones.)
    */
   private ink(color: string, bg: string, done = false): string {
     const k = color + bg + done;
@@ -295,7 +297,7 @@ export class BoardView {
     if (!v) {
       if (done) {
         const open = readable(this.theme.clue, bg, 5.5);
-        v = towards(color, bg, Math.max(1.8, Math.min(3, Math.sqrt(contrastOf(open, bg)))));
+        v = doneInk(color, open, bg);
       } else v = readable(color, bg, 5.5);
       this.inkCache.set(k, v);
     }
@@ -1211,22 +1213,39 @@ const hex = (c: [number, number, number]) => '#' + c.map(v => Math.round(Math.ma
 export function contrastOf(a: string, b: string): number { const x = rgbOf(a), y = rgbOf(b); return x && y ? contrast(x, y) : 1; }
 /** a colour moved to `target`:1 against its background: towards the background when it stands out more, away
  *  from it (to black or white) when less */
-export function towards(color: string, bg: string, target: number): string {
-  const c = rgbOf(color), b = rgbOf(bg);
+export function towards(color: string, bg: string, target: number, side?: 'dark' | 'light'): string {
+  let c = rgbOf(color);
+  const b = rgbOf(bg);
   if (!c || !b) return color;
+  // on the wrong side of the background (a light done colour where the open numbers are dark): start from the
+  // background, so the colour keeps its hue but ends up on the given side
+  if (side && (side === 'dark') !== (lum(c) < lum(b))) c = b;
   const now = contrast(c, b);
-  if (Math.abs(now - target) < 0.1) return color;
-  const to: [number, number, number] = now > target ? b : lum(b) > 0.35 ? [0, 0, 0] : [255, 255, 255];
+  if (Math.abs(now - target) < 0.1) return hex(c);
+  const to: [number, number, number] = now > target ? b : (side ? side === 'dark' : lum(b) > 0.179) ? [0, 0, 0] : [255, 255, 255];
   for (let t = 0.025; t <= 1.001; t += 0.025) {
     const m = c.map((v, i) => v + (to[i] - v) * t) as [number, number, number];
     if (now > target ? contrast(m, b) <= target : contrast(m, b) >= target) return hex(m);
   }
   return hex(to);
 }
+/** CIE lightness (0 black, 100 white) of a relative luminance, and back */
+const lstar = (y: number) => (y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y);
+const unL = (l: number) => (l > 8 ? ((l + 16) / 116) ** 3 : l / 903.3);
+/** a done clue's ink: see View.ink */
+export function doneInk(color: string, open: string, bg: string): string {
+  const o = rgbOf(open), b = rgbOf(bg), c = rgbOf(color);
+  if (!o || !b || !c) return color;
+  const lb = lstar(lum(b)), lo = lstar(lum(o)), dir = lo < lb ? -1 : 1;
+  const want = Math.max(0, Math.min(100, lb + dir * Math.max(14, Math.abs(lb - lo) / 3))), y = unL(want);
+  const target = (Math.max(y, lum(b)) + 0.05) / (Math.min(y, lum(b)) + 0.05);
+  return towards(color, bg, target, dir < 0 ? 'dark' : 'light');
+}
 export function readable(color: string, bg: string, min: number): string {
   const c = rgbOf(color), b = rgbOf(bg);
   if (!c || !b || contrast(c, b) >= min) return color;
-  const target: [number, number, number] = lum(b) > 0.35 ? [0, 0, 0] : [255, 255, 255];
+  // (towards black or white, whichever gives more contrast on this background)
+  const target: [number, number, number] = lum(b) > 0.179 ? [0, 0, 0] : [255, 255, 255];
   for (let t = 0.05; t <= 1.001; t += 0.05) {
     const m = c.map((v, i) => v + (target[i] - v) * t) as [number, number, number];
     if (contrast(m, b) >= min) return hex(m);
