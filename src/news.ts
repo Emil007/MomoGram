@@ -1,10 +1,10 @@
 // What's new: shown once per player on the home screen after an update (the setting newsSeen is synced, so a
 // player sees it on one device only). Keep the last three updates here, newest first; older ones are dropped,
-// there is no archive. English and German; other languages show the English text.
+// there is no archive. In the app's six languages (older entries: English and German, the others show the English text).
 import type { Lang } from './packs/format';
 
 export interface News {
-  v: string; en: string[]; de: string[];
+  v: string; en: string[]; de: string[]; fr?: string[]; it?: string[]; es?: string[]; ja?: string[];
   /** a button in the message: 'record' turns on the play recordings (shown only when logged in and still off);
    *  'torus' switches to Torus mode */
   action?: 'record' | 'torus';
@@ -12,20 +12,60 @@ export interface News {
 
 export const NEWS: News[] = [
   {
-    v: '0.67.0',
+    v: '0.68.0',
     en: [
-      'Daily nonogram: one for all modes – 10 puzzles per size, one from every mode.',
-      'Rainbow: solve all daily puzzles of a size on the same day for a bonus – the bigger, the more.',
-      'Mode of the week: 25 % more points, marked in the mode list. Modes you haven\'t played yet are marked New.',
-      'High scores: points count across all modes, PixELO stays per mode.',
-      'Each puzzle\'s start screen explains its mode in two sentences (always in the daily).',
+      "Daily: one for everybody – 10 puzzles per size, one from every mode.",
+      "Rainbow: solve all daily puzzles of a size on the same day for extra points.",
+      "Mode of the week: 25 % more points. Also new: “Random mode” under Random.",
+      "High scores: points count across all modes, PixELO stays per mode.",
+      "You see the mode before you start and at the top while playing. Tap it there for its rules.",
+      "In Zebra, Joker, Duo, Shuffle and Enigma, finished numbers grey out one by one.",
+      "Bug fixes.",
     ],
     de: [
-      'Nonogramm des Tages: eines für alle Modi – 10 Rätsel pro Größe, eines aus jedem Modus.',
-      'Regenbogen: Alle Daily-Rätsel einer Größe am selben Tag lösen – Bonus, je größer, desto mehr.',
-      'Modus der Woche: 25 % mehr Punkte, markiert in der Modusauswahl. Noch nicht gespielte Modi sind mit Neu markiert.',
-      'Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.',
-      'Der Startbildschirm eines Rätsels erklärt seinen Modus in zwei Sätzen (im Daily immer).',
+      "Daily: ein gemeinsames für alle – 10 Rätsel pro Größe, eines aus jedem Modus.",
+      "Regenbogen: Alle Daily-Rätsel einer Größe am selben Tag lösen gibt Extra-Punkte.",
+      "Modus der Woche: 25 % mehr Punkte. Neu ist auch „Zufälliger Modus“ unter Zufall.",
+      "Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.",
+      "Vor dem Start und oben im Spiel siehst du den Modus. Im Spiel erklärt ihn ein Tipp darauf.",
+      "In Zebra, Joker, Duo, Shuffle und Enigma werden fertige Zahlen einzeln grau.",
+      "Bugfixes.",
+    ],
+    fr: [
+      "Quotidien : le même pour tous – 10 grilles par taille, une de chaque mode.",
+      "Arc-en-ciel : résous toutes les grilles du jour d'une taille le même jour pour des points en plus.",
+      "Mode de la semaine : 25 % de points en plus. Nouveau aussi : « Mode au hasard » pour les grilles au hasard.",
+      "Meilleurs scores : les points comptent pour tous les modes, le PixELO reste par mode.",
+      "Tu vois le mode avant de commencer et en haut pendant le jeu. Touche-le là pour voir ses règles.",
+      "En Zebra, Joker, Duo, Shuffle et Enigma, les nombres terminés se grisent un par un.",
+      "Corrections de bugs.",
+    ],
+    it: [
+      "Giornaliero: uno per tutti – 10 puzzle per dimensione, uno di ogni modalità.",
+      "Arcobaleno: risolvi nello stesso giorno tutti i puzzle giornalieri di una dimensione per punti extra.",
+      "Modalità della settimana: 25 % di punti in più. Nuova anche la «Modalità a caso» per i puzzle casuali.",
+      "Classifiche: i punti contano per tutte le modalità, il PixELO resta per modalità.",
+      "Vedi la modalità prima di iniziare e in alto mentre giochi. Toccala lì per le regole.",
+      "In Zebra, Joker, Duo, Shuffle ed Enigma i numeri completati diventano grigi uno a uno.",
+      "Correzioni di bug.",
+    ],
+    es: [
+      "Diario: uno para todos – 10 puzles por tamaño, uno de cada modo.",
+      "Arcoíris: resuelve el mismo día todos los puzles diarios de un tamaño y ganas puntos extra.",
+      "Modo de la semana: 25 % más de puntos. También nuevo: «Modo al azar» para los puzles al azar.",
+      "Récords: los puntos cuentan en todos los modos, el PixELO sigue por modo.",
+      "Ves el modo antes de empezar y arriba mientras juegas. Tócalo ahí para ver sus reglas.",
+      "En Zebra, Joker, Duo, Shuffle y Enigma, los números terminados se ponen grises uno a uno.",
+      "Corrección de errores.",
+    ],
+    ja: [
+      "デイリー：全員共通になりました。サイズごとに10問、各モードから1問ずつ。",
+      "レインボー：同じ日に1つのサイズのデイリーを全部解くと追加ポイント。",
+      "今週のモード：ポイント25%増し。ランダムには「ランダムモード」も追加。",
+      "ランキング：ポイントは全モードの合計、PixELOはモードごとのまま。",
+      "モードは開始前とプレイ中の上部に表示されます。プレイ中はタップすると説明が出ます。",
+      "Zebra、Joker、Duo、Shuffle、Enigmaで、終わった数字が1つずつ灰色になります。",
+      "バグ修正。",
     ],
   },
   {
@@ -56,4 +96,4 @@ export const NEWS: News[] = [
 export function unseenNews(seen: string | undefined, newer: (a: string, b: string) => boolean): News[] {
   return NEWS.filter(n => !seen || newer(n.v, seen));
 }
-export const newsText = (n: News, l: Lang | string) => (l === 'de' ? n.de : n.en);
+export const newsText = (n: News, l: Lang | string): string[] => ({ de: n.de, fr: n.fr, it: n.it, es: n.es, ja: n.ja } as Record<string, string[] | undefined>)[l] ?? n.en;
