@@ -142,6 +142,7 @@ Your line lights up into its numbers, a counter shows how long the block you're 
 ## Points and PixELO
 
 - **Points** show how much you have solved, in all modes together. Harder puzzles, better medals and faster times give more. Each puzzle counts once, with its best result, so points only go up.
+- **All modes medal**: solve a puzzle in every mode it comes in. Its start screen shows how far you are (7/10) and which modes are still open.
 - **PixELO** shows how good you are, like the rating in chess, separately for each mode. It goes up when your first solve of a puzzle is faster than expected for your rating, and down when it's slower. Everyone starts at 500.
 - **Bonus points** come on top:
   - *Daily:* a daily puzzle solved on its day earns half its points again.

@@ -38,6 +38,7 @@ import { puzzleLevel } from './game/difficulty';
 import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle, Technique } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
+import { modesChip } from './ui/allmodes';
 import { NEWS, newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
 import { libEdit, toggleLibEdit, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
@@ -522,9 +523,9 @@ export function modeSwitchButton(m: Mode, onPick: (next: Mode) => void): HTMLEle
     modeIcon(), h('span', { class: 'ms-name' }, modeLabel(m)));
 }
 /** points and best lists: the mode shown, a tap opens the picker (looks like a choice, not like the home switch) */
-export function modePickButton(m: Mode, onPick: (next: Mode) => void, only?: Mode[], title = t('modePick')): HTMLElement {
+export function modePickButton(m: Mode, onPick: (next: Mode) => void, only?: Mode[], title = t('modePick'), done?: Map<Mode, Medal | ''>): HTMLElement {
   const b: HTMLElement = h('button', { class: 'mode-choose ms-' + m, title, 'aria-label': modeLabel(m) + ' · ' + title, 'aria-haspopup': 'dialog',
-    onClick: () => modeRing(b, m, onPick, only, title) },
+    onClick: () => modeRing(b, m, onPick, only, title, done) },
     modeArt(m), h('span', { class: 'ms-name' }, modeLabel(m)), h('span', { class: 'mc-caret', 'aria-hidden': 'true' }, '▾'));
   return b;
 }
@@ -554,8 +555,8 @@ export const modeArt = (m: Mode) => { const s = document.createElement('span'); 
  * is about. The cards come out of where it was opened.
  */
 /** the mode picker, always all ten in their places; `only`: the others are greyed out (a puzzle's start screen:
- *  the modes the puzzle is in) */
-export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void, only?: Mode[], title = t('modePick')) {
+ *  the modes the puzzle is in); `done`: the modes that puzzle is solved in, with their medal (ticked) */
+export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => void, only?: Mode[], title = t('modePick'), done?: Map<Mode, Medal | ''>) {
   const shown = MODES;
   const off = (m: Mode) => !!only && !only.includes(m);
   const r = anchor.getBoundingClientRect();
@@ -567,12 +568,13 @@ export function modeRing(anchor: HTMLElement, cur: Mode, onPick: (m: Mode) => vo
   const card = (m: Mode) => h('button', { class: 'mp-card ms-' + m + (m === cur ? ' cur' : '') + (off(m) ? ' off' : ''), style: `--i:${n++}`, 'aria-pressed': String(m === cur),
     disabled: off(m) ? true : undefined, title: off(m) ? t('modeNotHere') : undefined,
     onClick: (e: Event) => { e.stopPropagation(); if (!off(m)) pick(m); } },
-    modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null,
+    modeArt(m), h('span', { class: 'mp-text' }, h('b', {}, modeLabel(m)), h('small', {}, t(m + 'Short'))), done ? (done.has(m) ? h('span', { class: 'mp-done', title: t('solvedTab') }, done.get(m) ? medalEl(done.get(m) as Medal) : null, '✓') : null)
+      : m === cur ? h('span', { class: 'mp-cur', 'aria-hidden': 'true' }, '✓') : null,
     // never solved in it: new; the mode of the week: its bonus
-    m === weekMode() ? h('span', { class: 'mp-week', title: t('weekModeHelp') }, '+' + Math.round(WEEK_BONUS * 100) + ' %') : m !== 'normal' && !solvedIn.get(m) ? h('span', { class: 'mp-new' }, t('modeNew')) : null);
+    m === weekMode() ? h('span', { class: 'mp-week', title: t('weekModeHelp') }, '+' + Math.round(WEEK_BONUS * 100) + ' %') : !done && m !== 'normal' && !solvedIn.get(m) ? h('span', { class: 'mp-new' }, t('modeNew')) : null);
   const sheet = h('div', { class: 'mp-sheet', role: 'dialog', 'aria-label': title, onClick: (e: Event) => e.stopPropagation(),
     style: `--ox:${r.left + r.width / 2}px;--oy:${r.top + r.height / 2}px` },
-    h('div', { class: 'mp-head' }, h('h2', {}, title), h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
+    h('div', { class: 'mp-head' }, h('h2', {}, title), done && only && only.length > 1 ? modesChip(done.size, only.length) : null, h('button', { class: 'btn ghost mp-close', 'aria-label': t('back'), onClick: close }, '✕')),
     h('div', { class: 'mp-grid' }, ...shown.map(card)));
   const wrap = h('div', { class: 'mode-pick', onClick: close }, sheet);
   const cards = [...sheet.querySelectorAll<HTMLElement>('.mp-card:not(.off)')];
@@ -1050,6 +1052,8 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
   const modes = modesOfPuzzle(base[0], base[1]);
   if (!modes.length) return null;
   const cur = curMode();
+  const done = new Map<Mode, Medal | ''>();
+  for (const m of modes) { const p = getProgress(base[0], base[1] + modeSuffix(m)); if (p.cleared) done.set(m, p.medal ?? ''); }
   const btn = modePickButton(cur, m => {
     playIn(m);
     const want = base[1] + modeSuffix(m), origin = `${base[0]}/${want}`;
@@ -1058,15 +1062,15 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
       if (k >= 0) { puzzleStart(p, l, k, () => packLevels(p)); if (m === 'torus') enterTorus(); else if (m !== 'normal') offerTutorial(m); return; }
     }
     home();
-  }, modes, t('modeSolveIn'));
+  }, modes, t('modeSolveIn'), done);
   btn.classList.add('pstart-modes');
-  // how many other modes have this picture (none: the button stays, greyed out, so the screen looks the same)
+  // (no other mode: the button stays, greyed out, so the screen looks the same)
   const others = modes.filter(m => m !== cur).length;
-  // just the mode's logo, small, in the corner (no name, no caret), with the count as a little badge
+  // just the mode's logo, small, in the corner (no name, no caret), with the modes solved so far as a little badge
   btn.querySelector('.ms-name')?.remove(); btn.querySelector('.mc-caret')?.remove();
-  btn.append(h('span', { class: 'pm-count', 'aria-hidden': 'true' }, '+' + others));
-  btn.setAttribute('aria-label', t('modeSolveIn') + ' · ' + t('modeOthers', { n: others }));
-  if (others) btn.title = t('modeSolveIn') + ' (' + t('modeOthers', { n: others }) + ')';
+  if (others) btn.append(modesChip(done.size, modes.length));
+  btn.setAttribute('aria-label', `${t('modeSolveIn')} · ${t('modesSolvedHelp')}: ${done.size}/${modes.length}`);
+  if (others) btn.title = t('modeSolveIn');
   if (!others) { (btn as HTMLButtonElement).disabled = true; btn.title = t('modeOnlyThis'); }
   return btn;
 }

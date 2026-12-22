@@ -622,7 +622,6 @@
  "dailyBonusOpen": "Risolto in passato: oggi dà ancora il bonus",
  "modeSolveIn": "Gioca in un'altra modalità",
  "modeNotHere": "Questo puzzle non c'è in questa modalità",
- "modeOthers": "in altre {n} modalità",
  "modeOnlyThis": "Questo puzzle c'è solo in questa modalità",
  "scoreTotal": "Punti",
  "rainbow": "Arcobaleno",
@@ -633,8 +632,6 @@
  "modeNew": "Nuovo",
  "modeTodo": "non ancora provata",
  "randomAnyMode": "Modalità a caso",
- "explorer": "Esploratore: risolto in ogni modalità",
- "explorerHelp": "Almeno un puzzle risolto in ogni modalità",
  "normalRemind": "I numeri sono i blocchi di una linea, in ordine. Tra due blocchi c'è almeno una casella vuota.",
  "colorRemind": "Ogni blocco ha un colore, indicato dal suo numero. Blocchi dello stesso colore hanno uno spazio in mezzo, colori diversi possono toccarsi.",
  "megaRemind": "Un mega-numero copre due linee e conta un gruppo unito di caselle che entra in entrambe. Gli altri numeri valgono come al solito.",
@@ -670,5 +667,8 @@
  "http.500": "Si è verificato un errore sul server (dettagli nel log PHP).",
  "http.502": "Il server web non raggiunge PHP. Di solito basta aspettare un po'.",
  "http.503": "Il server è sovraccarico o in manutenzione.",
- "http.504": "PHP ha impiegato troppo tempo sul server."
+ "http.504": "PHP ha impiegato troppo tempo sul server.",
+ "modesSolvedHelp": "In quante delle sue modalità il puzzle è risolto",
+ "allmodes": "Tutte le modalità",
+ "allModesHelp": "Risolto in tutte le modalità in cui esiste il puzzle"
 }

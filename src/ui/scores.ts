@@ -6,6 +6,7 @@ import { PRACTICE_GAMES, PracticeGame, practiceScoreText } from './practice';
 import * as Sync from '../sync';
 import { MODES, PlayRules, RULES_OF, curMode, h, header, home, medalEl, modeLabel, modePickButton, rulesName, screen, setMode, setRoute, tinyArt } from '../app';
 import { playerScreen } from './player';
+import { allModesMedal, modeTally } from './allmodes';
 
 /**
  * The three fastest players on a puzzle. Shown at once from the scores kept on the device, then redrawn when fresh
@@ -127,6 +128,8 @@ export async function scoresScreen() {
       return h('button', { class: 'rm' + (n ? '' : ' none') + (todo ? ' todo' : '') + (!total && m === mode ? ' cur' : ''), title: `${modeLabel(m)}: ${todo ? t('modeTodo') : n}`, 'aria-label': `${name} · ${modeLabel(m)}: ${n}`,
         onClick: (e: Event) => { e.stopPropagation(); playerScreen(name, m, name === meName, () => scoresScreen()); } }, tinyArt(m), h('b', {}, String(n)));
     }));
+    const fulls = new Map<string, number>();
+    const fullOf = (name: string) => { let n = fulls.get(name); if (n === undefined) fulls.set(name, n = modeTally(name, name === meName).full); return n; };
     const medalCount = (m: Medal, n: number | undefined) => h('span', { class: 'mcount' + (n ? '' : ' none') }, medalEl(m, false), String(n ?? 0));
     // the same number shown (PixELO or points): the same place, like the puzzle rankings
     const place: number[] = [];
@@ -148,6 +151,8 @@ export async function scoresScreen() {
         // the medals on the same line, to the right (ten players' cards stay short)
         h('span', { class: 'rank-medals' },
           // (only the medals the player has: a row of zeros takes the room of the numbers that matter)
+          // pictures solved in all their modes: in the total only, the other list is about one mode
+          total && fullOf(u.name) ? h('span', { class: 'mcount' }, allModesMedal(), String(fullOf(u.name))) : null,
           ...(['platinum', 'gold', 'silver', 'bronze'] as Medal[]).filter(md => u.medals[md]).map(md => medalCount(md, u.medals[md])))),
       modeStrip(u.name))));
     body.append(ranking);

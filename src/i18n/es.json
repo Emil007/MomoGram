@@ -622,7 +622,6 @@
  "dailyBonusOpen": "Resuelto antes: hoy aún da el bonus",
  "modeSolveIn": "Jugar en otro modo",
  "modeNotHere": "Este puzle no está en este modo",
- "modeOthers": "en {n} modos más",
  "modeOnlyThis": "Este puzle solo está en este modo",
  "scoreTotal": "Puntos",
  "rainbow": "Arcoíris",
@@ -633,8 +632,6 @@
  "modeNew": "Nuevo",
  "modeTodo": "aún sin probar",
  "randomAnyMode": "Modo al azar",
- "explorer": "Explorador: resuelto en todos los modos",
- "explorerHelp": "Al menos un puzle resuelto en cada modo",
  "normalRemind": "Los números son los bloques de una línea, en orden. Entre dos bloques hay al menos una casilla vacía.",
  "colorRemind": "Cada bloque tiene un color, que muestra su número. Bloques del mismo color llevan un hueco entre ellos, colores distintos pueden tocarse.",
  "megaRemind": "Un mega-número abarca dos líneas y cuenta un grupo unido de casillas que entra en ambas. Los demás números funcionan como siempre.",
@@ -670,5 +667,8 @@
  "http.500": "Ha ocurrido un error en el servidor (detalles en su registro de PHP).",
  "http.502": "El servidor web no llega a PHP. Suele bastar con esperar un poco.",
  "http.503": "El servidor está sobrecargado o en mantenimiento.",
- "http.504": "PHP ha tardado demasiado en el servidor."
+ "http.504": "PHP ha tardado demasiado en el servidor.",
+ "modesSolvedHelp": "En cuántos de sus modos está resuelto el puzle",
+ "allmodes": "Todos los modos",
+ "allModesHelp": "Resuelto en todos los modos en los que existe el puzle"
 }

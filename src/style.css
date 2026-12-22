@@ -266,6 +266,7 @@ button.logo:active { transform: scale(.98); }
 .medal.silver { background: radial-gradient(circle at 35% 30%, #ffffff, #b9c3cc 60%, #77818a); }
 .medal.gold { background: radial-gradient(circle at 35% 30%, #fff6b0, #ffc61a 60%, #c98a00); }
 .medal.platinum { background: radial-gradient(circle at 35% 30%, #ffffff, #cfe8ff 45%, #8fb3d9 70%, #e8f4ff); box-shadow: 0 0 6px #9fd0ff; }
+.medal.allmodes { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95), rgba(255,255,255,0) 45%), conic-gradient(#ff6b5e, #ffb02e, #f4e04d, #4fcf6a, #35b6f2, #a066e0, #ff6b5e); }
 .medal.big { width: auto; height: auto; border-radius: 999px; padding: .2em .9em .25em; font-weight: 900; font-size: 1.05rem; color: #1a1a1a; text-shadow: 0 1px 0 rgba(255,255,255,.6); box-shadow: 0 3px 0 var(--line); }
 .medal-row.new .medal { animation: medal .7s ease-out; }
 @keyframes medal { 0% { transform: scale(0) rotate(-30deg); } 70% { transform: scale(1.25) rotate(6deg); } 100% { transform: scale(1); } }
@@ -1193,8 +1194,10 @@ body.dark .opt-card h2, body.dark .online h2, body.dark .fastest .me, body.dark 
 /* modes a puzzle isn't in: in their place, greyed out */
 .mp-card.off { filter: grayscale(1) brightness(.75); opacity: .4; cursor: not-allowed; box-shadow: none; }
 .mode-pick.in .mp-card.off { opacity: .4; }
-.pstart-modes .pm-count { position: absolute; right: -8px; bottom: -8px; min-width: 1.5rem; padding: 0 .25rem; font-size: .8rem; font-weight: 900; line-height: 1.35rem; text-align: center;
-  background: var(--surface); color: var(--muted); border: 1.5px solid var(--line); border-radius: .6rem; }
+.pstart-corner .pstart-modes .sr-modes { position: absolute; right: -8px; bottom: -8px; margin: 0; font-size: .78rem; line-height: 1.3rem; background: var(--surface); color: var(--ink); border: 2px solid var(--line); text-shadow: none; }
+.mp-head .sr-modes { margin: 0 auto 0 .6rem; font-size: .85rem; line-height: 1.4rem; }
+.mp-done { position: absolute; top: 4px; right: 5px; display: inline-flex; align-items: center; gap: .2rem; padding: 0 .35rem; border-radius: 1rem; background: rgba(0,0,0,.45); color: #6dff9a; font-weight: 900; font-size: .85rem; line-height: 1.25rem; }
+.mp-done .medal { width: .85rem; height: .85rem; border-width: 1.5px; }
 .pstart-modes:disabled { filter: grayscale(1); opacity: .45; cursor: default; }
 /* a mode's logo on its colour, anywhere */
 .mode-art.tiny-art { display: grid; place-items: center; background: var(--ms, var(--ink)); border-radius: 22%; overflow: hidden; }
@@ -1240,9 +1243,11 @@ body.dark .daily-rainbow .rb-size.got small { color: #6fd38a; }
 /* high scores: your modes still to try */
 .ranking .rank-modes .rm.todo { opacity: .75; filter: none; }
 .ranking .rank-modes .rm.todo .mode-art { filter: grayscale(1); outline: 2px dashed var(--accent); outline-offset: -2px; }
-/* the player's page: solved in every mode */
-.explorer { justify-self: center; margin: .2rem auto .4rem; padding: .25rem .8rem; width: fit-content; font-weight: 900; font-size: .9rem;
-  background: #ffe08a; color: #6a3a00; border: 2px solid var(--line); border-radius: 1rem; box-shadow: 0 2px 0 var(--line); }
+/* the player's page: in how many of its modes a picture is solved (gold: in all) */
+.sr-modes { display: inline-block; margin-left: .4rem; padding: 0 .35rem; font-size: .68rem; font-weight: 800; line-height: 1.15rem; white-space: nowrap; vertical-align: middle;
+  color: var(--muted); border: 1.5px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: .6rem; }
+.sr-modes.full { display: inline-flex; align-items: center; gap: .25rem; padding: .05rem .45rem .05rem .2rem; color: var(--ink); border-color: #b06fd8; }
+.sr-modes .medal { width: .85rem; height: .85rem; border-width: 1.5px; }
 /* high scores: the bonus in the total, small beside it; the mode logos open the player's page in that mode */
 .ranking .rank-line .rank-bonus { flex: none; margin-left: auto; font-size: .66rem; white-space: nowrap; }
 .ranking .rank-line .rank-bonus + .num { margin-left: .35rem; }
@@ -1322,3 +1327,5 @@ button.logo { width: min(100%, 27rem); justify-content: flex-start; }
 /* the game's name: two lines at most, so the bar keeps its height */
 .hud-from { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; line-height: 1.2; }
 @media (max-width: 480px) { .hud { gap: .45rem; } .hud-size { font-size: .7rem; } }
+/* a solved mode's tick keeps the corner: the week's bonus tag moves to the left */
+.mp-done + .mp-week { right: auto; left: 6px; }

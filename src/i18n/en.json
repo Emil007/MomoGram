@@ -622,7 +622,6 @@
  "dailyBonusOpen": "Solved before: today it still earns the bonus",
  "modeSolveIn": "Play in another mode",
  "modeNotHere": "This puzzle isn't in this mode",
- "modeOthers": "in {n} more modes",
  "modeOnlyThis": "This puzzle is only in this mode",
  "scoreTotal": "Points",
  "rainbow": "Rainbow",
@@ -633,8 +632,6 @@
  "modeNew": "New",
  "modeTodo": "not tried yet",
  "randomAnyMode": "Random mode",
- "explorer": "Explorer: solved in every mode",
- "explorerHelp": "At least one puzzle solved in every mode",
  "normalRemind": "The numbers are a line's blocks, in order. Between two blocks there is at least one empty cell.",
  "colorRemind": "Every block has a colour, shown by its number. Blocks of the same colour need a gap between them, different colours may touch.",
  "megaRemind": "A mega number spans two lines and counts one connected group of cells reaching into both. The other numbers work as usual.",
@@ -670,5 +667,8 @@
  "http.500": "Something went wrong on the server (details in its PHP log).",
  "http.502": "The web server can't reach PHP. Waiting a moment usually helps.",
  "http.503": "The server is overloaded or being maintained right now.",
- "http.504": "PHP took too long on the server."
+ "http.504": "PHP took too long on the server.",
+ "modesSolvedHelp": "In how many of its modes the puzzle is solved",
+ "allmodes": "All modes",
+ "allModesHelp": "Solved in every mode the puzzle comes in"
 }

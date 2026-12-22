@@ -622,7 +622,6 @@
  "dailyBonusOpen": "Früher gelöst: heute gibt es dafür noch den Bonus",
  "modeSolveIn": "In anderem Modus lösen",
  "modeNotHere": "Dieses Rätsel gibt es in diesem Modus nicht",
- "modeOthers": "in {n} weiteren Modi",
  "modeOnlyThis": "Dieses Rätsel gibt es nur in diesem Modus",
  "scoreTotal": "Punkte",
  "rainbow": "Regenbogen",
@@ -633,8 +632,6 @@
  "modeNew": "Neu",
  "modeTodo": "noch nicht probiert",
  "randomAnyMode": "Zufälliger Modus",
- "explorer": "Entdecker: in allen Modi gelöst",
- "explorerHelp": "In jedem Modus mindestens ein Rätsel gelöst",
  "normalRemind": "Die Zahlen sind die Blöcke einer Linie, in dieser Reihenfolge. Zwischen zwei Blöcken ist mindestens ein leeres Feld.",
  "colorRemind": "Jeder Block hat eine Farbe, die Zahlen zeigen sie. Gleiche Farben brauchen eine Lücke dazwischen, verschiedene dürfen sich berühren.",
  "megaRemind": "Eine Mega-Zahl steht über zwei Linien und zählt eine zusammenhängende Gruppe von Feldern, die in beide reicht. Die anderen Zahlen gelten wie gewohnt.",
@@ -670,5 +667,8 @@
  "http.500": "Auf dem Server ist ein Fehler passiert (Details im PHP-Log).",
  "http.502": "Der Webserver erreicht PHP nicht. Meist hilft kurz warten.",
  "http.503": "Der Server ist gerade überlastet oder wird gewartet.",
- "http.504": "PHP hat auf dem Server zu lange gebraucht."
+ "http.504": "PHP hat auf dem Server zu lange gebraucht.",
+ "modesSolvedHelp": "In wie vielen seiner Modi das Rätsel gelöst ist",
+ "allmodes": "Alle Modi",
+ "allModesHelp": "In allen Modi gelöst, in denen es das Rätsel gibt"
 }

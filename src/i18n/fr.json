@@ -622,7 +622,6 @@
  "dailyBonusOpen": "Déjà résolu : aujourd'hui il rapporte encore le bonus",
  "modeSolveIn": "Jouer dans un autre mode",
  "modeNotHere": "Cette grille n'existe pas dans ce mode",
- "modeOthers": "dans {n} autres modes",
  "modeOnlyThis": "Cette grille n'existe que dans ce mode",
  "scoreTotal": "Points",
  "rainbow": "Arc-en-ciel",
@@ -633,8 +632,6 @@
  "modeNew": "Nouveau",
  "modeTodo": "pas encore essayé",
  "randomAnyMode": "Mode au hasard",
- "explorer": "Explorateur : résolu dans tous les modes",
- "explorerHelp": "Au moins une grille résolue dans chaque mode",
  "normalRemind": "Les nombres sont les blocs d'une ligne, dans l'ordre. Entre deux blocs, il y a au moins une case vide.",
  "colorRemind": "Chaque bloc a une couleur, indiquée par son nombre. Deux blocs de même couleur sont séparés par un vide, des couleurs différentes peuvent se toucher.",
  "megaRemind": "Un méga-nombre couvre deux lignes et compte un groupe de cases d'un seul tenant qui touche les deux. Les autres nombres fonctionnent comme d'habitude.",
@@ -670,5 +667,8 @@
  "http.500": "Une erreur s'est produite sur le serveur (détails dans son journal PHP).",
  "http.502": "Le serveur web n'arrive pas à joindre PHP. Attendre un peu suffit souvent.",
  "http.503": "Le serveur est surchargé ou en maintenance.",
- "http.504": "PHP a mis trop de temps sur le serveur."
+ "http.504": "PHP a mis trop de temps sur le serveur.",
+ "modesSolvedHelp": "Dans combien de ses modes la grille est résolue",
+ "allmodes": "Tous les modes",
+ "allModesHelp": "Résolue dans tous les modes où la grille existe"
 }
