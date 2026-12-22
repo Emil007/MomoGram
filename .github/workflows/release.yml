@@ -71,38 +71,30 @@ jobs:
             args: --linux AppImage tar.gz --x64 --arm64
           - os: windows-latest
             args: --win zip nsis --x64 --arm64 -c.win.signAndEditExecutable=true
-          - os: macos-latest
-            args: --mac dmg zip --x64 --arm64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - name: Copy the web build into the desktop app
-        shell: bash
-        run: rm -rf electron/web && cp -r dist/web electron/web && find electron/web -name '*.map' -delete
-      - name: Install Electron tooling
-        working-directory: electron
-        run: npm install
-      - name: Build
-        working-directory: electron
-        shell: bash
-        run: |
-          npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
-          npx electron-builder ${{ matrix.args }} --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v5
-        with:
-          name: desktop-${{ matrix.os }}
-          path: |
-            dist/desktop/*.zip
-            dist/desktop/*.exe
-            dist/desktop/*.AppImage
-            dist/desktop/*.tar.gz
-            dist/desktop/*.dmg
+    uses: ./.github/workflows/desktop.yml
+    with:
+      os: ${{ matrix.os }}
+      args: ${{ matrix.args }}
+      version: ${{ needs.version.outputs.version }}
+
+  # macOS on its own: GitHub often has no Mac free for a while and then cancels the job. The release doesn't wait for
+  # it; the Mac downloads are added when they are ready (mac-files), and a cancelled build is tried once more.
+  mac:
+    needs: version
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/desktop.yml
+    with:
+      os: macos-latest
+      args: --mac dmg zip --x64 --arm64
+      version: ${{ needs.version.outputs.version }}
+  mac-again:
+    needs: [version, mac]
+    if: ${{ always() && needs.version.result == 'success' && (needs.mac.result == 'cancelled' || needs.mac.result == 'failure') }}
+    uses: ./.github/workflows/desktop.yml
+    with:
+      os: macos-latest
+      args: --mac dmg zip --x64 --arm64
+      version: ${{ needs.version.outputs.version }}
 
   android:
     # the web version wrapped with Capacitor, signed with MomoGram's own key (secrets ANDROID_KEYSTORE, base64, and
@@ -177,13 +169,15 @@ jobs:
         with: { name: android, path: out/* }
 
   release:
-    # every download must be there: no release without the Android app either
+    # every download but the Mac ones must be there: no release without the Android app either
     if: always() && needs.version.outputs.release == 'true' && needs.web.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success'
     needs: [version, web, desktop, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v6
         with: { path: artifacts, merge-multiple: true }
+      # (Mac files that happen to be ready already are added by mac-files, like the later ones)
+      - run: rm -f artifacts/*.dmg artifacts/*mac*.zip
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.version }}
@@ -192,8 +186,22 @@ jobs:
           files: artifacts/*
           generate_release_notes: true
           body: |
-            **Downloads:** Windows (`Windows-x64` / `Windows-arm64` zip, or the setup `.exe`), macOS (`mac-arm64` / `mac-x64` dmg), Linux / Steam Deck (`Linux` AppImage or tar.gz, x64 and arm64), Android (`Android.apk`), web version (`web.zip`, or play at https://emil007.github.io/MomoGram/).
+            **Downloads:** Windows (`Windows-x64` / `Windows-arm64` zip, or the setup `.exe`), macOS (`mac-arm64` / `mac-x64` dmg, added a little later than the others), Linux / Steam Deck (`Linux` AppImage or tar.gz, x64 and arm64), Android (`Android.apk`), web version (`web.zip`, or play at https://emil007.github.io/MomoGram/).
             No game data is included: try the starter puzzles, then add the nonogram games you own (DS, 3DS, Game Boy, Super Famicom …) inside the app. See the README.
+
+  # the Mac downloads, added to the release as soon as both are there
+  mac-files:
+    needs: [version, release, mac, mac-again]
+    if: ${{ always() && needs.release.result == 'success' && (needs.mac.result == 'success' || needs.mac-again.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with: { name: desktop-macos-latest, path: mac }
+      - run: gh release upload "v${{ needs.version.outputs.version }}" mac/* --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # the web version's version.json (which tells the apps a new version is out) is published only now, with the
   # downloads in place: pages.yml held back the new number while this release was being built

@@ -132,3 +132,9 @@ function readRows(im: Img, bs: Array<[number, number]>, pitch: number, states: n
   }
   return out[0].size >= 2 ? out : null;
 }
+
+/** a picture in one single colour: a filled box, not a number (some games' numbers have no gap, but an outline) */
+export const isSolid = (p: { w: number; h: number; rgba: ArrayLike<number> }): boolean => {
+  for (let i = 4; i < p.w * p.h * 4; i++) if (p.rgba[i] !== p.rgba[i % 4]) return false;
+  return true;
+};

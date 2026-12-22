@@ -39,6 +39,7 @@ import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle, Techniq
 import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
 import { modesChip } from './ui/allmodes';
+import { isSolid } from './rom/sprites';
 import { NEWS, newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
 import { libEdit, toggleLibEdit, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
@@ -1774,7 +1775,9 @@ function makeSprites(cell: number, pics: Map<string, { w: number; h: number; rgb
   const digits = { n: new Map<number, Sprite>(), d: new Map<number, Sprite>(), c: new Map<number, Sprite>() };
   for (const k of pics.keys()) {
     const m = /^([ndcw])(\d{1,2})$/.exec(k);
-    const g = m ? one(k) : undefined;
+    // (a solid square is no number: the 3DS games' sheets have one right after the 15, read as the 16 – the number is then
+    // put together from its digits)
+    const g = m && !(+m[2] > 9 && isSolid(pics.get(k)!)) ? one(k) : undefined;
     // w: white digits (tint), used for every state
     if (g && m?.[1] === 'w') g.tint = true;
     if (m && g) for (const st of m[1] === 'w' ? ['n', 'd', 'c'] as const : [m[1] as 'n' | 'd' | 'c']) digits[st].set(+m[2], g);

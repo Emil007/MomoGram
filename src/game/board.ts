@@ -312,9 +312,12 @@ export class Board {
       const shut = r.feasible ? cells.map((v, i) => (blank(v) && !r.canFill[i] ? CROSS : v)) : cells;
       if (!whole && r.feasible && rule.k === 'n' && rule.c.length) done = analyzeLine(rule.c, cells).done.slice(0, n);
       else if (!whole && r.feasible && rule.k === 's') done = [false, ...finishedOf(rule.c, [shut])];
-      // Joker and Enigma: in order, but a "?" (or a letter) has any length: from either end, the blocks finished there
-      // one by one (a number must match; a "?" or a letter takes the block as it is)
-      else if (!whole && r.feasible && (rule.k === 'j' || rule.k === 'e') && rule.c.length) done = edgeDone(rule.k === 'e' ? rule.c.map(() => 0) : rule.c, shut);
+      // Joker and Enigma: in order, but a "?" (or a letter without a length) has any length: a block greys out once the
+      // line leaves it one place only and it is filled there, like a normal line's (anywhere in the line)
+      else if (!whole && r.feasible && (rule.k === 'j' || rule.k === 'e') && rule.c.length) {
+        const any = Array.from({ length: cells.length }, (_, i) => i + 1), dom = this.letterDomains();
+        done = fixedDone(rule.c.map(v => (rule.k === 'e' ? dom?.(v) ?? any : v ? [v] : any)), shut);
+      }
       // Zebra: the first and last block, and the gaps between the blocks, from either end
       else if (!whole && r.feasible && rule.k === 'z') done = zebraDone(rule.a, rule.gaps, rule.b, shut);
       li = { feasible: r.feasible, done, progress };
@@ -551,28 +554,33 @@ export function zebraDone(first: number, gaps: number[], last: number, cells: Ar
   }
   return done;
 }
-/** numbers in order where some (0: a Joker "?", an Enigma letter) take any length: which are done, by the blocks finished
- *  at either end of the line (from the edge on, every cell decided, each block closed by ✕ or the edge) */
-export function edgeDone(c: number[], cells: ArrayLike<number>): boolean[] {
-  const done = c.map(() => false), n = cells.length;
-  const runs = (rev: boolean) => {
-    const at = (i: number) => cells[rev ? n - 1 - i : i], out: number[] = [];
-    let i = 0;
-    while (i < n) {
-      if (at(i) === CROSS) { i++; continue; }
-      if (at(i) !== FILL) break;
-      let j = i;
-      while (j < n && at(j) === FILL) j++;
-      if (j < n && at(j) !== CROSS) break;
-      out.push(j - i); i = j;
-    }
-    return out;
-  };
-  const a = runs(false);
-  for (let k = 0; k < a.length && k < c.length; k++) { if (c[k] && c[k] !== a[k]) break; done[k] = true; }
-  const b = runs(true);
-  for (let k = 0; k < b.length && k < c.length; k++) { const t = c.length - 1 - k; if (c[t] && c[t] !== b[k]) break; done[t] = true; }
-  return done;
+/** blocks in order, each with the lengths it can have (a Joker "?", an Enigma letter: several): which have only one place
+ *  and length left in the line, and are filled there */
+export function fixedDone(lens: number[][], cells: ArrayLike<number>): boolean[] {
+  const n = cells.length, K = lens.length;
+  const fill = (i: number) => i >= 0 && i < n && cells[i] === FILL;
+  const pc = new Int32Array(n + 1), pf = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) { pc[i + 1] = pc[i] + (cells[i] === CROSS ? 1 : 0); pf[i + 1] = pf[i] + (fill(i) ? 1 : 0); }
+  // F[k][i]: the first k blocks fit into the cells before i, cell i - 1 being empty when a block follows (i = n + 1: the end)
+  const F = Array.from({ length: K + 1 }, () => new Uint8Array(n + 2)), B = Array.from({ length: K + 1 }, () => new Uint8Array(n + 3));
+  const fits = (s: number, l: number) => s + l <= n && pc[s + l] === pc[s] && !fill(s - 1) && !fill(s + l);
+  F[0][0] = 1;
+  for (let k = 0; k <= K; k++) for (let i = 0; i <= n; i++) {
+    if (!F[k][i]) continue;
+    if (i < n && !fill(i)) F[k][i + 1] = 1;
+    if (k < K) for (const l of lens[k]) if (fits(i, l)) F[k + 1][i + l + 1] = 1;
+  }
+  // B[k][i]: the blocks from k on fit into the cells from i
+  B[K][n] = B[K][n + 1] = 1;
+  for (let k = K; k >= 0; k--) for (let i = n - 1; i >= 0; i--) {
+    if (!fill(i) && B[k][i + 1]) B[k][i] = 1;
+    else if (k < K && lens[k].some(l => fits(i, l) && B[k + 1][i + l + 1])) B[k][i] = 1;
+  }
+  return lens.map((ls, k) => {
+    let places = 0, drawn = false;
+    for (let s = 0; s < n; s++) if (F[k][s]) for (const l of ls) if (fits(s, l) && B[k + 1][s + l + 1]) { places++; drawn = pf[s + l] - pf[s] === l; }
+    return places === 1 && drawn;
+  });
 }
 export function finishedOf(nums: number[], lines: ArrayLike<number>[]): boolean[] {
   const found = new Map<number, number>();

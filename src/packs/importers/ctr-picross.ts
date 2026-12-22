@@ -20,7 +20,7 @@ import { readCtr, ctrCode, lz11, ctrEncrypted, SMDH_LANGS, u16, u32, CtrFile, Ct
 import { Lang, Pack, PackLevel, PackPuzzle, PackTheme, PackAsset, Text, rowsFromBits, makeIcon } from '../format';
 import { accentFromColors } from '../theme';
 import { jtexPixels, dominantColors, jtexImage, jtexOldHeader, packPictures } from '../../rom/jtex';
-import { biggestSquare, digitRows, Img } from '../../rom/sprites';
+import { biggestSquare, digitRows, Img, isSolid } from '../../rom/sprites';
 import { isBcstm } from '../../audio/bcstm';
 import { solutionCount } from '../../game/unique';
 
@@ -478,7 +478,7 @@ function boardSkin(files: CtrFile[]): { cell: number; list: Array<{ key: string 
     const rows = im ? digitRows(im, 5) : null;
     if (!rows) continue;
     for (const [st, row] of [['n', 0], ['d', 1], ['c', 3]] as const)
-      for (const [n, g] of rows[row]) if (n <= 20 && !have.has(st + n)) { have.add(st + n); add(st + n, g); }
+      for (const [n, g] of rows[row]) if (n <= 20 && !have.has(st + n) && !(n > 9 && isSolid(g))) { have.add(st + n); add(st + n, g); }
   }
   // the cell the sprites are drawn for: 24 pixels on the 5×5 board, 16 on the 10×10 one
   return { cell, list };

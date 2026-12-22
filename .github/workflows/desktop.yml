@@ -1,0 +1,44 @@
+# builds the desktop app for one system (called by release.yml)
+name: Desktop build
+on:
+  workflow_call:
+    inputs:
+      os: { type: string, required: true }
+      args: { type: string, required: true }
+      version: { type: string, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Copy the web build into the desktop app
+        shell: bash
+        run: rm -rf electron/web && cp -r dist/web electron/web && find electron/web -name '*.map' -delete
+      - name: Install Electron tooling
+        working-directory: electron
+        run: npm install
+      - name: Build
+        working-directory: electron
+        shell: bash
+        run: |
+          npm version "${{ inputs.version }}" --no-git-tag-version --allow-same-version
+          npx electron-builder ${{ inputs.args }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v5
+        with:
+          name: desktop-${{ inputs.os }}
+          path: |
+            dist/desktop/*.zip
+            dist/desktop/*.exe
+            dist/desktop/*.AppImage
+            dist/desktop/*.tar.gz
+            dist/desktop/*.dmg
