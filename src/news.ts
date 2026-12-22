@@ -12,6 +12,39 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.69.0',
+    en: [
+      "New medal “All modes”: solve a puzzle in every mode it comes in.",
+      "A puzzle's start screen shows how many modes you have solved (such as 7/10). Tap it to see which are still open.",
+      "The high scores count your “All modes” medals too.",
+    ],
+    de: [
+      "Neue Medaille „Alle Modi“: Löse ein Rätsel in allen Modi, in denen es das Rätsel gibt.",
+      "Die Rätselseite zeigt, wie viele Modi du schon gelöst hast (z. B. 7/10). Antippen zeigt, welche noch offen sind.",
+      "Die Bestenliste zählt deine „Alle Modi“-Medaillen mit.",
+    ],
+    fr: [
+      "Nouvelle médaille « Tous les modes » : résous une grille dans tous les modes où elle existe.",
+      "La page d'une grille montre combien de modes tu as résolus (par ex. 7/10). Touche pour voir ceux qui restent.",
+      "Le classement compte aussi tes médailles « Tous les modes ».",
+    ],
+    it: [
+      "Nuova medaglia «Tutte le modalità»: risolvi un puzzle in tutte le modalità in cui esiste.",
+      "La pagina di un puzzle mostra quante modalità hai risolto (ad es. 7/10). Tocca per vedere quali mancano.",
+      "La classifica conta anche le tue medaglie «Tutte le modalità».",
+    ],
+    es: [
+      "Nueva medalla «Todos los modos»: resuelve un puzle en todos los modos en los que existe.",
+      "La página de un puzle muestra cuántos modos has resuelto (p. ej. 7/10). Tócalo para ver cuáles faltan.",
+      "La clasificación también cuenta tus medallas «Todos los modos».",
+    ],
+    ja: [
+      "新メダル「全モード」：そのパズルを遊べるすべてのモードでクリアするともらえます。",
+      "パズルの開始画面に、クリアしたモードの数が出ます（例：7/10）。タップすると残りのモードがわかります。",
+      "ランキングでも「全モード」メダルを数えます。",
+    ],
+  },
+  {
     v: '0.68.0',
     en: [
       "Rainbow: now counts per size, up to +250 – wherever you solve the daily puzzles.",
@@ -83,17 +116,6 @@ export const NEWS: News[] = [
       'Modus der Woche: 25 % mehr Punkte, markiert in der Modusauswahl. Noch nicht gespielte Modi sind mit Neu markiert.',
       'Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.',
       'Der Startbildschirm eines Rätsels erklärt seinen Modus in zwei Sätzen (im Daily immer).',
-    ],
-  },
-  {
-    v: '0.66.0',
-    en: [
-      'Play a puzzle in another mode: on a puzzle\'s start screen, the small mode logo in the top right corner shows how many other modes have the same picture (+N). Tap it and pick one; the mode picker keeps all ten modes in their places and greys out the ones the puzzle isn\'t in.',
-      'Puzzle links open in their own mode, whichever mode you are in. And the tortoise among MomoGram\'s own puzzles is called Kassiopeia now.',
-    ],
-    de: [
-      'Ein Rätsel in einem anderen Modus spielen: Auf dem Startbildschirm eines Rätsels zeigt das kleine Modus-Logo oben rechts, in wie vielen anderen Modi es dasselbe Bild gibt (+N). Antippen und einen auswählen; die Modusauswahl zeigt alle zehn Modi an ihrem Platz und graut die aus, in denen es das Rätsel nicht gibt.',
-      'Rätsel-Links öffnen sich in ihrem eigenen Modus, egal in welchem du gerade bist. Und die Schildkröte unter MomoGrams eigenen Rätseln heißt jetzt Kassiopeia.',
     ],
   },
 ];
