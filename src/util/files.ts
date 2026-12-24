@@ -65,7 +65,7 @@ export function makeZip(entries: Array<{ name: string; text?: string; data?: Uin
     if (!name) continue;
     const d = e.data ?? strToU8(e.text ?? '');
     // text and small files: the best compression; big binaries (DS sound data, ADPCM streams): a faster level
-    o[name] = [d, { level: PACKED.test(name) ? 0 : d.length < 1 << 20 ? 9 : 6 }];
+    o[name] = [d, { level: PACKED.test(name) ? 0 : e.data === undefined || d.length < 1 << 20 ? 9 : 6 }];
   }
   return zipSync(o);
 }

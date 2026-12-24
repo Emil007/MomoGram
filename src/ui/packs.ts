@@ -1,6 +1,6 @@
 // Pack manager: the installed packs, adding games and pack files, exporting .momopack files, and the packs on the
 // MomoGram server (download, update, upload).
-import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack, matchPuzzles } from '../packs/format';
+import { Pack, PackTheme, pickAny, mergePacks, scansOf, joinScans, songsOf, roleSongs, setRoleSongs, SongRole, validatePack, matchPuzzles, slimIcon } from '../packs/format';
 import { readEntries, momopackOf, momopackName, packRev, newRev } from '../packs/io';
 import { keepTorusMarks, TORUS_GEN } from '../game/torus-check';
 import { checkPackModes, modesReady } from '../game/mode-check';
@@ -523,7 +523,7 @@ export async function fetchServerPacks(pm: Pick<PM, 'packs' | 'setPacks'>, sps: 
           const match = matchPuzzles(p.levels.flatMap(l => l.puzzles), mine.levels.flatMap(l => l.puzzles));
           rekeyPuzzles(p.id, new Map([...match].map(([local, server]) => [local.id, server.id])));
         }
-        const stored = await storePacks(pm.packs().filter(x => !made.some(m => m.id === x.id)), made);
+        const stored = await storePacks(pm.packs().filter(x => !made.some(m => m.id === x.id)), made, true);
         // a download that brought nothing new (this device already had the same content) still takes the
         // server's revision, else the pack is offered as an update again and again
         const rev = sps[i].meta?.rev ?? 1;
@@ -664,7 +664,8 @@ export async function askPackFiles(r: { made: Pack[]; packFiles: Pack[] }, insta
   return r.made.filter(p => !clash.includes(p));
 }
 
-export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pack[]> {
+/** `served`: packs from the server, taken as they are (whoever imported the game had them checked) */
+export async function storePacks(existing: Pack[], incoming: Pack[], served = false): Promise<Pack[]> {
   const merged = new Map<string, Pack>();
   // a game added again is read fresh: the new import is the base of the merge (so everything newer versions of
   // MomoGram read from a game, like icons, pictures or music, arrives), and names, region exclusives and songs of
@@ -683,7 +684,8 @@ export async function storePacks(existing: Pack[], incoming: Pack[]): Promise<Pa
     const was = existing.find(x => x.id === p.id);
     if (was) keepTorusMarks(p, was);
     // which puzzles each mode plays: decided here, once, and kept in the pack (game/mode-check.ts)
-    await checkPackModes(p);
+    if (!served || !p.modeGen) await checkPackModes(p);
+    if (p.icon) p.icon = slimIcon(p.icon);
     const drop = await oneRelease(p);
     // a game read again that brings nothing new (same puzzles, names, music, pictures, …) is left alone: no new
     // revision (so nothing is uploaded again); only the note of which importer read it is updated

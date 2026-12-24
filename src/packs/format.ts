@@ -51,11 +51,11 @@ export interface PackPuzzle {
    */
   torus?: string;
   /**
-   * The modes beyond normal and Mega this puzzle is played in, one letter each ("c" Color, "t" Torus, …), as the
+   * The modes beyond normal this puzzle is played in, one letter each ("m" Mega, "c" Color, "t" Torus, …), as the
    * checks of game/mode-check.ts found when the game was imported. Valid while the pack's `modeGen` matches.
    */
   modes?: string;
-  /** the clue variants' data per mode letter (game/variants.ts buildVariant): lines shown plain, hidden numbers, … */
+  /** the clue variants' data per mode letter (game/variants.ts buildVariant; m: the lines Mega joins, game/mega.ts megaText): lines shown plain, hidden numbers, … */
   mx?: Record<string, string>;
   /** how hard the picture is, as measured on import (game/mode-check.ts puzzleModes): [line-solver passes, 1 when
    *  lines alone solve it, torus-solver passes (Torus puzzles only)]. Raw numbers: the par times are worked out from
@@ -128,6 +128,29 @@ export function safeColor(c: unknown, fallback = '#202020'): string {
 }
 
 export interface PackIcon { w: number; h: number; rgba: string }
+
+/** the biggest an icon is kept (it is shown at 26 px, up to three times that in screen pixels) */
+const ICON_MAX = 96;
+/** a big icon made smaller (each new pixel the average of those it covers); a small one stays as it is */
+export function slimIcon(ic: PackIcon): PackIcon {
+  const big = Math.max(ic.w, ic.h);
+  if (!(big > ICON_MAX)) return ic;
+  const src = Uint8Array.from(atob(ic.rgba), c => c.charCodeAt(0));
+  if (src.length !== ic.w * ic.h * 4) return ic;
+  const w = Math.max(1, Math.round(ic.w * ICON_MAX / big)), h = Math.max(1, Math.round(ic.h * ICON_MAX / big)), out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = x * ic.w / w, x1 = (x + 1) * ic.w / w, y0 = y * ic.h / h, y1 = (y + 1) * ic.h / h;
+    let r = 0, g = 0, b = 0, a = 0, n = 0;
+    for (let v = Math.floor(y0); v < y1; v++) for (let u = Math.floor(x0); u < x1; u++) {
+      const part = (Math.min(u + 1, x1) - Math.max(u, x0)) * (Math.min(v + 1, y1) - Math.max(v, y0)), i = (v * ic.w + u) * 4, al = src[i + 3] * part;
+      r += src[i] * al; g += src[i + 1] * al; b += src[i + 2] * al; a += al; n += part;
+    }
+    const o = (y * w + x) * 4;
+    if (a > 0) { out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); }
+    out[o + 3] = Math.round(a / n);
+  }
+  return makeIcon(w, h, out);
+}
 
 export function makeIcon(w: number, h: number, px: Uint8Array): PackIcon {
   let bin = '';

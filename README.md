@@ -80,7 +80,7 @@ Every week one mode is the **mode of the week** (marked +25 % in the mode list):
 </tr>
 <tr>
 <td width="140" align="center"><img src="docs/modes/mega.png" alt="" width="112"><br><b>Mega</b></td>
-<td>Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for every other picture MomoGram places the pairs.</td>
+<td>Some numbers span two rows or columns, and their blocks cross both lines. Games with Mega puzzles bring their own; for the other pictures MomoGram places the pairs.</td>
 <td width="196" align="center"><a href="docs/screenshots/modes/mega.png"><img src="docs/screenshots/modes/board/mega.png" alt="Mega mode on a phone" width="168"></a></td>
 </tr>
 <tr>
@@ -324,7 +324,7 @@ A pack is a zip with `pack.json` and `assets/` (music, pictures, icon): [docs/mo
 
 The import checks each picture once per mode and writes the answers into the pack, so no other device has to do it again.
 
-- **Mega** is open to every picture; where a game has no Mega version, MomoGram places the pairs itself.
+- **Mega**: where a game has no Mega version, MomoGram places the pairs itself (nearly every picture gets some).
 - **Color** takes the games' own color puzzles, and pictures with few colors if they have exactly one solution as a color puzzle.
 - **Duo, Shuffle, Joker, Zebra, Sigma, Torus and Enigma** take a picture only if line logic alone solves it. Sigma, Shuffle and Zebra may show some lines with their plain numbers for that, Enigma may give some letters. At least 60 % of the lines that differ from plain numbers stay in the mode.
 - **Folders** in the checked modes are put together or split so they hold 20 to 50 puzzles. Normal and Mega keep the games' own levels.

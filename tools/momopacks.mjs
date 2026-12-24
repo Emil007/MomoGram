@@ -1,5 +1,6 @@
 // Makes the .momopack files of a whole dump folder on the command line, with every CPU core: the same packs the
 // app's "Add a folder" makes (all importers, regional versions merged, every mode checked), written to a folder.
+// A folder of .momopack files works too: they are brought up to date, without the games.
 // In the app they are then added with "Add games or packs" in seconds, without the long checks.
 //
 //   node tools/momopacks.mjs <dump folder> <output folder> [--jobs N]
@@ -41,9 +42,8 @@ if (core !== ready) await (await import('esbuild')).build({
   stdin: { contents: `import './src/packs/importers/all';
 export { importFileSet } from './src/packs/importers/index';
 export { readEntries, momopackName } from './src/packs/io';
-export { mergePacks } from './src/packs/format';
-export { puzzleModes, modeGens } from './src/game/mode-check';
-export { torusMark, torusCandidate } from './src/game/torus-check';
+export { mergePacks, slimIcon } from './src/packs/format';
+export { puzzleModes, modeGens, staleChecks, applyModes } from './src/game/mode-check';
 export { makeZip, unzipAll } from './src/util/files';`, resolveDir: root, loader: 'ts' },
   banner: { js: shim }, bundle: true, platform: 'node', format: 'esm', outfile: core, logLevel: 'error',
   external: ['libarchive.js'], define: { 'import.meta.env': '{}' },
@@ -53,7 +53,7 @@ const C = await import(pathToFileURL(core).href);
 const workerFile = join(work, 'worker.mjs');
 writeFileSync(workerFile, `import { parentPort } from 'worker_threads';
 const C = await import(${JSON.stringify(pathToFileURL(core).href)});
-parentPort.on('message', ({ id, puzzles }) => parentPort.postMessage({ id, modes: puzzles.map(z => C.puzzleModes(z)) }));`);
+parentPort.on('message', ({ id, puzzles, only }) => parentPort.postMessage({ id, modes: puzzles.map(z => C.puzzleModes(z, only)) }));`);
 
 // ---- the workers: the mode checks of every puzzle. A worker that fails or hangs is replaced; its part is then
 // checked here (the checks are deterministic: the same answer either way)
@@ -69,17 +69,20 @@ function spawn() {
   return w;
 }
 const pool = Array.from({ length: jobs }, spawn);
-const ask = (slot, puzzles) => new Promise(res => {
+const ask = (slot, puzzles, only) => new Promise(res => {
   const id = nextId++, worker = pool[slot];
   const timer = setTimeout(() => { console.log('\n    (a worker took too long: started again)'); void worker.terminate(); }, PART_WAIT);
   waiting.set(id, { res, worker, timer });
-  worker.postMessage({ id, puzzles });
+  worker.postMessage({ id, puzzles, only });
 }).then(r => {
   if (r) return r;
   pool[slot] = spawn();
-  return puzzles.map(z => C.puzzleModes(z));
+  return puzzles.map(z => C.puzzleModes(z, only));
 });
 async function checkModes(p) {
+  // (a .momopack made before keeps its answers: only the checks that are new since then run)
+  const only = C.staleChecks(p);
+  if (!only.length) return;
   const all = p.levels.flatMap(l => l.puzzles);
   const parts = [];
   for (let i = 0; i < all.length; i += 20) parts.push(all.slice(i, i + 20));
@@ -88,14 +91,8 @@ async function checkModes(p) {
   await Promise.all(pool.map(async (_, slot) => {
     while (next < parts.length) {
       const part = parts[next++];
-      const r = await ask(slot, part.map(z => ({ width: z.width, height: z.height, rows: z.rows, color: z.color, colorGame: z.colorGame, megaOnly: z.megaOnly, colorOnly: z.colorOnly, torus: z.torus })));
-      part.forEach((z, k) => {
-        const m = r[k]?.modes ?? '';
-        if (m) z.modes = m; else delete z.modes;
-        if (r[k]?.mx) z.mx = r[k].mx; else delete z.mx;
-        if (r[k]?.dr) z.dr = r[k].dr; else delete z.dr;
-        if (C.torusCandidate(z)) z.torus = C.torusMark(z.rows, m.includes('t'));
-      });
+      const r = await ask(slot, part.map(z => ({ width: z.width, height: z.height, rows: z.rows, color: z.color, colorGame: z.colorGame, megaOnly: z.megaOnly, colorOnly: z.colorOnly, torus: z.torus, mega: z.mega })), only);
+      part.forEach((z, k) => C.applyModes(z, r[k], only));
       done += part.length;
       process.stdout.write(`\r    modes ${done}/${all.length} (${Math.round((Date.now() - t0) / 1000)} s)   `);
     }
@@ -170,6 +167,7 @@ for (const [id, f] of packs) {
   const n = p.levels.reduce((a, l) => a + l.puzzles.length, 0);
   console.log(`${id}: ${n} puzzles`);
   await checkModes(p);
+  if (p.icon) p.icon = C.slimIcon(p.icon);
   const per = {};
   for (const l of p.levels) for (const z of l.puzzles) for (const k of z.modes ?? '') per[k] = (per[k] ?? 0) + 1;
   console.log('    per mode ' + JSON.stringify(per));

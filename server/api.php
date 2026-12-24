@@ -172,12 +172,23 @@ function dailyMix(string $dataDir, string $date): array {
     return $o;
   });
 }
+/** a colour picture whose filled cells all have the same colour (src/game/color.ts oneColor): no puzzle for Colour */
+function oneColor(array $rows, $color): bool {
+  $first = null;
+  foreach ($rows as $y => $row) for ($x = 0, $n = strlen($row); $x < $n; $x++) {
+    if ($row[$x] !== '#') continue;
+    $ch = $color['rows'][$y][$x] ?? '.';
+    $c = $ch === '.' ? '#202020' : strtolower((string)($color['palette'][(int)base_convert($ch, 36, 10)] ?? '#202020'));
+    if ($first === null) $first = $c; elseif ($c !== $first) return false;
+  }
+  return true;
+}
 function dailyDraw(string $dataDir, string $date): array {
   $modes = MODES;
   $solved = solvedBy();         // "pack\0puzzle" → mode → players
   $known = [];                  // a picture's fingerprint → mode → players who solved it (in whichever game)
   @ini_set('memory_limit', '512M'); @set_time_limit(120);
-  $packs = [];                  // number → [pack id, title, importer's letters]
+  $packs = [];                  // number → [pack id, title, importer's letters, Mega among them]
   $where = [];                  // puzzle number → pack << 40 | level << 20 | place
   $levels = [];                 // pack number → level number → level id; puzzle ids alike
   $dims = ''; $prints = ''; $hard = '';  // per puzzle: size, picture, and how hard (6 bytes, see par below)
@@ -195,8 +206,8 @@ function dailyDraw(string $dataDir, string $date): array {
     $pk = $json ? json_decode($json, true) : null;
     unset($json);
     if (!is_array($pk) || !is_array($pk['levels'] ?? null)) continue;
-    $letters = is_array($pk['modeGen'] ?? null);
-    $pi = count($packs); $packs[] = [(string)$r['pack_id'], $pk['title'] ?? null, $letters];
+    $letters = is_array($pk['modeGen'] ?? null); $megaSure = $letters && isset($pk['modeGen']['m']);
+    $pi = count($packs); $packs[] = [(string)$r['pack_id'], $pk['title'] ?? null, $letters, $megaSure];
     foreach ($pk['levels'] as $li => $lv) {
       // (a list: a broken pack with named keys, or more than a million puzzles in a folder, is skipped)
       if (!is_int($li) || $li >= 1 << 20 || !is_array($lv['puzzles'] ?? null)) continue;
@@ -217,12 +228,12 @@ function dailyDraw(string $dataDir, string $date): array {
         foreach ($modes as $m) {
           // which puzzles a mode plays (app.ts megaView / colorView / torusView)
           if ($m === 'normal') $ok = $plain;
-          elseif ($m === 'mega') $ok = empty($pz['colorOnly']);
+          elseif ($m === 'mega') $ok = empty($pz['colorOnly']) && (!$megaSure || strpos($ml, 'm') !== false);
           elseif ($m === 'color') $ok = $letters ? strpos($ml, 'c') !== false : (empty($pz['megaOnly']) && is_array($pz['color'] ?? null));
           elseif ($m === 'torus') $ok = $letters ? strpos($ml, 't') !== false : ($plain && is_string($pz['torus'] ?? null) && strncmp($pz['torus'], '1+', 2) === 0);
           // the clue variants: only packs whose importer marked them
           else $ok = $plain && $letters && strpos($ml, MODE_LETTER[$m]) !== false;
-          if (!$ok) continue;
+          if (!$ok || ($m === 'color' && oneColor($rows, $pz['color'] ?? null))) continue;
           if ($idx < 0) {
             $idx = count($where); $where[] = ($pi << 40) | ($li << 20) | $zi;
             $levels[$pi][$li] = (string)($lv['id'] ?? ''); $levels[$pi]["$li/$zi"] = (string)($pz['id'] ?? '');
@@ -243,7 +254,7 @@ function dailyDraw(string $dataDir, string $date): array {
   $entry = function (int $i, string $m) use ($where, $packs, $levels, $dims, $hard): array {
     $pi = $where[$i] >> 40; $li = ($where[$i] >> 20) & 0xfffff; $zi = $where[$i] & 0xfffff;
     $e = ['pack' => $packs[$pi][0], 'level' => $levels[$pi][$li], 'puzzle' => $levels[$pi]["$li/$zi"], 'w' => ord($dims[2 * $i]), 'h' => ord($dims[2 * $i + 1]), 'title' => $packs[$pi][1]];
-    if ($m === 'color' && $packs[$pi][2]) $e['sure'] = true;
+    if (($m === 'color' && $packs[$pi][2]) || ($m === 'mega' && $packs[$pi][3])) $e['sure'] = true;
     $par = dailyPar($hard, $i, $e['w'] * $e['h'], $m === 'torus');
     if ($par !== null) $e['par'] = $par;
     return $e;
@@ -253,7 +264,8 @@ function dailyDraw(string $dataDir, string $date): array {
   // solved in this mode nor knows the picture of; when there is none (few packs, someone who has played it all), of
   // those looked at the one the fewest have solved in this mode, then the one the fewest know the picture of.
   // Colour: a picture the importer checked; a pack from an older app has none checked, then up to four candidates and
-  // the app keeps the first that has one solution
+  // the app keeps the first that has one solution. Mega alike: about 3 % of the pictures get no Mega numbers, which a pack
+  // from an app before 0.69.2 doesn't say (the app keeps the first that does, the same on every device)
   $count = fn(int $bits): int => substr_count(decbin($bits), '1');
   mt_srand(crc32("momogram-daily-mix-$date"));
   $seen = []; $sizes = [];
@@ -268,7 +280,7 @@ function dailyDraw(string $dataDir, string $date): array {
         $fp = substr($prints, $i * 16, 16);
         if (isset($seen[$fp])) continue;
         $old = 100 * $count($known[$fp][$m] ?? 0) + $count($known[$fp][''] ?? 0);
-        if ($m === 'color' && !$packs[$where[$i] >> 40][2]) {
+        if (($m === 'mega' && !$packs[$where[$i] >> 40][3]) || ($m === 'color' && !$packs[$where[$i] >> 40][2])) {
           if (count($maybe) < 4 || $old < $maybe[3][0]) { $maybe[] = [$old, $i]; usort($maybe, fn($x, $y) => $x[0] <=> $y[0]); $maybe = array_slice($maybe, 0, 4); }
           continue;
         }

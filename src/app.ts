@@ -3,8 +3,8 @@
 import { solutionCount } from './game/unique';
 import { oggLength } from './audio/fsb5';
 import { bcstmLength } from './audio/bcstm';
-import { MegaPairs, generateMega, megaSolutionCount, MEGA_GEN } from './game/mega';
-import { colorOf, colorSolutionCount, inkOn, setColorAssist } from './game/color';
+import { MegaPairs, generateMega, megaFromText, megaSolutionCount, MEGA_GEN } from './game/mega';
+import { colorOf, colorSolutionCount, inkOn, setColorAssist, oneColor } from './game/color';
 import { Board, formatTime, FILL, CROSS } from './game/board';
 import { BoardView, Sprite, Sprites } from './game/view';
 import { PlayRecorder } from './game/recorder';
@@ -14,7 +14,7 @@ import { Pack, PackLevel, PackPuzzle, PackTheme, Lang, pickText, pickAny, songsO
 import { readEntries, packRev, newRev } from './packs/io';
 import { upgradeStoredPack, replacedPackIds } from './packs/importers/index';
 import { torusCandidate, TORUS_GEN } from './game/torus-check';
-import { modesReady, MODE_LETTER, CHECKS } from './game/mode-check';
+import { modeChecked, MODE_LETTER, CHECKS, megaPlays } from './game/mode-check';
 import { torusCheck } from './game/torus';
 import { storage, settings, saveSettings, getProgress, recordClear, getQuickSave, saveBoard, clearBoard, getBoard, resetProgress, packProgress, Medal, makeSave, importSave, isSaveFile, progressSummary, profiles, activeProfile, switchProfile, createProfile, renameProfile, deleteProfile, SaveFile, QuickSave, localStats, Mode, unpointed, setPoints, setKnownPuzzles, songMark, setSongMark, needsRating, applyRatingRebuild, willRate, ratingStamp, Rules, PuzzleProgress, rekeyPackProgress, onPackProgressChange, addDailyBonus, addBonus, bonusLog, modeOf, nowIso, ALL_MODES, MODE_SUFFIX_RE } from './store';
 import { buildVariant, Variant, VMode } from './game/variants';
@@ -1486,7 +1486,9 @@ export function megaView(p: Pack): Pack {
   const only = settings.megaMark === 'only', cache = only ? megaViewsOnly : megaViews;
   let v = cache.get(p);
   if (!v) {
-    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.colorOnly && (!only || z.mega)).map(z => ({ ...z, id: z.id + MEGA, origin: z.origin && z.origin + MEGA })) }))) };
+    // (a pack the importer checked leaves out the pictures that get no Mega numbers)
+    const checked = modeChecked(p, 'm');
+    v = { ...p, levels: keep(p.levels.map(l => ({ ...l, puzzles: l.puzzles.filter(z => !z.colorOnly && (only ? !!z.mega : !!z.mega || !checked || !!z.modes?.includes('m'))).map(z => ({ ...z, id: z.id + MEGA, origin: z.origin && z.origin + MEGA })) }))) };
     cache.set(p, v); originals.set(v, p);
   }
   return v;
@@ -1508,8 +1510,10 @@ export function colorView(p: Pack): Pack {
  * its own colour puzzles, and the pictures its Torus marks say yes to.
  */
 function modeSet(p: Pack, m: 'color' | 'torus'): Set<PackPuzzle> {
-  const all = p.levels.flatMap(l => l.puzzles);
-  if (modesReady(p)) { const k = MODE_LETTER[m]; return new Set(all.filter(z => z.modes?.includes(k))); }
+  // (one colour only: no colour puzzle, unless the game has it as nothing else)
+  const all = p.levels.flatMap(l => l.puzzles).filter(z => m !== 'color' || z.colorOnly || !z.color || !oneColor(z));
+  const k = MODE_LETTER[m];
+  if (modeChecked(p, k)) { return new Set(all.filter(z => z.modes?.includes(k))); }
   const yes = String(TORUS_GEN) + '+';
   return new Set(all.filter(m === 'color' ? (z => !!z.colorGame && !z.megaOnly) : (z => !!z.torus?.startsWith(yes) && torusCandidate(z))));
 }
@@ -1636,6 +1640,9 @@ let megaWrite = 0;
 export function megaPairsOf(pz: PackPuzzle): MegaPairs | null {
   if (!pz.id.endsWith(MEGA)) return null;
   if (pz.mega) return pz.mega;
+  // written into the pack on import; worked out here only for packs of older versions
+  const kept = pz.mx?.m ? megaFromText(pz.mx.m) : null;
+  if (kept) return kept;
   // keyed by the picture (and the version of the choice), so it is shared by every game with this picture
   let hsh = 2166136261;
   for (const c of pz.rows.join('/')) { hsh ^= c.charCodeAt(0); hsh = Math.imul(hsh, 16777619); }
@@ -2120,25 +2127,31 @@ async function drawDaily(date: string): Promise<{ levels: PackLevel[]; local: bo
   // the server's daily (0.67.1 and later servers): per size one puzzle of every mode, colour with candidates
   const mixed = Sync.account() ? await Sync.dailyMix(date).catch(e => { console.warn('daily from the server', e); return null; }) : null;
   if (mixed) {
-    const levels = mixed.sizes.map(sz => dailyLevel(seed, sz.size, MODES.flatMap(m => {
-      const z = sz.puzzles.filter(e => e.mode === m).map(e => dailyPuzzle(e, m, seed, sz.size)).find(z => dailyNeeds.has(z.id) || dailyPlayable(z, m));
-      return z ? [dropSure(z)] : [];
-    }))).filter(l => l.puzzles.length);
+    const pick = async (sz: Sync.DailyDay['sizes'][number], m: Mode) => {
+      const zs = sz.puzzles.filter(e => e.mode === m).map(e => dailyPuzzle(e, m, seed, sz.size));
+      if (m !== 'mega') return zs.find(z => dailyNeeds.has(z.id) || dailyPlayable(z, m));
+      // Mega: the first one that has Mega numbers (a day drawn by an older server has one puzzle only: that one)
+      for (const z of zs) if (z.sure || dailyNeeds.has(z.id) || await megaPlays(z)) return z;
+      return zs[0];
+    };
+    const levels = (await Promise.all(mixed.sizes.map(async sz => dailyLevel(seed, sz.size, (await Promise.all(MODES.map(m => pick(sz, m)))).flatMap(z => (z ? [dropSure(z)] : [])))))).filter(l => l.puzzles.length);
     if (levels.length) return { levels, local: false, localIds };
   }
   // an older server (each mode's draw: one of them per mode) or none (drawn here)
   const all = await Promise.all(MODES.map(async m => ({ m, ...(await dailyLevels(date, m)) })));
-  const levels = ([5, 10, 15, 0] as const).map(b => {
+  const levels = (await Promise.all(([5, 10, 15, 0] as const).map(async b => {
     const id = dailyLevel(seed, b, []).id;
-    return dailyLevel(seed, b, all.flatMap(({ m, levels: ls, local: loc }) => {
+    return dailyLevel(seed, b, (await Promise.all(all.map(async ({ m, levels: ls, local: loc }) => {
       const l = ls.find(x => x.id === id);
       if (!l?.puzzles.length) return [];
       const rand = rng(seed * 31 + b * 7 + MODES.indexOf(m) * 1013);
-      const z = l.puzzles[Math.floor(rand() * l.puzzles.length)];
+      const at = Math.floor(rand() * l.puzzles.length);
+      let z = l.puzzles[at];
+      if (m === 'mega') for (let k = 0; k < l.puzzles.length; k++) { const q = l.puzzles[(at + k) % l.puzzles.length]; if (dailyNeeds.has(q.id) || await megaPlays(q)) { z = q; break; } }
       if (loc) localIds.add(z.id);
       return [z];
-    }));
-  }).filter(l => l.puzzles.length);
+    }))).flat());
+  }))).filter(l => l.puzzles.length);
   return { levels, local: all.every(d => d.local), localIds };
 }
 /** the daily's list */

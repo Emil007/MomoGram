@@ -19,6 +19,17 @@ export interface ColorClue { n: number; c: number }
 /** at most this many colours for a colour version made from a game's colour picture */
 export const MAX_COLORS = 8;
 
+/** a colour picture whose filled cells all have the same colour: a black-and-white puzzle, not one for Color mode */
+export function oneColor(z: Pick<PackPuzzle, 'rows' | 'color'>): boolean {
+  let first: string | undefined;
+  for (let y = 0; y < z.rows.length; y++) for (let x = 0; x < z.rows[y].length; x++) {
+    if (z.rows[y][x] !== '#') continue;
+    const ch = z.color?.rows[y]?.[x], c = (ch && ch !== '.' ? z.color!.palette[parseInt(ch, 36)] ?? '#202020' : '#202020').toLowerCase();
+    if (first === undefined) first = c; else if (c !== first) return false;
+  }
+  return true;
+}
+
 /** the colour version of a puzzle (null: it has no colour picture, or too many colours) */
 export function colorOf(z: PackPuzzle, max = z.colorGame ? 32 : MAX_COLORS): ColorPuzzle | null {
   if (!z.color) return null;
@@ -41,8 +52,8 @@ export function colorOf(z: PackPuzzle, max = z.colorGame ? 32 : MAX_COLORS): Col
   const dedup = new Map<string, number>(), remap: number[] = [], pal: string[] = [];
   palette.forEach((c, i) => { const k = c.toLowerCase(); if (!dedup.has(k)) { dedup.set(k, pal.length); pal.push(c); } remap[i] = dedup.get(k)!; });
   for (let i = 0; i < cells.length; i++) if (cells[i]) cells[i] = remap[cells[i] - 1] + 1;
-  // a single colour is just a black-and-white puzzle
-  if (pal.length < 2 && !z.colorGame) return null;
+  // a single colour is just a black-and-white puzzle (kept when the game has it as a colour puzzle only)
+  if (pal.length < 2 && !(z.colorGame && z.colorOnly)) return null;
   // MomoGram's own colour versions: only when every colour can be told apart at a glance
   if (!z.colorGame && minDistance(pal) < 70) return null;
   return { w, h, palette: colorAssist ? distinctPalette(pal) : pal, cells };

@@ -242,7 +242,7 @@ function solveBand(a: Int8Array, b: Int8Array, items: BandItem[]): number {
  * 1: only the picture fits its clues (with these pairs); 2: another picture fits too; 0: none;
  * `null`: undecided within the budget. With no pairs this is the plain puzzle.
  */
-export function megaSolutionCount(rows: string[], mega: MegaPairs | undefined, budgetMs = 300, maxSteps = Infinity): 0 | 1 | 2 | null {
+export function megaSolutionCount(rows: string[], mega: MegaPairs | undefined, budgetMs = 300, maxSteps = Infinity, solved?: Map<string, Int8Array | null>): 0 | 1 | 2 | null {
   // a step budget (instead of time) gives the same answer on every device
   const until = maxSteps < Infinity ? Infinity : Date.now() + budgetMs;
   let steps = 0;
@@ -256,36 +256,66 @@ export function megaSolutionCount(rows: string[], mega: MegaPairs | undefined, b
     if (rp[y] < 0) units.push({ cells: [idx(y)], plain: runs(idx(y).map(i => goal[i])) });
     else if (rp[y] === y) units.push({ cells: [idx(y), idx(y + 1)], band: bandItems(idx(y).map(i => goal[i]), idx(y + 1).map(i => goal[i])) });
   }
+  const rowUnits = units.length;
   for (let x = 0; x < w; x++) {
     const idx = (xx: number) => [...Array(h)].map((_, y) => y * w + xx);
     if (cp[x] < 0) units.push({ cells: [idx(x)], plain: runs(idx(x).map(i => goal[i])) });
     else if (cp[x] === x) units.push({ cells: [idx(x), idx(x + 1)], band: bandItems(idx(x).map(i => goal[i]), idx(x + 1).map(i => goal[i])) });
   }
   let work = 0, found = 0, gaveUp = false;
-  const propagate = (g: Int8Array): boolean => {
+  // which units a cell belongs to (its row's and its column's)
+  const rowUnit = new Int32Array(w * h), colUnit = new Int32Array(w * h);
+  units.forEach((u, k) => { const own = k < rowUnits ? rowUnit : colUnit; for (const c of u.cells) for (const i of c) own[i] = k; });
+  // a unit is worked out again only when one of its cells changed since (nothing new could come out of it: a line is
+  // always solved completely); it still counts as a step, so the budget ends where it always did
+  const propagate = (g: Int8Array, dirty: Uint8Array): boolean => {
     let changed = true;
     while (changed) {
       changed = false;
-      for (const u of units) {
+      for (let k = 0; k < units.length; k++) {
         if (++steps > maxSteps) { gaveUp = true; return false; }
-        const ls = u.cells.map(c => Int8Array.from(c, i => g[i]));
-        const r = u.plain ? solvePlain(ls[0], u.plain) : solveBand(ls[0], ls[1], u.band!);
+        if (!dirty[k]) continue;
+        dirty[k] = 0;
+        const u = units[k], ls = u.cells.map(c => { const l = new Int8Array(c.length); for (let i = 0; i < c.length; i++) l[i] = g[c[i]]; return l; });
+        // (the same line with the same marks was solved before, for this picture with other pairs: its result)
+        let key = '', r = 0;
+        if (solved) {
+          key = String.fromCharCode((k < rowUnits ? 0 : 1) + (u.band ? 2 : 0), u.cells[0][0]);
+          for (const l of ls) for (let i = 0; i < l.length; i += 9) { let v = 1; for (let j = i; j < i + 9 && j < l.length; j++) v = v * 3 + l[j] + 1; key += String.fromCharCode(v); }
+          const had = solved.get(key);
+          if (had === null) return false;
+          if (had) { if (!had.length) continue; let o = 0; for (const l of ls) { l.set(had.subarray(o, o + l.length)); o += l.length; } r = 1; }
+        }
+        if (!r) {
+          r = u.plain ? solvePlain(ls[0], u.plain) : solveBand(ls[0], ls[1], u.band!);
+          if (solved && solved.size < 200000) {
+            const all = new Int8Array(r > 0 ? ls.reduce((a, l) => a + l.length, 0) : 0);
+            if (r > 0) { let o = 0; for (const l of ls) { all.set(l, o); o += l.length; } }
+            solved.set(key, r < 0 ? null : all);
+          }
+        }
         if (r < 0) return false;
-        if (r) { changed = true; u.cells.forEach((c, l) => c.forEach((i, k) => { g[i] = ls[l][k]; })); }
+        if (!r) continue;
+        changed = true;
+        u.cells.forEach((c, l) => { for (let i = 0; i < c.length; i++) if (g[c[i]] !== ls[l][i]) { g[c[i]] = ls[l][i]; const a = rowUnit[c[i]], b = colUnit[c[i]]; dirty[a === k ? b : a] = 1; } });
       }
       if (Date.now() > until) { gaveUp = true; return false; }
     }
     return true;
   };
-  const search = (g: Int8Array) => {
+  const search = (g: Int8Array, dirty: Uint8Array) => {
     if (found > 1 || gaveUp) return;
     if ((++work & 7) === 0 && Date.now() > until) { gaveUp = true; return; }
-    if (!propagate(g)) return;
+    if (!propagate(g, dirty)) return;
     const open = g.indexOf(-1);
     if (open < 0) { found++; return; }
-    for (const v of [1, 0]) { const c = g.slice(); c[open] = v; search(c); if (found > 1 || gaveUp) return; }
+    for (const v of [1, 0]) {
+      const c = g.slice(), d = new Uint8Array(units.length);
+      c[open] = v; d[rowUnit[open]] = d[colUnit[open]] = 1;
+      search(c, d); if (found > 1 || gaveUp) return;
+    }
   };
-  search(new Int8Array(w * h).fill(-1));
+  search(new Int8Array(w * h).fill(-1), new Uint8Array(units.length).fill(1));
   if (gaveUp) return null;
   return found > 1 ? 2 : found === 1 ? 1 : 0;
 }
@@ -318,7 +348,18 @@ function candidates(len: number, other: number, at: (line: number, i: number) =>
 /** version of the choice below: a new version may choose other pairs, so saved results carry it */
 export const MEGA_GEN = 1;
 
-export function generateMega(rows: string[]): MegaPairs | null {
+/** the pairs as a pack keeps them (PackPuzzle.mx.m, written on import): "r2,r6,c5" */
+export const megaText = (m: MegaPairs): string => [...m.rows.map(l => 'r' + l), ...m.cols.map(l => 'c' + l)].join(',');
+export function megaFromText(s: string): MegaPairs | null {
+  const m: MegaPairs = { rows: [], cols: [] };
+  for (const x of s.split(',')) { const k = /^([rc])(\d{1,3})$/.exec(x); if (k) (k[1] === 'r' ? m.rows : m.cols).push(+k[2]); }
+  return m.rows.length || m.cols.length ? m : null;
+}
+/** whether a picture gets pairs at all (about 3 % don't): the choice below up to its first pair, looking at so many
+ *  candidates at most (a number, no clock: every device says the same) */
+export const hasMega = (rows: string[]): boolean => !!generateMega(rows, 1, 12);
+
+export function generateMega(rows: string[], stopAt = Infinity, tries = Infinity): MegaPairs | null {
   const h = rows.length, w = rows[0]?.length ?? 0;
   if (w < 4 || h < 4) return null;
   const rnd = seeded(rows);
@@ -328,18 +369,18 @@ export function generateMega(rows: string[]): MegaPairs | null {
   // pairs are added one by one in a random order (seeded by the picture); one that leaves a second solution, or
   // that the solver can't decide within a fixed number of steps, is left out. No clocks are involved, so every
   // device chooses the same pairs.
-  const want = Math.max(1, Math.round((w + h) * 0.33 / 2));
+  const want = Math.min(stopAt, Math.max(1, Math.round((w + h) * 0.33 / 2)));
   // Fisher–Yates (sort() with a random comparator differs between browser engines)
   const order = [...rc.map(l => ({ r: true, l })), ...cc.map(l => ({ r: false, l }))];
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  const m: MegaPairs = { rows: [], cols: [] };
+  const m: MegaPairs = { rows: [], cols: [] }, solved = new Map<string, Int8Array | null>();
   let n = 0;
   for (const c of order) {
-    if (n >= want) break;
+    if (n >= want || tries-- <= 0) break;
     const list = c.r ? m.rows : m.cols;
     if (list.some(o => Math.abs(o - c.l) < 2)) continue;
     list.push(c.l);
-    if (megaSolutionCount(rows, m, 0, 20000) === 1) n++;
+    if (megaSolutionCount(rows, m, 0, 20000, solved) === 1) n++;
     else list.pop();
   }
   m.rows.sort((a, b) => a - b); m.cols.sort((a, b) => a - b);
