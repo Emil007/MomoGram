@@ -93,6 +93,21 @@ function standOut(against: string[], current: string): string {
   return cands.reduce((best, c) => score(c) > score(best) ? c : best);
 }
 
+/** how different two colours look (CIE Lab distance: under about 20 they are easily taken for each other) */
+function labOf(c: RGB): RGB {
+  const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+/** `current` while it looks clearly different from all of `against`, else the candidate that does most */
+function apart(against: string[], current: string, cands: string[]): string {
+  const bgs = against.map(parseHex).filter((c): c is RGB => !!c).map(labOf);
+  const score = (h: string) => { const c = parseHex(h), l = c && labOf(c); return l ? Math.min(...bgs.map(b => Math.hypot(l[0] - b[0], l[1] - b[1], l[2] - b[2]))) : 0; };
+  if (!bgs.length || !parseHex(current) || score(current) >= 28) return current;
+  return cands.find(c => score(c) >= 40) ?? cands.reduce((m, c) => (score(c) > score(m) ? c : m), current);
+}
+
 /** a skin, then the game's exact values over it */
 function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColors {
   if (p.board) {
@@ -138,6 +153,9 @@ function finish(c: ThemeColors, p: NonNullable<PackTheme['palette']>): ThemeColo
   const lc = parseHex(b.clue), lb = parseHex(b.clueBg);
   if (lc && lb && contrastOf(lc, lb) < 3) b.clue = best(lb, ['#222222', '#ffffff'], 4.5);
   b.mistake = standOut([b.fill, b.cell, b.cross, b.bg], b.mistake ?? '#e03030');
+  // cells tried out and the player's marks: never the look of a filled cell (orange on orange) or an empty one
+  b.trialFill = apart([b.fill, b.cell], b.trialFill ?? '#f0a040', ['#f0a040', '#3f8fe8', '#2fae6a', '#a05ad8']);
+  b.mark = apart([b.fill, b.cell], b.mark ?? '#a874d8', ['#a874d8', '#e0559a', '#2aa7a0', '#d08a20']);
   return c;
 }
 

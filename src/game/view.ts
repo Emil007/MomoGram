@@ -1,5 +1,5 @@
 // Canvas view of a puzzle: clues pinned to the edges, zoom/pan for large grids, mouse/touch/keyboard/gamepad input.
-import type { Tok } from './variants';
+import type { Tok, Variant } from './variants';
 import { bandSlots } from './mega';
 import { Board, CROSS, EMPTY, FILL, MARK, Cell, blank } from './board';
 import { inkOn } from './color';
@@ -182,7 +182,9 @@ export class BoardView {
   destroy() { cancelAnimationFrame(this.raf); }
   private theme: Theme = { ...THEME };
   /** colours of the pack's original game (null = MomoGram's own) */
-  setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.inkCache.clear(); this.dirty = true; }
+  setTheme(t: Partial<Theme> | null) { this.theme = { ...THEME, ...(t ?? {}) }; this.inkCache.clear(); this.dirty = true;
+    // (the numbers' width can differ: room for the clues again)
+    if (this.cssW) this.layout(!this.zoomed); }
 
   /** a skin picture on the cell at px, py (cs wide): scaled like the cell, centred on it; pixel art stays sharp */
   private sprite(sp: Sprite, px: number, py: number, cs: number, color?: string) {
@@ -260,7 +262,8 @@ export class BoardView {
   /** the colour behind the clues of a line (stripes alternate; the cursor's line may have a bar) */
   private clueBgOf(line: number, cue: number): string {
     const T = this.theme;
-    if (line === cue && T.clueFocusBg) return T.clueFocusBg;
+    // (the cursor's bar is often see-through: what the eye gets is the bar over the stripe)
+    if (line === cue) return over(T.clueFocusBg ?? T.hl, this.clueBgOf(line, -9));
     if (T.clueBands === 'stripes') return line % 2 === 0 ? T.clueBg : T.clueBgAlt;
     if (T.clueBands === 'flat') return (line % 2 ? T.clueAreaAlt : undefined) ?? T.clueArea ?? T.bg;
     return line % 2 === 0 ? T.clueBg : T.bg;
@@ -304,11 +307,23 @@ export class BoardView {
     return v;
   }
 
+  /** the places a number takes in a row's clue: the games' own digits can be much wider than the plain font's (a place is
+   *  1.03 of the font's height, the gap to the next number about 0.4 of it) */
+  private numPlaces = (n: number): number => {
+    const ds = this.theme.sprites?.digits?.n;
+    if (!ds) return textPlaces(n);
+    const w = (v: number) => { const g = ds.get(v); return g ? g.w / g.h * 0.95 : undefined; };
+    const parts = w(n) === undefined && n > 9 ? [...String(n)].map(c => w(+c)) : [w(n)];
+    if (parts.some(x => x === undefined)) return textPlaces(n);
+    return Math.max(1, (parts.reduce<number>((a, x) => a + x!, 0) + (parts.length - 1) * 0.04 + 0.42) / 1.03);
+  };
+
   private maxClues() {
     const b = this.board;
     // a pair of lines (Mega) needs one place per slot of its clue
-    const len = (band: ReturnType<Board['rowBand']>, c: number[], wide: boolean) => (band ? Math.ceil(slotUnits(bandSlots(band), wide).total) : c.length);
-    if (b.variant) return { r: Math.max(1, ...b.variant.rowTok.map(t => t.length)), c: this.rowsOnly ? 0 : Math.max(1, ...b.variant.colTok.map(t => t.length)) };
+    const len = (band: ReturnType<Board['rowBand']>, c: number[], wide: boolean) => (band ? slotUnits(bandSlots(band), wide ? this.numPlaces : null).total : wide ? numUnits(c, this.numPlaces).total : c.length);
+    if (b.variant) return { r: Math.max(1, ...b.variant.rowTok.map(t => tokUnits(t, b.variant!.letters, this.numPlaces).total)), c: this.rowsOnly ? 0 : Math.max(1, ...b.variant.colTok.map(t => t.length)) };
+    if (b.color) return { r: Math.max(1, ...b.rowColorClues.map(l => numUnits(l.map(q => q.n), textPlaces).total)), c: this.rowsOnly ? 0 : Math.max(1, ...b.colColorClues.map(l => l.length)) };
     return { r: Math.max(1, ...b.rowClues.map((c, y) => len(b.rowBand(y), c, true))), c: this.rowsOnly ? 0 : Math.max(1, ...b.colClues.map((c, x) => len(b.colBand(x), c, false))) };
   }
 
@@ -819,10 +834,11 @@ export class BoardView {
       for (let x = vx0; x <= vx1; x++) if (x % 5 === 0 && x > 0 && x < b.w) ctx.fillRect(ox + x * cs - w5 / 2, 0, w5, this.clueH);
       ctx.restore();
     }
+    // (fading out right at the edge only: the first number of a long clue stands there, in the stripe's ink)
     const bandH = ctx.createLinearGradient(0, 0, this.clueW, 0);
-    bandH.addColorStop(0, T.clueBg + '00'); bandH.addColorStop(0.45, T.clueBg); bandH.addColorStop(1, T.clueBg);
+    bandH.addColorStop(0, T.clueBg + '00'); bandH.addColorStop(0.1, T.clueBg); bandH.addColorStop(1, T.clueBg);
     const bandV = ctx.createLinearGradient(0, 0, 0, this.clueH);
-    bandV.addColorStop(0, T.clueBg + '00'); bandV.addColorStop(0.45, T.clueBg); bandV.addColorStop(1, T.clueBg);
+    bandV.addColorStop(0, T.clueBg + '00'); bandV.addColorStop(0.1, T.clueBg); bandV.addColorStop(1, T.clueBg);
     if (!T.clueBands || T.clueBands === 'fade') {
       ctx.save();
       ctx.beginPath(); ctx.rect(0, this.clueH, this.clueW, gh); ctx.clip();
@@ -988,7 +1004,8 @@ export class BoardView {
     const frameW = Math.max(2, cs / 10);
     const gap = frameW + Math.max(4, Math.min(cs * 0.22, 9));
     const text = (str: string, x: number, y: number, col: string) => { ctx.fillStyle = col; ctx.fillText(str, x, y); };
-    /** a clue number in the game's own digits (skin), else as text; state: normal, solved, on the cursor's line */
+    /** a clue number in the game's own digits (skin), else as text; state: normal, solved, or a new step is possible (the
+     *  3DS games' blue digits: not on the cursor's coloured bar, where they can hardly be read) */
     const digits = T.sprites?.digits;
     // fit: the box a number must stay inside (Sigma's circle and square), else it is as big as the clue font
     const clueNum = (n: number, x: number, y: number, col: string, state: 'n' | 'd' | 'c', fit?: { w: number; h: number }) => {
@@ -1022,7 +1039,7 @@ export class BoardView {
       ctx.imageSmoothingEnabled = true;
     };
     /** a colour clue number: a chip in the block's colour (faded when done, ringed on the cursor's line) */
-    const chip = (str: string, x: number, y: number, ci: number, done: boolean, cur: boolean, blue: boolean, wide: number, tall: number) => {
+    const chip = (str: string, x: number, y: number, ci: number, done: boolean, cur: boolean, blue: boolean, wide: number, tall: number, bg: string) => {
       const c = b.color!.palette[ci] ?? '#000';
       ctx.save();
       ctx.globalAlpha = done ? 0.28 : 1;
@@ -1030,8 +1047,9 @@ export class BoardView {
       ctx.beginPath(); ctx.roundRect(x - wide / 2, y - tall / 2, wide, tall, Math.min(wide, tall) * 0.25); ctx.fill();
       if (this.faint(c)) { ctx.globalAlpha = done ? 0.3 : 0.5; ctx.strokeStyle = inkOn(c); ctx.lineWidth = Math.max(1, cs / 20); ctx.stroke(); }
       if (cur || blue) { ctx.globalAlpha = 1; ctx.strokeStyle = cur ? T.cursor : T.hint; ctx.lineWidth = Math.max(1.5, cs / 12); ctx.stroke(); }
-      ctx.globalAlpha = done ? 0.55 : 1;
-      ctx.fillStyle = inkOn(c); ctx.fillText(str, x, y + 1);
+      // (done: a paler chip, its number in a deeper shade of the same colour)
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = done ? readable(c, mix(bg, c, 0.28), 2.4) : inkOn(c); ctx.fillText(str, x, y + 1);
       ctx.restore();
     };
     const cc = Math.max(cs, 14);
@@ -1039,11 +1057,16 @@ export class BoardView {
     ctx.beginPath(); ctx.rect(this.clueW, 0, viewW - this.clueW, this.clueH - frameW); ctx.clip();
     if (cueX >= 0 && (this.spin || !T.clueFocusBg)) { ctx.fillStyle = this.spin ? T.roulette : T.hl; ctx.fillRect(ox + cueX * cs, 0, cs, this.clueH); }
     const stepV = Math.min(cc * 0.66, 28, fs * 1.15);
-    // a mega number: drawn over both lines of its pair, in a rounded box
+    // (a wide number is drawn smaller rather than into the next column)
+    const inCol = { w: Math.max(cs, 14) * 0.94, h: fs };
+    // a mega number: drawn over both lines of its pair, in a rounded box (its ink is made for the box, not for a stripe)
+    const boxBg = T.clueArea ?? T.bg;
+    // what a pair's numbers sit on: the box, or the stripe of their own line (a: the first, b: the second)
+    const bandBg = (kind: 'a' | 'b' | 'm', l0: number, cue: number) => (kind === 'm' ? boxBg : this.clueBgOf(kind === 'a' ? l0 : l0 + 1, cue));
     const megaBox = (cx: number, cy: number, bw: number, bh: number, n: number, col: string, st: 'n' | 'd' | 'c') => {
       ctx.save();
       ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14));
-      ctx.fillStyle = T.clueArea ?? T.bg; ctx.globalAlpha = 0.9;
+      ctx.fillStyle = boxBg;
       const r = Math.min(bw, bh) * 0.28;
       ctx.beginPath(); ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, r); ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
       ctx.restore();
@@ -1052,14 +1075,14 @@ export class BoardView {
     // a clue variant's token (game/variants.ts): a number, in a circle (two blocks) or a square (three or more), a gap
     // (inverted), a joker "?", a letter (with the player's note for it) or the "sorted" mark
     const V = b.variant;
-    const tok = (tk: Tok, x: number, y: number, col: string, st: 'n' | 'd' | 'c', wide: number, tall: number) => {
+    const tok = (tk: Tok, x: number, y: number, col: string, st: 'n' | 'd' | 'c', wide: number, tall: number, bg: string) => {
       const r = Math.min(wide, tall) * 0.5;
       ctx.save();
       switch (tk.s) {
-        case 'n': ctx.restore(); clueNum(+tk.v, x, y, col, st); return;
+        case 'n': ctx.restore(); clueNum(+tk.v, x, y, col, st, { w: Math.max(wide, inCol.w), h: fs }); return;
         case 'o': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.beginPath(); ctx.arc(x, y - 1, r * 0.98, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); clueNum(+tk.v, x, y, col, st, { w: r * 1.3, h: r * 1.2 }); return;
         case 'q': ctx.strokeStyle = col; ctx.lineWidth = Math.min(3, Math.max(1.2, cs / 14)); ctx.strokeRect(x - r * 0.92, y - 1 - r * 0.92, r * 1.84, r * 1.84); ctx.restore(); clueNum(+tk.v, x, y, col, st, { w: r * 1.5, h: r * 1.4 }); return;
-        case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = T.clueArea ?? T.bg; ctx.fillText(tk.v, x, y); break;
+        case 'g': ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x - wide * 0.46, y - 1 - tall * 0.44, wide * 0.92, tall * 0.88, r * 0.35); ctx.fill(); ctx.fillStyle = bg; ctx.fillText(tk.v, x, y); break;
         case '?': ctx.fillStyle = col; ctx.fillText('?', x, y); break;
         case 'x': ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.font = ctx.font.replace(/\d+(\.\d+)?px/, `${Math.round(fs * 0.8)}px`); ctx.fillText('⇅', x, y); break;
         case 'e': {
@@ -1067,7 +1090,7 @@ export class BoardView {
           // its lower right (a code cracked reads like a normal clue); without one just the letter
           const id = V!.letters!.name.indexOf(tk.v), note = V!.letters!.given[id] ? V!.letters!.len[id] : b.decoder.get(id);
           if (!note) { ctx.fillStyle = col; ctx.fillText(tk.v, x, y); break; }
-          ctx.restore(); clueNum(note, x - wide * 0.08, y, V!.letters!.given[id] || st === 'd' ? col : T.hint, st); // (done: grey like the others)
+          ctx.restore(); clueNum(note, x - wide * 0.08, y, V!.letters!.given[id] || st === 'd' ? col : this.ink(T.hint, bg), st, note >= 10 || this.numPlaces(note) > 1 ? { w: wide * 0.8, h: tall } : undefined); // (done: grey like the others)
           ctx.save(); ctx.font = `800 ${Math.round(fs * 0.45)}px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = col; ctx.globalAlpha = 0.75; ctx.fillText(tk.v, x + wide * 0.36, y + tall * 0.3);
           break;
@@ -1090,25 +1113,25 @@ export class BoardView {
         if (p >= 0 && p !== x && x !== cx0) continue;
         const x0 = p >= 0 ? p : x, toks = V.colTok[x0], dn = b.colDone(x0), done = dn.length > 0 && dn.every(Boolean), blue = this.logicHints && b.colCanProgress(x0);
         const cue = x0 === cueX || (p >= 0 && x0 + 1 === cueX);
-        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
+        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done), st = done ? 'd' : blue && !cue ? 'c' : 'n';
         const cx = p >= 0 ? ox + (x0 + 1) * cs : ox + x0 * cs + cs / 2;
         if (p >= 0) pairBox(ox + x0 * cs + 2, this.clueH - gap - toks.length * stepV - 2, cs * 2 - 4, toks.length * stepV + 2, col, this.clueBgOf(x0, cueX));
-        toks.forEach((tk, k) => tok(tk, cx, this.clueH - gap - (toks.length - k - 0.5) * stepV + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(x0, cueX), true), 'd' as const] as const : [col, st] as const), cs * 0.86, stepV * 0.92));
+        toks.forEach((tk, k) => tok(tk, cx, this.clueH - gap - (toks.length - k - 0.5) * stepV + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(x0, cueX), true), 'd' as const] as const : [col, st] as const), cs * 0.86, stepV * 0.92, this.clueBgOf(x0, cueX)));
         continue;
       }
       const band = b.colBand(x);
       if (band) {
         if (b.colPair[x] !== x && x !== cx0) continue; // drawn with the pair's first column
         const x0 = b.colPair[x], dn = b.colDone(x0), done = dn.length ? dn.every(Boolean) : true, blue = this.logicHints && b.colCanProgress(x0);
-        const col = this.ink(done ? T.clueDone : x0 === cueX || x0 + 1 === cueX ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x0, cueX), done);
-        const slots = bandSlots(band), st = done ? 'd' : x0 === cueX || x0 + 1 === cueX || blue ? 'c' : 'n';
+        const raw = done ? T.clueDone : x0 === cueX || x0 + 1 === cueX ? T.cursor : blue ? T.hint : T.clue, col = this.ink(raw, this.clueBgOf(x0, cueX), done);
+        const slots = bandSlots(band), st = done ? 'd' : blue && x0 !== cueX && x0 + 1 !== cueX ? 'c' : 'n';
         // a single number whose block is certainly done greys out on its own
-        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, this.clueBgOf(x0, cueX), true), 'd'] : [col, st]; };
+        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); const bg = bandBg(kind, x0, cueX); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, bg, true), 'd'] : [this.ink(raw, bg, done), st]; };
         slots.forEach((sl, k) => {
           const y = this.clueH - gap - (slots.length - k - 0.5) * stepV + 1;
           if (sl.m !== undefined) megaBox(ox + (x0 + 1) * cs, y, cs * 1.7, stepV * 0.95, sl.m, ...one(sl, 'm'));
-          if (sl.a !== undefined) clueNum(sl.a, ox + x0 * cs + cs / 2, y, ...one(sl, 'a'));
-          if (sl.b !== undefined) clueNum(sl.b, ox + (x0 + 1) * cs + cs / 2, y, ...one(sl, 'b'));
+          if (sl.a !== undefined) clueNum(sl.a, ox + x0 * cs + cs / 2, y, ...one(sl, 'a'), inCol);
+          if (sl.b !== undefined) clueNum(sl.b, ox + (x0 + 1) * cs + cs / 2, y, ...one(sl, 'b'), inCol);
         });
         if (!slots.length) clueNum(0, ox + (x0 + 1) * cs, this.clueH - gap - stepV / 2 + 1, col, st);
         continue;
@@ -1116,13 +1139,13 @@ export class BoardView {
       const X = BX(x), clues = b.colClues[X], done = b.colDone(X), blue = this.logicHints && b.colCanProgress(X);
       if (b.color) {
         const cl = b.colColorClues[x];
-        cl.forEach((q, k) => chip(String(q.n), ox + x * cs + cs / 2, this.clueH - gap - (cl.length - k - 0.5) * stepV + 1, q.c, !!done[k], x === cueX, blue, cs * 0.86, stepV * 0.9));
+        cl.forEach((q, k) => chip(String(q.n), ox + x * cs + cs / 2, this.clueH - gap - (cl.length - k - 0.5) * stepV + 1, q.c, !!done[k], x === cueX, blue, cs * 0.86, stepV * 0.9, this.clueBgOf(x, cueX)));
         if (!cl.length) text('0', ox + x * cs + cs / 2, this.clueH - gap - stepV / 2 + 1, T.clueDone);
         continue;
       }
       for (let k = 0; k < clues.length; k++) {
         const col = this.ink(done[k] ? T.clueDone : x === cueX ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(x, cueX), done[k]);
-        clueNum(clues[k] || 0, ox + x * cs + cs / 2, this.clueH - gap - (clues.length - k - 0.5) * stepV + 1, col, done[k] ? 'd' : x === cueX || blue ? 'c' : 'n');
+        clueNum(clues[k] || 0, ox + x * cs + cs / 2, this.clueH - gap - (clues.length - k - 0.5) * stepV + 1, col, done[k] ? 'd' : blue && x !== cueX ? 'c' : 'n', inCol);
       }
     }
     ctx.restore();
@@ -1136,19 +1159,20 @@ export class BoardView {
         if (p >= 0 && p !== y && y !== cy0) continue;
         const y0 = p >= 0 ? p : y, toks = V.rowTok[y0], dn = b.rowDone(y0), done = dn.length > 0 && dn.every(Boolean), blue = this.logicHints && b.rowCanProgress(y0);
         const cue = y0 === cueY || (p >= 0 && y0 + 1 === cueY);
-        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done), st = done ? 'd' : cue || blue ? 'c' : 'n';
+        const col = this.ink(done ? T.clueDone : cue ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done), st = done ? 'd' : blue && !cue ? 'c' : 'n';
         const cy = p >= 0 ? oy + (y0 + 1) * cs : oy + y0 * cs + cs / 2;
-        if (p >= 0) pairBox(this.clueW - gap - toks.length * stepH - 2, oy + y0 * cs + 2, toks.length * stepH + 2, cs * 2 - 4, col, this.clueBgOf(y0, cueY));
-        toks.forEach((tk, k) => tok(tk, this.clueW - gap - (toks.length - k - 0.5) * stepH, cy + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(y0, cueY), true), 'd' as const] as const : [col, st] as const), stepH * 0.92, cs * 0.86));
+        const u = tokUnits(toks, V.letters, this.numPlaces);
+        if (p >= 0) pairBox(this.clueW - gap - u.total * stepH - 2, oy + y0 * cs + 2, u.total * stepH + 2, cs * 2 - 4, col, this.clueBgOf(y0, cueY));
+        toks.forEach((tk, k) => tok(tk, this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH, cy + 1, ...(dn[k] && !done ? [this.ink(T.clueDone, this.clueBgOf(y0, cueY), true), 'd' as const] as const : [col, st] as const), stepH * (u.size[k] - 0.08), cs * 0.86, this.clueBgOf(y0, cueY)));
         continue;
       }
       const band = b.rowBand(y);
       if (band) {
         if (b.rowPair[y] !== y && y !== cy0) continue;
         const y0 = b.rowPair[y], dn = b.rowDone(y0), done = dn.length ? dn.every(Boolean) : true, blue = this.logicHints && b.rowCanProgress(y0);
-        const col = this.ink(done ? T.clueDone : y0 === cueY || y0 + 1 === cueY ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y0, cueY), done);
-        const slots = bandSlots(band), u = slotUnits(slots, true), st = done ? 'd' : y0 === cueY || y0 + 1 === cueY || blue ? 'c' : 'n';
-        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, this.clueBgOf(y0, cueY), true), 'd'] : [col, st]; };
+        const raw = done ? T.clueDone : y0 === cueY || y0 + 1 === cueY ? T.cursor : blue ? T.hint : T.clue, col = this.ink(raw, this.clueBgOf(y0, cueY), done);
+        const slots = bandSlots(band), u = slotUnits(slots, this.numPlaces), st = done ? 'd' : blue && y0 !== cueY && y0 + 1 !== cueY ? 'c' : 'n';
+        const one = (sl: { k: number[] }, kind: 'a' | 'b' | 'm'): [string, 'n' | 'd' | 'c'] => { const i = sl.k.find(j => band[j].kind === kind); const bg = bandBg(kind, y0, cueY); return i !== undefined && dn[i] && !done ? [this.ink(T.clueDone, bg, true), 'd'] : [this.ink(raw, bg, done), st]; };
         slots.forEach((sl, k) => {
           // two-digit mega numbers get a wider place (they stand side by side in a row clue)
           const x = this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH;
@@ -1161,14 +1185,15 @@ export class BoardView {
       }
       const Y = BY(y), clues = b.rowClues[Y], done = b.rowDone(Y), blue = this.logicHints && b.rowCanProgress(Y);
       if (b.color) {
-        const cl = b.rowColorClues[y];
-        cl.forEach((q, k) => chip(String(q.n), this.clueW - gap - (cl.length - k - 0.5) * stepH, oy + y * cs + cs / 2, q.c, !!done[k], y === cueY, blue, stepH * 0.92, cs * 0.86));
+        const cl = b.rowColorClues[y], u = numUnits(cl.map(q => q.n), textPlaces);
+        cl.forEach((q, k) => chip(String(q.n), this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH, oy + y * cs + cs / 2, q.c, !!done[k], y === cueY, blue, stepH * (u.size[k] - 0.08), cs * 0.86, this.clueBgOf(y, cueY)));
         if (!cl.length) text('0', this.clueW - gap - stepH / 2, oy + y * cs + cs / 2 + 1, T.clueDone);
         continue;
       }
+      const u = numUnits(clues, this.numPlaces);
       for (let k = 0; k < clues.length; k++) {
         const col = this.ink(done[k] ? T.clueDone : y === cueY ? T.cursor : blue ? T.hint : T.clue, this.clueBgOf(y, cueY), done[k]);
-        clueNum(clues[k] || 0, this.clueW - gap - (clues.length - k - 0.5) * stepH, oy + y * cs + cs / 2 + 1, col, done[k] ? 'd' : y === cueY || blue ? 'c' : 'n');
+        clueNum(clues[k] || 0, this.clueW - gap - (u.total - u.start[k] - u.size[k] / 2) * stepH, oy + y * cs + cs / 2 + 1, col, done[k] ? 'd' : blue && y !== cueY ? 'c' : 'n');
       }
     }
     ctx.restore();
@@ -1212,6 +1237,17 @@ export class BoardView {
 }
 
 // ---- contrast (WCAG relative luminance)
+/** colour `b` over `a`, `t` of it */
+function mix(a: string, b: string, t: number): string {
+  const x = rgbOf(a), y = rgbOf(b);
+  return x && y ? hex(x.map((v, i) => v + (y[i] - v) * t) as [number, number, number]) : a;
+}
+/** what a colour that may be see-through (rgba(), #rrggbbaa) looks like on a background */
+function over(top: string, bg: string): string {
+  const h8 = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(top.trim()), ra = /rgba\(([^)]+)\)/.exec(top);
+  const al = h8 ? parseInt(h8[2], 16) / 255 : ra ? parseFloat(ra[1].split(',')[3] ?? '1') : 1;
+  return mix(bg, h8 ? '#' + h8[1] : top, al);
+}
 function rgbOf(c: string): [number, number, number] | null {
   const m = c.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (m) { const x = m[1].length === 3 ? [...m[1]].map(d => d + d).join('') : m[1]; return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)) as [number, number, number]; }
@@ -1267,9 +1303,24 @@ export function readable(color: string, bg: string, min: number): string {
   return hex(target);
 }
 
-/** places of a pair's clue slots: a two-digit mega number in a row clue takes 1.6 places */
-function slotUnits(slots: ReturnType<typeof bandSlots>, wide: boolean) {
-  const size = slots.map(sl => (wide && (sl.m ?? 0) >= 10 ? 1.6 : 1));
+/** how many places a number takes in a row's clue (BoardView.numPlaces), where the numbers stand side by side */
+type Places = (n: number) => number;
+/** places of a pair's clue slots (a column's: one each; in a row a Mega number of two digits takes a bit more, for its box) */
+const slotUnits = (slots: ReturnType<typeof bandSlots>, of: Places | null) => places(slots.map(sl => (!of ? 1
+  : Math.max((sl.m ?? 0) >= 10 ? 1.6 : 1, sl.m === undefined ? 1 : of(sl.m), sl.a === undefined ? 1 : of(sl.a), sl.b === undefined ? 1 : of(sl.b)))));
+const numUnits = (ns: number[], of: Places) => places(ns.map(of));
+/** the same for a clue variant's tokens (an Enigma letter: only when its length is given, a wide place would tell) */
+const tokUnits = (toks: Tok[], letters: Variant['letters'], of: Places) => places(toks.map(tk => {
+  if (tk.s === 'n') return of(+tk.v);
+  if (tk.s === 'g') return textPlaces(+tk.v);
+  if (tk.s !== 'e' || !letters) return 1;
+  const id = letters.name.indexOf(tk.v);
+  return letters.given[id] ? of(letters.len[id]) : 1;
+}));
+/** a number in the plain font: two digits need half as much again ("11 11", not "1111") */
+const textPlaces: Places = n => (n >= 10 ? 1.5 : 1);
+/** where each part of a clue starts, in places, and how many there are in all */
+function places(size: number[]) {
   const start: number[] = [];
   let t = 0;
   for (const s of size) { start.push(t); t += s; }
