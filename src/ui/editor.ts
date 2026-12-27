@@ -99,8 +99,7 @@ function packEditor(ed: ED, pack: Pack) {
       h('button', { class: 'btn', onClick: async () => {
         if (!(await confirmBox(t('delete') + ': ' + pickAny(pack.title, lang()) + '?', t('delete'), true))) return;
         await storage.deletePack(pack.id); ed.setPacks(ed.packs().filter(p => p.id !== pack.id)); back();
-      } }, '🗑 ' + t('delete'))),
-    h('p', { class: 'fine' }, t('edExportHelp')));
+      } }, '🗑 ' + t('delete'))));
 }
 
 const INK = ['#1a1a1a', '#e23d3d', '#2f6bff', '#2fa84a', '#e0a020', '#8d45d6', '#f07a1a', '#1aa8b8'];

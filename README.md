@@ -27,16 +27,16 @@ Add your games once: MomoGram turns each into a pack with its levels, puzzle nam
 <td width="33.33%" align="center"><img src="docs/screenshots/phone-puzzles.png" alt="A level: solved puzzles with their pictures and medals" width="100%"></td>
 <td width="33.33%" align="center"><img src="docs/screenshots/phone-solved.png" alt="Solved screen: Kassiopeia the tortoise, with the medal, the time, points, PixELO and the best times of all players" width="100%"></td>
 </tr>
-<tr><th width="33.33%">Practice</th><th width="33.33%">High scores</th><th width="33.33%">Player page</th></tr>
+<tr><th width="33.33%">The daily</th><th width="33.33%">High scores</th><th width="33.33%">Player page</th></tr>
 <tr>
-<td width="33.33%" align="center"><img src="docs/screenshots/phone-practice.png" alt="The practice games: find the mistakes, finish it, 5x5 sprint, the next step, one line, memory" width="100%"></td>
+<td width="33.33%" align="center"><img src="docs/screenshots/phone-daily.png" alt="The daily: the rainbow with today's bonus, four sizes with a cell for every mode, the mode of the week" width="100%"></td>
 <td width="33.33%" align="center"><img src="docs/screenshots/phone-scores.png" alt="High scores of the players on one server: PixELO, points, puzzles solved and medals" width="100%"></td>
 <td width="33.33%" align="center"><img src="docs/screenshots/phone-player.png" alt="A player's page: PixELO over time, points, solved by size, medals" width="100%"></td>
 </tr>
 </table>
 
 <p align="center"><img src="docs/screenshots/desktop-play.png" alt="The desktop app in dark mode, a Torus puzzle rolled around: the faint strips beside the grid show the other side" width="80%"><br>
-<em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players and their progress come from a real server, under names from Michael Ende's <i>Momo</i> – and the solved picture is Kassiopeia.</em></p>
+<em>Desktop / Steam Deck in dark mode, playing Torus: keyboard, mouse and gamepad. The screenshots show MomoGram's own starter puzzles; the players are made up, with names from Michael Ende's <i>Momo</i> – and the solved picture is Kassiopeia.</em></p>
 
 > **No game data is included.** MomoGram starts with 650 puzzles of its own (Mini, Easy, Normal, Hard and Color).
 > Everything else it reads from the game files you own; it all stays on your device, or on your own server if you run one.
@@ -62,7 +62,7 @@ The name: *nonogram* + **Momo**, from Michael Ende's novel about the grey men wh
 
 ## Ten modes
 
-The same picture, ten ways to solve it. Each mode keeps its own progress and PixELO. Tap the logo on the home screen to pick one; modes you haven't played yet are marked *New*. On a puzzle's start screen, the small mode logo at the top right shows how many other modes have the same picture; tap it to play it there. *Random* can pick the mode too.
+The same picture, ten ways to solve it. Each mode keeps its own progress and PixELO. Tap the logo on the home screen to pick one; modes you haven't played yet are marked *New*. On a puzzle's start screen, the bar at the top opens the same picture in another mode and shows in how many of its modes you have solved it. *Random* can pick the mode too.
 
 Every week one mode is the **mode of the week** (marked +25 % in the mode list): its puzzles give a quarter more points.
 
@@ -155,7 +155,7 @@ Don't care about numbers? *Just for fun* in the options hides points, PixELO and
 
 ## Supported games
 
-**Options → Puzzle packs → Add games or packs** reads the game files you own: raw files, `.zip` / `.7z` / `.rar` archives, Android `.apk` / `.xapk` / `.apkm` / `.apks`, or your whole dump folder at once. Each game becomes one *pack*, with its music. Regional versions of a game share a pack that has every language's names.
+**Options → Puzzle packs → Add** reads the game files you own: raw files, `.zip` / `.7z` / `.rar` archives, Android `.apk` / `.xapk` / `.apkm` / `.apks`, or your whole dump folder at once. Each game becomes one *pack*, with its music. Regional versions of a game share a pack that has every language's names.
 
 <details>
 <summary><b>Nintendo DS, DSi and DSiWare</b> · 5,889 nonograms, 3,074 color nonograms, 215 songs</summary>

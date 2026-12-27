@@ -204,6 +204,8 @@ export interface Settings {
   look?: 'auto' | 'light' | 'dark'; // dark mode for the menus (the boards keep their look); per device
   /** Mega mode: the games' own Mega puzzles get a glowing dot (mark), aren't marked (none), or are the only ones shown */
   megaMark?: 'none' | 'mark' | 'only';
+  /** the home screen's games in pages instead of scrolled (phones held upright) */
+  libPages?: boolean;
   /** the whole game's mode: plain, Mega or Colour nonograms. Stays on this device (a phone in Color must not switch the desktop). */
   mode?: Mode;
   /** the tutorials already offered (basic, mega, color): never asked again, on any device */

@@ -29,6 +29,8 @@ let listShow: 'all' | 'faster' | 'notmine' = 'all';
 let listMedal: Medal | 'allmodes' | null = null;
 /** one order for the list */
 let listSort: 'game' | 'time' | 'points' | 'gap' = 'game';
+/** the part of the page shown: the numbers, the solved puzzles, or per game (with the practice bests) */
+let part: 'overview' | 'solved' | 'games' = 'overview', partOf = '';
 
 /** the player's page. `self`: your own (numbers from this device, which may be newer than the server's) */
 export function playerScreen(name: string, mode: Mode, self = false, back: () => void = home) {
@@ -37,6 +39,8 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
   const meName = Sync.account()?.name ?? activeProfile().name;
   self = self || name === meName;
   let shown = 200;
+  if (partOf !== name) part = 'overview';
+  partOf = name;
 
   const draw = () => {
     const byId = new Map(storedPacks().map(p => [p.id, p]));
@@ -74,9 +78,11 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
       const total = self ? ALL_MODES.reduce((a, k) => a + localStats(k).points, 0) + bonus : u?.total;
       return [total !== undefined ? t('pointsTotal', { n: total }) : '', bonus ? t('bonusLine', { n: bonus }) : ''].filter(Boolean).join(' · ');
     };
+    body.append(h('div', { class: 'seg mini part-tabs', role: 'tablist' }, ...([['overview', t('overview')], ['solved', `${t('solvedTab')} (${solves.length})`], ['games', t('gamesTab')]] as const).map(([v, l]) =>
+      h('button', { class: 'segbtn' + (part === v ? ' on' : ''), role: 'tab', 'aria-selected': String(part === v), onClick: () => { part = v; draw(); } }, l))));
     // ---- the numbers
     const big = (label: string, value: string, sub?: string) => h('div', { class: 'stat-box' }, h('small', {}, label), h('b', {}, value), sub ? h('small', { class: 'sub' }, sub) : null);
-    body.append(h('div', { class: 'stat-grid' },
+    if (part === 'overview') body.append(h('div', { class: 'stat-grid' },
       big('PixELO', st.rated ? String(st.elo) + (st.rated < 15 ? '?' : '') : '–', st.rated ? t('statPeak', { n: st.peak }) + ' · ' + t('statRated', { n: st.rated }) : ''),
       // the mode's points; under them the player's total over all modes with the daily bonus account
       big(t('pointsTab'), String(st.points ?? 0), totalLine()),
@@ -84,8 +90,8 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
       big(t('statTime'), playTime(st.time ?? 0), st.records ? t('recordsN', { n: st.records }) : '')));
 
     // ---- PixELO over time
-    body.append(h('h2', { class: 'section-title' }, t('eloHistory')));
-    body.append(hist.length >= 2 ? eloChart(hist) : h('p', { class: 'fine' }, self || server?.hist ? t('eloFewDays') : t('eloNoHistory')));
+    // (a curve needs two days: until then nothing)
+    if (part === 'overview' && hist.length >= 2) body.append(h('h2', { class: 'section-title' }, t('eloHistory')), eloChart(hist));
 
     // ---- solved by size
     const bySize = new Map<string, number>();
@@ -96,7 +102,7 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
       const k = f ? sizeLabel(f.pz.width, f.pz.height) : t('sizeOther'); bySize.set(k, (bySize.get(k) ?? 0) + 1);
     }
     const sizes = [...SIZE_ORDER.filter(k => bySize.has(k)), ...[...bySize.keys()].filter(k => !SIZE_ORDER.includes(k))];
-    if (sizes.length) {
+    if (part === 'overview' && sizes.length) {
       const most = Math.max(...bySize.values());
       body.append(h('h2', { class: 'section-title' }, t('bySize')), h('div', { class: 'size-bars card' }, ...sizes.map(k => h('div', { class: 'size-row' },
         h('span', { class: 'size-k' }, k, k === t('sizeOther') && missing.length ? h('button', { class: 'btn ghost size-why', 'aria-label': t('sizeOther'), onClick: (ev: Event) => {
@@ -113,10 +119,11 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     const isFull = (s: Solve) => { const c = tally.of(s.pack, s.pz); return c.all > 1 && c.n === c.all; };
     const count: Record<string, number> = { allmodes: solves.filter(isFull).length };
     for (const s of solves) if (s.medal) count[s.medal] = (count[s.medal] ?? 0) + 1;
-    const medalChip = (md: Medal | 'allmodes') => h('button', { class: 'medal-chip' + (listMedal === md ? ' on' : ''), onClick: () => { listMedal = listMedal === md ? null : md; shown = 200; draw(); document.querySelector('.solve-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+    const medalChip = (md: Medal | 'allmodes') => h('button', { class: 'medal-chip' + (listMedal === md ? ' on' : ''), onClick: () => { listMedal = md; part = 'solved'; shown = 200; draw(); document.querySelector('.screen')?.scrollTo({ top: 0 });  } },
       md === 'allmodes' ? allModesMedal() : medalEl(md), h('b', {}, String((md === 'allmodes' ? undefined : st.medals?.[md]) ?? count[md] ?? 0)), h('small', {}, t(md)));
-    body.append(h('h2', { class: 'section-title' }, t('statMedals')), h('div', { class: 'medal-chips' }, medalChip('allmodes'), ...[...MEDALS].reverse().map(medalChip)));
+    if (part === 'overview') body.append(h('h2', { class: 'section-title' }, t('statMedals')), h('div', { class: 'medal-chips' }, medalChip('allmodes'), ...[...MEDALS].reverse().map(medalChip)));
 
+    if (part === 'solved') {
     // ---- every solved puzzle, with the time to beat
     const label = (s: Solve) => {
       const f = findPuzzle(s.pack, s.pz), orig = byId.get(s.pack);
@@ -144,14 +151,13 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     const sortSel = h('select', { class: 'sort-select', 'aria-label': t('sortBy'), onChange: (e: Event) => { listSort = (e.target as HTMLSelectElement).value as typeof listSort; shown = 200; draw(); } },
       ...([['game', t('sortGame')], ['time', t('sortFast')], ['points', t('sortPoints')], ...(self ? [] : [['gap', t('sortGap')]])] as Array<[string, string]>)
         .map(([v, l]) => h('option', { value: v, ...(listSort === v ? { selected: 'selected' } : {}) }, l)));
-    body.append(h('h2', { class: 'section-title solve-list' }, t('solvedList')),
-      h('div', { class: 'list-tools' },
+    body.append(h('div', { class: 'list-tools' },
         self ? null : h('div', { class: 'seg mini' }, tab('all', t('filterAll'), solves.length),
           tab('faster', t('filterFaster'), solves.filter(x => (gapOf(x) ?? 0) > 0).length),
           tab('notmine', t('filterNotMine'), solves.filter(x => !mine.has(x.pack + '/' + x.pz)).length)),
         listMedal ? h('button', { class: 'medal-chip on small', title: t('filterAll'), onClick: () => { listMedal = null; draw(); } }, listMedal === 'allmodes' ? allModesMedal() : medalEl(listMedal), h('small', {}, t(listMedal)), h('span', { 'aria-hidden': 'true' }, '✕')) : null,
         h('label', { class: 'sort-label' }, h('small', {}, t('sortBy')), sortSel)));
-    if (!list.length) body.append(h('p', { class: 'fine' }, t('noScores')));
+    if (!list.length) body.append(h('p', { class: 'fine' }, t(self ? 'noOwnScores' : 'noScores')));
     // in how many of its modes the picture is solved; in all of them: the medal (a picture with one mode: nothing)
     const chipOf = (s: Solve) => {
       const { n, all } = tally.of(s.pack, s.pz);
@@ -174,7 +180,9 @@ export function playerScreen(name: string, mode: Mode, self = false, back: () =>
     }
     body.append(rows);
     if (list.length > shown) body.append(h('button', { class: 'btn ghost more', onClick: () => { shown += 300; draw(); } }, t('showMore') + ` (${list.length - shown})`));
+    }
 
+    if (part !== 'games') return;
     // ---- per game, compared with you
     const packs = storedPacks().map(p => viewOf(p, m)).filter(p => st.packs?.[p.id]).sort((a, b) => (st.packs[b.id] ?? 0) - (st.packs[a.id] ?? 0));
     if (packs.length) {

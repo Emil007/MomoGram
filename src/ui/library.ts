@@ -5,10 +5,10 @@ import { Pack, PackLevel, pickAny, safeColor } from '../packs/format';
 import { seriesOf } from '../packs/importers/series';
 import { packRev } from '../packs/io';
 import { themeColors } from '../packs/theme';
-import { getProgress, libPrefs, setLibPrefs, settings, type LibPrefs } from '../store';
+import { getProgress, libPrefs, saveSettings, setLibPrefs, settings, type LibPrefs } from '../store';
 export { libPrefs };
 import * as Sync from '../sync';
-import { confirmBox, message } from './dialog';
+import { confirmBox, message, panel } from './dialog';
 import { icon } from './icons';
 import { fetchServerPacks } from './packs';
 import { allPacks, countPack, ctx, curMode, h, header, home, openPack, packHasGameMega, packLang, packsChanged, screen, serverError, themeRoot } from '../app';
@@ -16,8 +16,6 @@ import { allPacks, countPack, ctx, curMode, h, header, home, openPack, packHasGa
 // ---------------------------------------------------------------- library: folders, order, hidden games
 
 export let libEdit = false;
-/** arranging on or off (the home screen's button) */
-export function toggleLibEdit(): boolean { libEdit = !libEdit; return libEdit; }
 
 /** the folder a game is shown in with the library's grouping ('' : none) */
 export const libGroupKey = (p: Pack) => groupKey(p, libPrefs().group);
@@ -62,19 +60,19 @@ async function offerUpdate(p: Pack, open: () => void) {
 function gameCard(p: Pack, onOpen: () => void): HTMLElement {
   const [a, b] = countPack(p);
   const col = p.theme?.palette && settings.packColors ? safeColor(themeColors(p.theme.palette).accent, '') || null : null;
-  // the icon sits in a row with the system and year (like the icons of a folder), so the title has the full width
-  return h('button', { class: 'btn game', style: col ? `--game:${col}` : undefined, onClick: onOpen },
+  return h('button', { class: 'btn game', style: col ? `--game:${col}` : undefined, title: [pickAny(p.title, packLang()), p.source.platform, p.source.year].filter(Boolean).join(' · '), onClick: onOpen },
     h('b', {}, pickAny(p.title, packLang()), megaOrb([p]), hasUpdate(p) ? h('span', { class: 'update-orb', title: t('updateAvailable'), 'aria-label': t('updateAvailable') }) : null),
-    h('div', { class: 'game-meta' }, hasIcon(p) ? iconCanvas(p.icon!) : markIcon(p),
-      h('small', {}, [p.source.platform, p.source.year].filter(Boolean).join(' · ') + (p.theme?.music ? ' · ♪' : ''))),
-    h('div', { class: 'bar-outer slim' }, h('div', { class: 'bar-inner', style: `width:${b ? (a / b) * 100 : 0}%` })),
-    h('small', { class: 'count' }, t('solvedCount', { a, b })),
-    null);
+    cardFoot([p], a, b));
 }
+/** under a card's title: the icons of its games, how many puzzles are solved, the bar */
+const cardFoot = (packs: Pack[], a: number, b: number) => h('span', { class: 'game-foot' },
+  h('span', { class: 'game-row' }, ...packs.slice(0, 3).map(p => hasIcon(p) ? iconCanvas(p.icon!) : markIcon(p)),
+    h('small', { class: 'count', 'aria-label': t('solvedCount', { a, b }) }, `${a}/${b}`)),
+  h('span', { class: 'bar-outer slim' }, h('span', { class: 'bar-inner', style: `width:${b ? (a / b) * 100 : 0}%` })));
 
 /**
- * The library grid: single games as cards, several games of a series (or system) as a folder. While arranging,
- * every entry gets arrows to move it and an eye to hide it. `from` reuses home's allPacks() result.
+ * The library grid: single games as cards, several games of a series (or system) as a folder. While arranging, a tap
+ * picks an entry; the bar at the bottom moves or hides it. `from` reuses home's allPacks() result.
  */
 export function renderLibrary(el: HTMLElement, folder: string | null, from?: Pack[]) {
   const pr = libPrefs();
@@ -90,7 +88,7 @@ export function renderLibrary(el: HTMLElement, folder: string | null, from?: Pac
   }
   el.replaceChildren();
   el.classList.remove('v-cards', 'v-tiles', 'v-list');
-  el.classList.add('v-' + (pr.view ?? 'cards'));
+  el.classList.add(pr.view === 'list' ? 'v-list' : 'v-cards');
   const redraw = () => renderLibrary(el, folder, from);
   const move = (e: { packs: Pack[] }, d: number) => {
     // order is kept per game; moving an entry moves all games in it past the neighbour entry
@@ -109,23 +107,92 @@ export function renderLibrary(el: HTMLElement, folder: string | null, from?: Pac
       ? gameCard(e.packs[0], () => offerUpdate(e.packs[0], () => openPack(allPacks().find(x => x.id === e.packs[0].id) ?? e.packs[0], folder !== null ? () => folderScreen(folder) : home)))
       : folderCard(e.key, e.packs);
     const wrap = h('div', { class: 'lib-entry' + (hidden ? ' hidden' : '') }, card);
-    if (libEdit) {
-      card.setAttribute('tabindex', '-1');
-      wrap.append(h('div', { class: 'lib-tools' },
-        h('button', { class: 'rbtn ghost', 'aria-label': t('moveLeft'), onClick: () => move(e, -1) }, icon('prev')),
-        h('button', { class: 'btn eye', onClick: () => {
-          const ids = e.packs.map(p => p.id);
-          setLibPrefs({ ...pr, hidden: hidden ? pr.hidden.filter(id => !ids.includes(id)) : [...pr.hidden, ...ids] });
-          redraw();
-        } }, hidden ? t('show') : t('hide')),
-        h('button', { class: 'rbtn ghost', 'aria-label': t('moveRight'), onClick: () => move(e, 1) }, icon('next'))));
-    }
     el.append(wrap);
+    if (!libEdit) continue;
+    // arranging: the tap picks the entry (the card's own click never runs)
+    wrap.classList.toggle('picked', picked === e.key);
+    wrap.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); picked = picked === e.key ? '' : e.key; redraw(); }, true);
   }
-  if (libEdit && folder === null) el.prepend(h('div', { class: 'lib-group' }, h('span', {}, t('groupBy')),
-    ...(['series', 'system', 'none'] as const).map(m => h('button', { class: 'tab' + (pr.group === m ? ' on' : ''), onClick: () => { setLibPrefs({ ...pr, group: m }); redraw(); } }, t('group_' + m)))),
-    h('div', { class: 'lib-group' }, h('span', {}, t('viewAs')),
-      ...(['cards', 'tiles', 'list'] as const).map(m => h('button', { class: 'tab' + ((pr.view ?? 'cards') === m ? ' on' : ''), onClick: () => { setLibPrefs({ ...pr, view: m }); redraw(); } }, t('view_' + m)))));
+  if (!libEdit) return;
+  const e = entries.find(x => x.key === picked);
+  const hidden = !!e && e.packs.every(p => pr.hidden.includes(p.id));
+  const off = e ? undefined : true, k = e ? entries.indexOf(e) : -1;
+  theBar().replaceChildren(
+    h('button', { class: 'btn', disabled: off ?? (k === 0 ? true : undefined), 'aria-label': t('moveLeft'), onClick: () => move(e!, -1) }, icon('prev')),
+    h('button', { class: 'btn', disabled: off ?? (k === entries.length - 1 ? true : undefined), 'aria-label': t('moveRight'), onClick: () => move(e!, 1) }, icon('next')),
+    h('button', { class: 'btn', disabled: off, onClick: () => {
+      const ids = e!.packs.map(p => p.id);
+      setLibPrefs({ ...pr, hidden: hidden ? pr.hidden.filter(id => !ids.includes(id)) : [...pr.hidden, ...ids] });
+      redraw();
+    } }, hidden ? t('show') : t('hide')),
+    h('button', { class: 'btn primary', onClick: () => { libEdit = false; picked = ''; home(); } }, t('done')));
+}
+/** arranging: the entry picked, and the bar that moves or hides it */
+let picked = '';
+let barEl: HTMLElement | null = null;
+const theBar = () => (barEl ??= h('div', { class: 'foot lib-bar' }));
+
+/** the library's menu: folders, cards or a list, pages, and arranging */
+export function libraryMenu(after: () => void) {
+  panel((box, close) => {
+    const draw = () => {
+      const pr = libPrefs();
+      const seg = (label: string, now: string, opts: string[][], set: (v: string) => void) => h('div', { class: 'opt stacked' }, h('div', { class: 'opt-label' }, h('span', {}, label)),
+        h('div', { class: 'seg mini' }, ...opts.map(([v, l]) => h('button', { class: 'segbtn' + (now === v ? ' on' : ''), onClick: () => { set(v); after(); draw(); } }, l))));
+      box.classList.add('lib-menu');
+      box.replaceChildren(h('h3', {}, t('library')), h('div', { class: 'opt-card' },
+        seg(t('groupBy'), pr.group, ['series', 'system', 'none'].map(m => [m, t('group_' + m)]), v => setLibPrefs({ ...libPrefs(), group: v as LibPrefs['group'] })),
+        seg(t('viewAs'), pr.view === 'list' ? 'list' : 'cards', ['cards', 'list'].map(m => [m, t('view_' + m)]), v => setLibPrefs({ ...libPrefs(), view: v as LibPrefs['view'] })),
+        h('div', { class: 'opt' }, h('div', { class: 'opt-label' }, h('span', {}, t('pagesOpt'))), h('button', { class: 'switch' + (settings.libPages ? ' on' : ''), role: 'switch', 'aria-checked': String(!!settings.libPages), 'aria-label': t('pagesOpt'),
+          onClick: () => { settings.libPages = !settings.libPages; saveSettings(); after(); draw(); } }, h('i')))),
+        h('button', { class: 'btn', onClick: () => { close(); libEdit = true; picked = ''; after(); } }, '⇅ ' + t('sortGames')),
+        h('button', { class: 'btn primary', onClick: close }, t('ok')));
+    };
+    draw();
+  });
+}
+
+/**
+ * If the player wants it (the library's menu), the library is turned in pages instead of scrolled on a phone held
+ * upright: as many rows as the screen has room for. (A list, arranging, wide screens and very small ones scroll as before.)
+ */
+let libPage = 0;
+export function pageLibrary(el: HTMLElement, pager: HTMLElement) {
+  if (libEdit) { el.parentElement?.append(theBar()); return; }
+  const sc = el.closest<HTMLElement>('.screen');
+  if (!sc || !settings.libPages) return;
+  const items = [...el.children] as HTMLElement[];
+  const show = (per: number) => {
+    const n = per ? Math.ceil(items.length / per) : 1;
+    libPage = Math.max(0, Math.min(libPage, n - 1));
+    items.forEach((x, i) => { x.hidden = n > 1 && Math.floor(i / per) !== libPage; });
+    if (n < 2) { pager.replaceChildren(); return; }
+    const go = (d: number) => { libPage += d; show(per); };
+    (el as any).__go = go;
+    pager.replaceChildren(
+      h('button', { class: 'pg-btn', disabled: libPage === 0 ? true : undefined, 'aria-label': t('pageN', { a: libPage, b: n }), onClick: () => go(-1) }, icon('prev')),
+      h('span', { class: 'pg-dots', 'aria-label': t('pageN', { a: libPage + 1, b: n }) }, ...Array.from({ length: n }, (_, i) => h('i', { class: i === libPage ? 'on' : '' }))),
+      h('button', { class: 'pg-btn', disabled: libPage === n - 1 ? true : undefined, 'aria-label': t('pageN', { a: libPage + 2, b: n }), onClick: () => go(1) }, icon('next')));
+  };
+  const fit = () => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    (el as any).__go = null;
+    items.forEach(x => { x.hidden = false; });
+    if (innerWidth >= 700 || innerWidth > innerHeight || items.length < 7) { show(0); return; }
+    const gap = parseFloat(getComputedStyle(el).rowGap) || 0, row = Math.max(...items.map(x => x.offsetHeight));
+    const cols = Math.max(1, items.filter(x => x.offsetTop === items[0].offsetTop).length);
+    const room = sc.clientHeight - ((el.parentElement as HTMLElement).scrollHeight - el.offsetHeight);
+    const rows = Math.floor((room + gap) / (row + gap));
+    show(rows >= 3 ? rows * cols : 0);
+  };
+  const ro = new ResizeObserver(() => requestAnimationFrame(fit));
+  ro.observe(sc);
+  // (the line with the song comes and goes)
+  const np = el.parentElement?.querySelector('.now-playing'); if (np) ro.observe(np);
+  // a swipe turns the page
+  let x0 = 0, y0 = 0;
+  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) (el as any).__go?.(dx < 0 ? 1 : -1); });
 }
 
 /** an icon with a picture on it (some files have a blank one: all white, or all one colour) */
@@ -184,11 +251,8 @@ function markIcon(p: Pack): HTMLCanvasElement {
 function folderCard(key: string, packs: Pack[]): HTMLElement {
   let a = 0, b = 0;
   for (const p of packs) { const [x, y] = countPack(p); a += x; b += y; }
-  return h('button', { class: 'btn game folder', style: `--stripe:${folderStripe(packs)}`, onClick: () => folderScreen(key) },
-    h('b', {}, key, megaOrb(packs)), h('small', {}, t('gamesCount', { n: packs.length })),
-    h('div', { class: 'folder-tabs' }, ...packs.slice(0, 4).map(p => hasIcon(p) ? iconCanvas(p.icon!) : markIcon(p))),
-    h('div', { class: 'bar-outer slim' }, h('div', { class: 'bar-inner', style: `width:${b ? (a / b) * 100 : 0}%` })),
-    h('small', { class: 'count' }, t('solvedCount', { a, b })));
+  return h('button', { class: 'btn game folder', style: `--stripe:${folderStripe(packs)};--game:${safeColor(packs[0].theme?.palette ? themeColors(packs[0].theme.palette).accent : '#1f9be0')}`, title: `${key} · ${t('gamesCount', { n: packs.length })}`, onClick: () => folderScreen(key) },
+    h('b', {}, key, megaOrb(packs)), cardFoot(packs, a, b));
 }
 
 function folderScreen(key: string) {
@@ -196,6 +260,7 @@ function folderScreen(key: string) {
   const lib = h('div', { class: 'library' });
   renderLibrary(lib, key);
   screen(header(key, home), h('div', { class: 'home' }, lib));
+  if (libEdit) lib.parentElement?.append(theBar());
 }
 
 export function progressText(pack: Pack, levels: PackLevel[]) {

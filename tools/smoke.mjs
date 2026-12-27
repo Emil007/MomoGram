@@ -29,7 +29,7 @@ try {
   check(true, 'home screen');
   // (a new player is offered the tutorial a moment after the start)
   await pg.waitForTimeout(1200);
-  if (await pg.getByText(/Not now/).count()) await pg.getByText(/Not now/).first().click();
+  if (await pg.locator('.modal').getByText('Later').count()) await pg.locator('.modal').getByText('Later').first().click();
   await pg.locator('button.logo').first().click();
   await pg.waitForTimeout(400);
   check(await pg.locator('.mode-pick .mp-card').count() === 10, 'mode picker shows 10 modes');
@@ -38,7 +38,15 @@ try {
   check(await pg.locator('.mode-pick').count() === 0 && await pg.locator('.home').count() === 1, 'Escape closes only the picker');
   await pg.getByText(/Options$/).first().click();
   await pg.waitForTimeout(300);
-  check(await pg.locator('button.switch').count() > 5, 'options');
+  check(await pg.locator('.opt-line').count() > 7 && await pg.locator('.quick-tile').count() === 3, 'options');
+  // every topic opens its page, and back goes to the overview, then home
+  let pages = 0;
+  for (const k of ['play', 'controls', 'look', 'sound', 'save', 'server', 'about']) {
+    await pg.locator(`[data-k="p-${k}"]`).click();
+    if (await pg.locator('.options .opt-card').count()) pages++;
+    await pg.locator('.back').click();
+  }
+  check(pages === 7, 'the options\' pages');
   await pg.goBack();
   await pg.waitForTimeout(300);
   await pg.locator('.library .game, .library button').first().click();

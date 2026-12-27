@@ -19,3 +19,35 @@ export function icon(name: keyof typeof P | string): SVGSVGElement {
   t.innerHTML = `<svg class="svg-ico" viewBox="0 0 24 24" aria-hidden="true">${P[name] ?? ''}</svg>`;
   return t.content.firstChild as SVGSVGElement;
 }
+
+// ---- MomoGram's picture signs: little nonogram pictures, 8 × 8 cells
+const PIX: Record<string, string> = {
+  pad: '........|.######.|########|#.####.#|...##.#.|#.####.#|########|##....##',
+  hand: '..##....|..##....|..##....|..######|#.######|########|.#######|..#####.',
+  palette: '..####..|.##.###.|########|#.###.##|########|####..#.|.###....|..##....',
+  note: '...#####|...#####|...#...#|...#...#|...#...#|.###.###|###.###.|........',
+  globe: '..####..|.#.##.#.|#..##..#|########|########|#..##..#|.#.##.#.|..####..',
+  man: '..####..|..####..|..####..|...##...|.######.|########|########|########',
+  cloud: '........|...###..|..#####.|.#######|########|########|.######.|........',
+  bulb: '..####..|.######.|.######.|.######.|..####..|..####..|........|...##...',
+  cup: '########|#.####.#|#.####.#|.######.|..####..|...##...|...##...|.######.',
+  box: '........|########|########|........|###..###|###..###|########|########',
+  pen: '.....##.|....####|...####.|..####..|.####...|.###....|##......|#.......',
+  gear: '...##...|.######.|.######.|###..###|###..###|.######.|.######.|...##...',
+  moon: '..###...|.###....|###.....|###.....|###.....|####...#|.######.|..####..',
+  speaker: '...#....|..##..#.|####...#|####.#.#|####.#.#|####...#|..##..#.|...#....',
+};
+export function pix(name: string): SVGSVGElement {
+  const t = document.createElement('template');
+  const cells = (PIX[name] ?? '').split('|').flatMap((r, y) => [...r].map((c, x) => (c === '#' ? `<rect x="${x + .06}" y="${y + .06}" width=".88" height=".88"/>` : ''))).join('');
+  t.innerHTML = `<svg class="pix" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">${cells}</svg>`;
+  return t.content.firstChild as SVGSVGElement;
+}
+/** the picture on a coloured key */
+export function pixTile(name: string, colour: string): HTMLElement {
+  const s = document.createElement('span');
+  s.className = 'pix-tile';
+  s.style.setProperty('--c', colour);
+  s.append(pix(name));
+  return s;
+}

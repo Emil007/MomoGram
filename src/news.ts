@@ -12,6 +12,45 @@ export interface News {
 
 export const NEWS: News[] = [
   {
+    v: '0.70.0',
+    en: [
+      "A new look for all menus: everything is quicker to reach, with far less scrolling.",
+      "The options fit on one screen, with short pages for the details.",
+      "The daily shows today's rainbow and which modes are still missing.",
+      "The main button is always at the bottom, and starting again asks first.",
+    ],
+    de: [
+      "Alle Menüs sind neu: alles ist schneller erreichbar, mit viel weniger Scrollen.",
+      "Die Optionen passen auf einen Bildschirm, Details liegen auf kurzen Unterseiten.",
+      "Das Daily zeigt den Regenbogen von heute und welche Modi dir noch fehlen.",
+      "Der wichtigste Knopf ist immer unten, und „Neu anfangen“ fragt vorher nach.",
+    ],
+    fr: [
+      "Tous les menus sont nouveaux : tout est plus vite accessible, avec bien moins de défilement.",
+      "Les options tiennent sur un écran, les détails sur de courtes pages.",
+      "Le Quotidien montre l'arc-en-ciel du jour et les modes qui manquent encore.",
+      "Le bouton principal est toujours en bas, et recommencer demande confirmation.",
+    ],
+    it: [
+      "Tutti i menu sono nuovi: tutto è più veloce da raggiungere, scorrendo molto meno.",
+      "Le opzioni stanno in una schermata, i dettagli in brevi pagine.",
+      "Il Daily mostra l'arcobaleno di oggi e le modalità che mancano.",
+      "Il pulsante principale è sempre in basso, e ricominciare chiede conferma.",
+    ],
+    es: [
+      "Todos los menús son nuevos: todo está más a mano y hay que desplazarse mucho menos.",
+      "Las opciones caben en una pantalla, los detalles en páginas cortas.",
+      "El diario muestra el arcoíris de hoy y qué modos faltan.",
+      "El botón principal está siempre abajo, y empezar de nuevo pide confirmación.",
+    ],
+    ja: [
+      "メニューをすべて一新。スクロールが減り、すぐに見つかるようになりました。",
+      "オプションは1画面にまとまり、細かい設定は短いページに。",
+      "デイリーに今日の虹と、まだ残っているモードを表示。",
+      "メインのボタンはいつも一番下に。最初からやり直す前に確認します。",
+    ],
+  },
+  {
     v: '0.69.0',
     en: [
       "New medal “All modes”: solve a puzzle in every mode it comes in.",
@@ -99,23 +138,6 @@ export const NEWS: News[] = [
       "プレイ中は上部にモードが表示されます。タップすると説明が出ます。",
       "Zebra、Joker、Enigmaでも、終わった数字が1つずつ灰色になります。",
       "バグ修正。",
-    ],
-  },
-  {
-    v: '0.67.0',
-    en: [
-      'Daily nonogram: one for all modes – 10 puzzles per size, one from every mode.',
-      'Rainbow: solve all daily puzzles of a size on the same day for a bonus – the bigger, the more.',
-      'Mode of the week: 25 % more points, marked in the mode list. Modes you haven\'t played yet are marked New.',
-      'High scores: points count across all modes, PixELO stays per mode.',
-      'Each puzzle\'s start screen explains its mode in two sentences (always in the daily).',
-    ],
-    de: [
-      'Nonogramm des Tages: eines für alle Modi – 10 Rätsel pro Größe, eines aus jedem Modus.',
-      'Regenbogen: Alle Daily-Rätsel einer Größe am selben Tag lösen – Bonus, je größer, desto mehr.',
-      'Modus der Woche: 25 % mehr Punkte, markiert in der Modusauswahl. Noch nicht gespielte Modi sind mit Neu markiert.',
-      'Bestenliste: Punkte zählen über alle Modi, PixELO bleibt pro Modus.',
-      'Der Startbildschirm eines Rätsels erklärt seinen Modus in zwei Sätzen (im Daily immer).',
     ],
   },
 ];

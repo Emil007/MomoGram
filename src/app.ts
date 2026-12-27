@@ -23,7 +23,7 @@ import { choose, confirmBox, confirmDownload, askText, message, panel } from './
 export { choose };
 import { t, tFor, setLang, lang, LANG_NAMES, hasTexts } from './i18n';
 import { Gamepads } from './input';
-import { openPackManager, storePacks, filesToEntries, fetchServerPacks, checkPackUpdates, updateDot, askPackFiles } from './ui/packs';
+import { openPackManager, storePacks, filesToEntries, fetchServerPacks, checkPackUpdates, updateDot, askPackFiles, importWords } from './ui/packs';
 import * as Sync from './sync';
 import { Audio as Snd } from './audio';
 import { packSave, unpackSave, download } from './util/files';
@@ -31,18 +31,18 @@ import { themeColors, applyThemeCss, ThemeColors } from './packs/theme';
 import { STARTER } from './packs/starter';
 import { packCode, shortId } from './packs/short-id';
 import { unpackPictures } from './rom/jtex';
-import { icon } from './ui/icons';
+import { icon, pix, pixTile } from './ui/icons';
 import { editorHome } from './ui/editor';
 import { textureInspector } from './ui/texinspect';
 import { puzzleLevel } from './game/difficulty';
-import { offerTutorial, tutorialScreen, techniqueScreen, techniqueTitle, Technique } from './ui/tutorial';
+import { offerTutorial, tutorialScreen, techniqueScreen, Technique } from './ui/tutorial';
 import { fastestRow, scoresScreen } from './ui/scores';
 import { playerScreen } from './ui/player';
-import { modesChip } from './ui/allmodes';
+import { allModesMedal, modesChip } from './ui/allmodes';
 import { isSolid } from './rom/sprites';
 import { NEWS, newsText, unseenNews } from './news';
 import { practiceScreen } from './ui/practice';
-import { libEdit, toggleLibEdit, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
+import { libEdit, libraryMenu, pageLibrary, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
 const TIME_LIMIT = 60 * 60_000;
 
@@ -94,10 +94,14 @@ export function screen(...kids: Array<Node | null>): HTMLElement {
 
 export function header(title: string, back?: () => void, right?: Node | null): HTMLElement {
   return h('header', { class: 'bar' },
-    back ? h('button', { class: 'btn ghost back', onClick: back, 'aria-label': t('back') }, '‹ ' + t('back')) : h('span'),
+    back ? h('button', { class: 'btn ghost back', onClick: () => back(), 'aria-label': t('back'), title: t('back') }, icon('prev')) : h('span'),
     h('h1', {}, title), right ?? h('span'));
 }
 
+/** the header's "⋮": things rarely needed, out of the way */
+function moreButton(label: string, items: Array<[string, () => void | Promise<unknown>]>): HTMLElement {
+  return h('button', { class: 'btn ghost more-btn', 'aria-label': label, title: label, onClick: () => void choose(label, [...items, [t('back'), () => {}]]) }, '⋮');
+}
 export function packLang(): Lang { return lang(); }
 
 // ---------------------------------------------------------------- unlocking
@@ -195,11 +199,14 @@ export async function boot() {
 }
 
 /** import games or packs without the pack screen (opened from outside the app, old storage); returns what came in */
-async function addGameFiles(files: Array<{ name: string; data: Uint8Array }>): Promise<Pack[]> {
+async function addGameFiles(files: Array<{ name: string; data: Uint8Array }>, bad?: string[]): Promise<Pack[]> {
   const found: Pack[] = [];
   for (const f of files) {
-    try { const r = await readEntries(await filesToEntries(f), lang(), t, ctx.packs); found.push(...await askPackFiles(r, ctx.packs)); }
-    catch (e) { console.warn('import', f.name, e); }
+    try {
+      const r = await readEntries(await filesToEntries(f), lang(), t, ctx.packs), got = await askPackFiles(r, ctx.packs);
+      found.push(...got);
+      if (!got.length) bad?.push(f.name + ': ' + (importWords(r.msgs, f.name) || t('unsupported')));
+    } catch (e: any) { console.warn('import', f.name, e); bad?.push(f.name + ': ' + (e?.message || t('unsupported'))); }
   }
   if (found.length) { ctx.packs = await storePacks(ctx.packs, found); packsChanged(); }
   return found;
@@ -207,8 +214,11 @@ async function addGameFiles(files: Array<{ name: string; data: Uint8Array }>): P
 
 /** files opened with MomoGram (desktop: double click / command line; installed web app: file handler) */
 async function openedFiles(files: Array<{ name: string; data: Uint8Array }>) {
-  const made = await addGameFiles(files);
-  if (made.length) { home(); void message(t('imported', { list: made.map(p => pickAny(p.title, packLang())).join(', ') })); }
+  const bad: string[] = [];
+  const made = await addGameFiles(files, bad);
+  if (made.length) home();
+  const good = made.length > 3 ? t('importedN', { n: made.length }) : made.length ? t('imported', { list: made.map(p => pickAny(p.title, packLang())).join(', ') }) : '';
+  if (good || bad.length) void message([good, ...bad.slice(0, 5)].filter(Boolean).join('\n'));
 }
 
 /** extras a pack needs before its lists are shown (coloured pictures, solved-picture animations) */
@@ -530,8 +540,6 @@ export function modePickButton(m: Mode, onPick: (next: Mode) => void, only?: Mod
     modeArt(m), h('span', { class: 'ms-name' }, modeLabel(m)), h('span', { class: 'mc-caret', 'aria-hidden': 'true' }, '▾'));
   return b;
 }
-/** a mode's sign (tutorial list) */
-export const MODE_GLYPH: Record<Mode, string> = { normal: '▦', mega: 'M', color: '●', torus: '◎', sigma: 'Σ', shuffle: '⇅', zebra: '▥', joker: '?', duo: '⧉', enigma: 'A?' };
 /** a mode's picture for the mode picker: a little board showing what is special about its numbers (48 × 48) */
 const MODE_ART: Record<Mode, string> = (() => {
   const cell = (x: number, y: number, on: boolean, s = 9) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="1.5" fill="${on ? '#fff' : 'rgba(255,255,255,.22)'}"/>`;
@@ -750,26 +758,38 @@ export function home() {
       h('small', {}, t('solvedCount', { a: solved, b: total }))));
 
   const quick = h('div', { class: 'menu quick' },
-    qPack ? h('button', { class: 'btn primary big', onClick: () => resumeQuick() }, h('b', {}, '▶ ' + t('continue')), h('small', {}, pickAny(qPack.title, packLang()))) : null,
+    qPack ? h('button', { class: 'btn primary big go-on', onClick: () => resumeQuick() }, icon('play'), h('span', { class: 'go-text' }, h('b', {}, t('continue')), h('small', {}, quickLine(q!)))) : null,
     h('button', { class: 'btn big mode daily', onClick: () => daily() }, h('b', {}, t('daily')), dailyBonusChip()),
     h('button', { class: 'btn big mode random', onClick: () => randomPuzzle() }, h('b', {}, t('random'))),
     h('button', { class: 'btn big mode practice', onClick: () => practiceScreen() }, h('b', {}, t('practice'))));
 
   const lib = h('div', { class: 'library' });
   renderLibrary(lib, null, packs);
-  const arrange = h('button', { class: 'btn ghost arrange' + (libEdit ? ' on' : ''), onClick: () => { const on = toggleLibEdit(); renderLibrary(lib, null, packs); arrange.classList.toggle('on', on); } }, t('arrange'));
+  const arrange = h('button', { class: 'btn ghost more-btn', 'aria-label': t('arrange'), title: t('arrange'), onClick: () => libraryMenu(home) }, '⋮');
+  const pager = h('span', { class: 'lib-pager' });
+  // below the ways to play: the high scores and the options (packs and the editor are in there)
+  const more = h('div', { class: 'home-more' },
+    Sync.account() && !blind() ? moreKey('cup', '#b98200', t('scores'), () => scoresScreen()) : null,
+    updateDot(moreKey('gear', '#5b6b7b', t('options'), () => optionsScreen())));
 
   const upd = h('div', { class: 'update-slot' });
   showUpdate(upd);
-  screen(h('div', { class: 'home' }, upd, top, quick,
-    h('div', { class: 'section-row' }, h('h2', { class: 'section-title' }, t('library')), arrange), lib,
-    h('div', { class: 'menu small' },
-      Sync.account() && !blind() ? h('button', { class: 'btn', onClick: () => scoresScreen() }, '🏆 ' + t('scores')) : null,
-      h('button', { class: 'btn', onClick: () => editorScreen() }, '✎ ' + t('editor')),
-      updateDot(h('button', { class: 'btn', onClick: () => optionsScreen() }, '⚙ ' + t('options')))),
+  screen(h('div', { class: 'home' }, upd, top, quick, more,
+    h('div', { class: 'section-row' }, h('h2', { class: 'section-title' }, t('library')), pager, arrange), lib,
     nowPlaying()));
+  pageLibrary(lib, pager);
   showNews();
   if (!newsOpen) setTimeout(askRecording, 800);
+}
+
+const moreKey = (art: string, colour: string, label: string, go: () => void) => h('button', { class: 'btn more-key', onClick: go }, pixTile(art, colour), h('b', {}, label));
+/** the paused puzzle in one line: which one, its size and the time so far */
+function quickLine(q: QuickSave): string {
+  const tg = quickTarget(q);
+  if (!tg) return '';
+  const z = tg.lv.puzzles[tg.i], st = q.state as any;
+  const game = pickAny(tg.pack.title, packLang());
+  return `${t('puzzleNo')} ${tg.i + 1} · ${z.width}×${z.height} · ${formatTime((st?.elapsedMs ?? 0) + (st?.penaltyMs ?? 0))} · ${game}`;
 }
 
 /**
@@ -857,11 +877,14 @@ function packLevels(pack: Pack, back: () => void = home) {
   for (const g of groups) {
     if (!g) { for (const lv of pack.levels.filter(l => !l.group)) list.append(levelButton(pack, lv, self)); continue; }
     const lvs = pack.levels.filter(l => (l.group ?? '') === g);
-    // a mode with a single level opens its puzzles directly
-    const open = () => lvs.length === 1 ? puzzleList(pack, lvs[0], self) : groupLevels(pack, g, self, back);
+    // a folder with few numbered levels opens on the level to go on with (the others are tabs there); more get a list
+    const tabs = lvs.length <= 6 && lvs.every(l => levelTab(l).length <= 3);
+    const open = () => lvs.length === 1 || tabs
+      ? puzzleList(pack, lvs.find(l => l.puzzles.some(z => lastPlayed === `${pack.id}/${l.id}/${z.id}`)) ?? lvs.find(l => levelUnlocked(pack, l) && l.puzzles.some(z => !progressOf(pack, z).cleared)) ?? lvs[0], self)
+      : groupLevels(pack, g, self, back);
     list.append(h('button', { class: 'btn level mode-' + g, onClick: open }, h('b', {}, groupTitle(pack, g), megaOrbLevels(lvs)), h('small', {}, progressText(pack, lvs))));
   }
-  screen(header(pickAny(pack.title, packLang()), back), packInfo(pack), list, packFooter(pack, self));
+  screen(header(pickAny(pack.title, packLang()), back, packMenu(pack, self)), packInfo(pack), list);
 }
 
 function packInfo(pack: Pack): HTMLElement {
@@ -869,14 +892,14 @@ function packInfo(pack: Pack): HTMLElement {
   return h('p', { class: 'pack-info' }, [...new Set([s.game !== pickAny(pack.title, 'en') ? s.game : '', s.platform, s.region, s.developer, s.year].filter(Boolean))].join(' · '));
 }
 
-function packFooter(pack: Pack, rerender: () => void): HTMLElement | null {
+function packMenu(pack: Pack, rerender: () => void): HTMLElement | null {
   // the daily and the mixes hold other games' puzzles (their progress is those games'): nothing of their own to reset
   if (pack.levels.some(l => l.puzzles.some(z => z.origin))) return null;
   // a game's list is one mode's: only this mode's progress of it is reset
   const mode = curMode();
-  return h('div', { class: 'row' }, h('button', { class: 'btn ghost', onClick: async () => {
+  return moreButton(pickAny(pack.title, packLang()), [[t('resetProgress'), async () => {
     if (await confirmBox(t('confirmResetMode', { mode: modeLabel(mode) }), t('resetProgress'), true)) { resetProgress(pack.id.replace(MODE_SUFFIX_RE, ''), mode); rerender(); }
-  } }, t('resetProgress')));
+  }]]);
 }
 
 function groupTitle(pack: Pack, g: string) {
@@ -902,38 +925,38 @@ function groupLevels(pack: Pack, g: string, back: () => void, packBack: () => vo
   usePack(pack, 'menu');
   const self = () => groupLevels(pack, g, back, packBack);
   const levels = pack.levels.filter(l => (l.group ?? '') === g);
+  const title = g ? `${pickAny(pack.title, packLang())} · ${groupTitle(pack, g)}` : pickAny(pack.title, packLang());
+  if (pack.id === 'daily') {
+    screen(header(title, back, Sync.account() ? h('button', { class: 'btn ghost cal-btn', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null),
+      dailyPage(pack, levels, lv => puzzleList(pack, lv, self)));
+    return;
+  }
   const list = h('div', { class: 'levels' });
   for (const lv of levels) list.append(levelButton(pack, lv, self));
-  const title = g ? `${pickAny(pack.title, packLang())} · ${groupTitle(pack, g)}` : pickAny(pack.title, packLang());
-  screen(header(title, back, pack.id === 'daily' && Sync.account() ? h('button', { class: 'btn ghost', 'aria-label': t('dailyCalendar'), title: t('dailyCalendar'), onClick: dailyCalendar }, '📅') : null), pack.id === 'daily' ? rainbowRow() : null, list, back === packBack ? packFooter(pack, self) : null);
+  screen(header(title, back, back === packBack ? packMenu(pack, self) : null), list);
 }
 
+/** a level's short name on its tab: "Mini 3" → 3 */
+const levelTab = (l: PackLevel) => pickAny(l.title, packLang()).replace(/^\D+\s(?=\d)/, '').replace(/^.*Extra$/, 'EX');
 /** the puzzle played last (pack/level/puzzle): its list shows it where it was, not from the top */
 let lastPlayed = '';
-function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
+function puzzleList(pack: Pack, lv: PackLevel, back: () => void, at?: number) {
   setRoute('game/' + encodeURIComponent(pack.id)); // also when coming back from a puzzle
   usePack(pack, 'menu');
   const grid = h('div', { class: 'puzzles' });
   const pck = pckOf(pack);
-  // info strip: the focused puzzle, otherwise the level summary
-  const info = h('div', { class: 'puzzle-info' });
+  // one line above the puzzles: the level (size, how many are solved), or the puzzle under the pointer or the focus
+  const info = h('p', { class: 'list-line' });
   const showLevel = () => {
     const done = lv.puzzles.filter(p => progressOf(pack, p).cleared).length;
     const sizes = [...new Set(lv.puzzles.map(p => `${p.width}×${p.height}`))];
-    const stars = lv.puzzles.filter(p => progressOf(pack, p).underLimit).length;
-    info.replaceChildren(h('div', { class: 'ring', style: `--p:${(done / lv.puzzles.length) * 100}%` }, h('span', {}, String(done))),
-      h('b', {}, `${done} / ${lv.puzzles.length} ${t('puzzles')}` + (stars ? `  ★ ${stars}` : '')),
-      h('small', {}, sizes.length === 1 ? sizes[0] : `${sizes[0]} – ${sizes[sizes.length - 1]}`),
-      ...(megaLevelBadge(lv) ? [megaLevelBadge(lv)!] : []));
+    info.replaceChildren(h('span', {}, sizes.length === 1 ? sizes[0] : `${sizes[0]} – ${sizes[sizes.length - 1]}`, megaLevelBadge(lv)), h('span', {}, t('nOfSolved', { a: done, b: lv.puzzles.length })));
   };
   const showPuzzle = (p: PackPuzzle, i: number) => {
     const pr = progressOf(pack, p);
     const name = pr.cleared ? pickText(p.name, packLang()) : '';
-    info.replaceChildren(pr.cleared ? thumbnail(p, pck, 48, pack.id) : h('span', { class: 'qmark' }, '?'),
-      h('b', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
-      h('small', {}, `${p.width}×${p.height}` + (pr.best !== undefined ? ` · ${t('best')} ${formatTime(pr.best)}` : '') + (pr.underLimit ? ' ★' : '')),
-      // the same small chip as the level summary, so the strip keeps its height
-      ...(megaLevelBadge({ ...lv, puzzles: [p] }) ? [megaLevelBadge({ ...lv, puzzles: [p] })!] : []));
+    info.replaceChildren(h('span', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
+      h('span', {}, `${p.width}×${p.height}` + (pr.best !== undefined ? ` · ${formatTime(pr.best)}` : '')));
   };
   showLevel();
   // today's daily: its tiles show the original game's progress (a puzzle solved long ago looks solved), so a
@@ -942,16 +965,24 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
   const day = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : '';
   const todays = !!day && day === dayKey(new Date());
   const bonus = todays ? bonusLog() : {};
+  // a long level comes in pages of 50 (nothing to scroll on a phone): the page of the puzzle played last, else of the
+  // next one to solve
+  const open = lv.puzzles.findIndex(p => !progressOf(pack, p).cleared);
+  const PAGE = 50, pages = lv.puzzles.length > PAGE + 10 ? Math.ceil(lv.puzzles.length / PAGE) : 1;
+  const was = lv.puzzles.findIndex(p => lastPlayed === `${pack.id}/${lv.id}/${p.id}`);
+  const page = pages === 1 ? 0 : Math.min(pages - 1, at ?? Math.floor(Math.max(0, was >= 0 ? was : open) / PAGE));
+  const todo = open >= 0 ? (was >= 0 ? lv.puzzles.findIndex((p, k) => k >= was && !progressOf(pack, p).cleared) : -1) : -1;
+  const next = todo >= 0 ? todo : open;
   lv.puzzles.forEach((p, i) => {
+    if (pages > 1 && Math.floor(i / PAGE) !== page) return;
     const pr = progressOf(pack, p);
-    const tile = h('button', { class: 'btn puzzle' + (pr.cleared ? ' cleared' : ''), onClick: () => puzzleStart(pack, lv, i, () => puzzleList(pack, lv, back)),
+    const tile = h('button', { class: 'btn puzzle' + (pr.cleared ? ' cleared' : '') + (i === next ? ' next-up' : ''), onClick: () => puzzleStart(pack, lv, i, () => puzzleList(pack, lv, back)),
       onMouseenter: () => showPuzzle(p, i), onFocus: () => showPuzzle(p, i), onMouseleave: () => showLevel(),
       'aria-label': `${t('puzzleNo')} ${i + 1}` });
     if (pr.cleared) tile.append(thumbnail(p, pck, 64, pack.id));
-    else tile.append(h('span', { class: 'qmark' }, '?'));
+    else tile.append(h('span', { class: 'qmark' }, String(i + 1)));
     tile.append(h('small', {}, pr.cleared ? (pickText(p.name, packLang()) || `${p.width}×${p.height}`) : `${p.width}×${p.height}`));
     if (pr.best !== undefined) tile.append(h('em', {}, formatTime(pr.best)));
-    tile.append(h('span', { class: 'num' }, String(i + 1)));
     if (p.exclusive) tile.append(h('span', { class: 'excl', title: t('exclusive', { r: p.exclusive }) }, p.exclusive));
     // a mixed puzzle of a clue-variant mode: some lines show their plain numbers (or letters are given)
     if (isMixed(p)) tile.append(h('span', { class: 'mixed-mark', title: t('mixedHelp') }, '½'));
@@ -971,12 +1002,14 @@ function puzzleList(pack: Pack, lv: PackLevel, back: () => void) {
   const sib = lv.group ? pack.levels.filter(l => l.group === lv.group) : [];
   const tabs = sib.length > 1 ? h('div', { class: 'tabs' }, ...sib.map(l => {
     const open = levelUnlocked(pack, l);
-    const label = pickAny(l.title, packLang()).replace(/^\D+\s(?=\d)/, '').replace(/^.*Extra$/, 'EX');
+    const label = levelTab(l);
     return h('button', { class: 'tab' + (l === lv ? ' on' : ''), disabled: open ? undefined : true, onClick: () => puzzleList(pack, l, back) }, open ? label : '🔒');
   })) : null;
-  screen(header(pickAny(lv.title, packLang()), back), tabs, info, grid,
-    difficultyPicker(lv, () => puzzleList(pack, lv, back)),
-    h('p', { class: 'rules' }, rulesText(rulesFor(lv))));
+  const pager = pages > 1 ? h('div', { class: 'tabs pages' }, ...Array.from({ length: pages }, (_, k) =>
+    h('button', { class: 'tab' + (k === page ? ' on' : ''), 'aria-label': t('pageN', { a: k + 1, b: pages }), onClick: () => { lastPlayed = ''; puzzleList(pack, lv, back, k); } }, `${k * PAGE + 1}–${Math.min(lv.puzzles.length, (k + 1) * PAGE)}`))) : null;
+  screen(header(pickAny(lv.title, packLang()), back), tabs, pager, info, grid,
+    next >= 0 ? h('div', { class: 'foot' }, h('button', { class: 'btn primary big', onClick: () => puzzleStart(pack, lv, next, () => puzzleList(pack, lv, back)) },
+      icon('play'), h('b', {}, `${t('puzzleNo')} ${next + 1}`), h('small', {}, t('nextOpenShort')))) : null);
 }
 
 /** colour puzzles: how many solutions (worked out once per picture, with a step budget: the same everywhere) */
@@ -1024,12 +1057,22 @@ function puzzleTag(pack: Pack, pz: PackPuzzle): Element {
  * On a puzzle's start screen: which mode it is and its rules in two sentences. Always in the daily (its puzzles change
  * mode one to the next), elsewhere for a player's first ten puzzles of the mode; with the mode's tutorial a tap away.
  */
-function modeNote(pack: Pack, pz: PackPuzzle, again: () => void): HTMLElement | null {
+function modeNote(pack: Pack, pz: PackPuzzle): HTMLElement | null {
   const m = modeOf(pz.id);
-  if (pack.id !== 'daily' && localStats(m).solved >= 10) return null;
-  return h('div', { class: 'mode-note ms-' + m }, tinyArt(m),
-    h('div', { class: 'mn-text' }, h('b', {}, modeLabel(m)), h('span', {}, t(m + 'Remind')),
-      h('button', { class: 'mn-tut', onClick: () => tutorialScreen(again, m === 'normal' ? 'basic' : m) }, '▶ ' + t('tutorial'))));
+  if (pack.id !== 'daily' && localStats(m).solved >= (m === 'normal' ? 3 : 10)) return null;
+  return h('p', { class: 'mode-hint' }, t(m === 'normal' ? 'normalRemind' : m + 'Short'));
+}
+/** "?" on the start screen: the mode's rules with its tutorial, what the medals ask for, the puzzle's id */
+function startHelp(pack: Pack, pz: PackPuzzle, again: () => void) {
+  const m = modeOf(pz.id);
+  panel((box, close) => {
+    box.classList.add('help-box');
+    box.append(h('h3', {}, tinyArt(m), modeLabel(m)), h('p', {}, t(m + 'Remind')),
+      h('button', { class: 'btn', onClick: () => { close(); tutorialScreen(again, m === 'normal' ? 'basic' : m); } }, '▶ ' + t('tutorial')),
+      h('p', {}, t('rulesMore')), blind() ? h('span') : h('p', {}, t('parHelp')),
+      h('p', { class: 'fine' }, puzzleTag(pack, pz)),
+      h('button', { class: 'btn primary', onClick: close }, t('ok')));
+  });
 }
 /** the game and puzzle a puzzle shown in a list is (a daily or a mix names its origin), without the mode */
 function basePuzzle(pack: Pack, pz: PackPuzzle): [string, string] | null {
@@ -1067,9 +1110,9 @@ function otherModesButton(pack: Pack, pz: PackPuzzle): HTMLElement | null {
   btn.classList.add('pstart-modes');
   // (no other mode: the button stays, greyed out, so the screen looks the same)
   const others = modes.filter(m => m !== cur).length;
-  // just the mode's logo, small, in the corner (no name, no caret), with the modes solved so far as a little badge
-  btn.querySelector('.ms-name')?.remove(); btn.querySelector('.mc-caret')?.remove();
-  if (others) btn.append(modesChip(done.size, modes.length));
+  // the mode's logo and name, and in how many of the puzzle's modes it is solved
+  if (others) btn.querySelector('.mc-caret')?.before(h('small', { class: 'n-modes' }, done.size === modes.length ? allModesMedal() : null, t('nModes', { a: done.size, b: modes.length })));
+  else btn.querySelector('.mc-caret')?.remove();
   btn.setAttribute('aria-label', `${t('modeSolveIn')} · ${t('modesSolvedHelp')}: ${done.size}/${modes.length}`);
   if (others) btn.title = t('modeSolveIn');
   if (!others) { (btn as HTMLButtonElement).disabled = true; btn.title = t('modeOnlyThis'); }
@@ -1097,7 +1140,7 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
   const pr = progressOf(pack, pz);
   const pck = pckOf(pack);
   const name = pr.cleared ? pickText(pz.name, packLang()) : '';
-  const pic = pr.cleared ? thumbnail(pz, pck, 160, pack.id) : h('div', { class: 'qbig', style: `aspect-ratio:${pz.width}/${pz.height}` }, '?');
+  const pic = pr.cleared ? thumbnail(pz, pck, 160, pack.id) : h('div', { class: 'qbig', style: `aspect-ratio:${pz.width}/${pz.height};--gx:${100 / pz.width}%;--gy:${100 / pz.height}%` }, '?');
   const saved = getBoard(pack.id, lv.id, pz.id);
   const go = () => play(pack, lv, i, back);
   const rnd = inRandomRun(pack, lv, i);
@@ -1105,37 +1148,38 @@ function puzzleStart(pack: Pack, lv: PackLevel, i: number, back: () => void) {
     if (rnd) { if (d > 0) void randomNext(randomRun!.bucket, pz.rows, randomRun!.any); return; }
     const j = i + d; if (j >= 0 && j < lv.puzzles.length) puzzleStart(pack, lv, j, back);
   };
-  const stat = (label: string, value: Node | string) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value));
-  // a label too long for its box gets smaller (one line, never cut)
-  requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.pstart .stat > small:first-child').forEach(el => {
-    let fs = parseFloat(getComputedStyle(el).fontSize);
-    if (el.scrollWidth > el.clientWidth) el.style.letterSpacing = '0';
-    while (el.scrollWidth > el.clientWidth && fs > 7) { fs -= 0.5; el.style.fontSize = fs + 'px'; }
-  }));
-  screen(header(pickAny(lv.title, packLang()), back, puzzleTag(pack, pz)), h('div', { class: 'pstart-corner' }, modeNote(pack, pz, () => puzzleStart(pack, lv, i, back)), pack.id === 'daily' ? null : otherModesButton(pack, pz)), h('div', { class: 'pstart' },
-    h('div', { class: 'pstart-pic' },
-      h('button', { class: 'rbtn ghost', disabled: i === 0 || rnd ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
-      h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),
-      h('button', { class: 'rbtn ghost', disabled: i + 1 >= lv.puzzles.length && !rnd ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
-    h('h2', {}, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
-    h('p', { class: 'pstart-from' }, (pz.from ?? `${pickAny(pack.title, packLang())} · ${pickAny(lv.title, packLang())}`) + (pz.exclusive ? ' · ' + t('exclusive', { r: pz.exclusive }) : '')),
-    h('div', { class: 'stats' },
-      stat(t('size'), `${pz.width}×${pz.height}`),
-      stat(t('level'), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz)))),
-      // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
-      h('div', { class: 'stat', title: blind() ? '' : t('parHelp') }, h('small', {}, t('best')), h('b', {}, pr.best !== undefined ? formatTime(pr.best) : '–'),
-        blind() ? null : h('small', { class: 'par' }, t('par') + ' ' + formatTime(puzzleRating(pz.rows, modeOf(pz.origin ?? pz.id)).par * 1000))),
-      // the medal, and what the puzzle brought (its points, the daily bonus with them)
-      h('div', { class: 'stat' }, h('small', {}, t('medal')), h('b', {}, pr.medal ? medalEl(pr.medal, true) : '–'),
-        !blind() && pr.cleared && typeof pr.pts === 'number' ? h('small', { class: 'par' }, `${pr.pts + (pr.bonus ?? 0)} ${t('pointsShort')}`) : null)),
-    fastestOf(pack, pz),
-    difficultyPicker(lv, () => puzzleStart(pack, lv, i, back)),
-    h('p', { class: 'rules' }, rulesText(rulesFor(lv))),
-    (colorOfPz(pz) ? colorCountOf(pz) : solutionCountOf(pz.rows, megaPairsOf(pz))) === 2 ? h('p', { class: 'warn-multi' }, '⚠ ' + t('multiSolution')) : null,
-    megaBadge(pz),
-    h('button', { class: 'btn primary big start', onClick: go }, icon('play'), saved ? t('continue') + ' · ' + formatTime(saved.state.elapsedMs + saved.state.penaltyMs) : t('start')),
-    saved ? h('button', { class: 'btn ghost', onClick: () => { clearBoard(pack.id, lv.id, pz.id); play(pack, lv, i, back, undefined, true); } }, t('restart')) : null));
+  const again = () => puzzleStart(pack, lv, i, back);
+  const pm2 = modeOf(pz.id);
+  const par = blind() ? null : h('span', { title: t('parHelp') }, `${t('par')} ${formatTime(puzzleRating(pz.rows, modeOf(pz.origin ?? pz.id)).par * 1000)}`);
+  const time = saved ? saved.state.elapsedMs + saved.state.penaltyMs : 0;
+  screen(header(pickAny(lv.title, packLang()), back, h('small', { class: 'bar-note' }, lv.puzzles.length > 1 ? `${i + 1}/${lv.puzzles.length}` : '')),
+    h('div', { class: 'pstart-modebar' }, pack.id === 'daily' || !otherModesButton(pack, pz)
+      ? h('div', { class: 'mode-choose fixed ms-' + pm2 }, modeArt(pm2), h('span', { class: 'ms-name' }, modeLabel(pm2))) : otherModesButton(pack, pz),
+      h('button', { class: 'btn help-btn', 'aria-label': t('secAbout'), title: t('secAbout'), onClick: () => startHelp(pack, pz, again) }, '?')),
+    h('div', { class: 'pstart' },
+      modeNote(pack, pz),
+      h('div', { class: 'pstart-pic' },
+        h('button', { class: 'btn side-btn', disabled: i === 0 || rnd ? true : undefined, 'aria-label': t('prev'), onClick: () => nav(-1) }, icon('prev')),
+        h('button', { class: 'pic-frame', 'aria-label': t('start'), onClick: go }, pic),
+        h('button', { class: 'btn side-btn', disabled: i + 1 >= lv.puzzles.length && !rnd ? true : undefined, 'aria-label': t('nextPuzzle'), onClick: () => nav(1) }, icon('next'))),
+      h('div', { class: 'pstart-info' },
+        h('h2', {}, pr.medal ? medalEl(pr.medal) : null, `${t('puzzleNo')} ${i + 1}` + (name ? ` · ${name}` : '')),
+        h('p', { class: 'pstart-from' }, (pz.from ?? pickAny(pack.title, packLang())) + (pz.exclusive ? ' · ' + t('exclusive', { r: pz.exclusive }) : '')),
+        h('p', { class: 'facts' }, h('span', {}, `${pz.width}×${pz.height}`), h('span', { class: 'diff d' + puzzleLevel(pz) }, t('diff' + puzzleLevel(pz))),
+          // the par time: what a 1000 PixELO player needs (beating it raises your PixELO and gives the speed bonus)
+          par, pr.best !== undefined ? h('span', { title: t('best') }, '★ ' + formatTime(pr.best)) : null,
+          !blind() && pr.cleared && typeof pr.pts === 'number' ? h('span', {}, `${pr.pts + (pr.bonus ?? 0)} ${t('pointsShort')}`) : null),
+        fastestOf(pack, pz),
+        (colorOfPz(pz) ? colorCountOf(pz) : solutionCountOf(pz.rows, megaPairsOf(pz))) === 2 ? h('p', { class: 'warn-multi' }, '⚠ ' + t('multiSolution')) : null,
+        megaBadge(pz))),
+    // always at the same place: which medal to play for, and Start
+    h('div', { class: 'foot start-foot' }, difficultyPicker(lv, again),
+      h('div', { class: 'foot-row' },
+        saved ? h('button', { class: 'btn redo', onClick: async () => { if (await askRestart(time)) { clearBoard(pack.id, lv.id, pz.id); play(pack, lv, i, back, undefined, true); } } }, '↺', h('small', {}, t('newBoard'))) : null,
+        h('button', { class: 'btn primary big start', onClick: go }, icon('play'), h('b', {}, saved ? t('continue') : t('start')), saved ? h('small', {}, formatTime(time)) : null))));
 }
+/** starting again throws the board away: asked once there is something to lose */
+const askRestart = async (ms: number) => ms < 30000 || await confirmBox(t('restartAsk'), t('restart'), true);
 
 /**
  * The fill/cross switch: the active tool big in the middle, the other one small in a circle at the upper right,
@@ -1172,7 +1216,7 @@ function syncErrorBox() {
 /** home: is this profile in sync with the server? tap to sync now */
 function syncChip(): HTMLElement | null {
   const gone = Sync.loggedOut();
-  if (!Sync.account() && gone) return h('button', { class: 'btn sync-chip bad', onClick: () => optionsScreen() }, '⚠ ' + t('loggedOutChip'));
+  if (!Sync.account() && gone) return h('button', { class: 'btn sync-chip bad', onClick: () => optionsScreen('server') }, '⚠ ' + t('loggedOutChip'));
   if (!Sync.account()) return null;
   // (after an error a tap says what went wrong first, and offers to try again)
   const b = h('button', { class: 'btn sync-chip', onClick: () => { if (Sync.syncState().state === 'error') syncErrorBox(); else void Sync.sync(); } });
@@ -1180,7 +1224,7 @@ function syncChip(): HTMLElement | null {
     const a = Sync.account(), s = Sync.syncState();
     if (!a) {
       // the server logged this profile out: say so (tap → Options)
-      if (Sync.loggedOut()) { b.className = 'btn sync-chip bad'; b.textContent = '⚠ ' + t('loggedOutChip'); b.onclick = () => optionsScreen(); }
+      if (Sync.loggedOut()) { b.className = 'btn sync-chip bad'; b.textContent = '⚠ ' + t('loggedOutChip'); b.onclick = () => optionsScreen('server'); }
       else b.remove();
       return;
     }
@@ -1235,10 +1279,10 @@ export function rulesName(r: PlayRules) { return r === 'easy' ? t('easy') : r ==
 function difficultyPicker(lv: PackLevel, rerender: () => void): HTMLElement {
   const cur = rulesFor(lv);
   const opts: Array<[PlayRules, 'easy' | 'normal' | 'hard']> = [['easy', 'easy'], ['normal', 'normal'], ['free', 'hard']];
-  return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('difficulty') }, ...opts.map(([r, key]) =>
-    h('button', { class: 'segbtn ' + key + (cur === r ? ' on' : ''), role: 'radio', 'aria-checked': cur === r ? 'true' : 'false',
+  return h('div', { class: 'medal-pick', role: 'radiogroup', 'aria-label': t('difficulty') }, ...opts.map(([r, key]) =>
+    h('button', { class: 'mpick ' + key + (cur === r ? ' on' : ''), role: 'radio', 'aria-checked': cur === r ? 'true' : 'false',
       onClick: () => { settings.difficulty = r === lv.rules ? 'auto' : key; saveSettings(); rerender(); } },
-      rulesName(r) + (r === lv.rules ? ' ·' : ''))));
+      medalEl(key === 'easy' ? 'bronze' : key === 'normal' ? 'silver' : 'gold'), h('b', {}, rulesName(r)), h('small', {}, rulesText(r)))));
 }
 
 /** every game in the library: MomoGram's starter puzzles first, then the imported games */
@@ -1981,30 +2025,33 @@ function rainbowState() {
       modes: x.origins.map(o => ({ m: modeOf(o), ok: !!log[`${today}|${o}`] })) };
   });
 }
-/** a size of the rainbow: its modes, solved today or still to do; on to the size's folder */
-function rainbowSize(x: ReturnType<typeof rainbowState>[number]) {
-  const lv = dailyPack?.levels.find(l => l.id.endsWith('-' + x.size));
-  const box = h('div', { class: 'modal' }, h('div', { class: 'card rb-detail' },
-    h('h2', {}, `🌈 ${x.title} · ${x.done}/${x.n}`),
-    h('div', { class: 'rb-list' }, ...x.modes.map(({ m, ok }) => h('span', { class: 'rb-m' + (ok ? ' ok' : '') }, tinyArt(m), h('b', {}, modeLabel(m)), h('i', {}, ok ? '✓' : '–')))),
-    h('div', { class: 'row' }, h('button', { class: 'btn', onClick: () => box.remove() }, t('back')),
-      lv ? h('button', { class: 'btn primary', onClick: () => { box.remove(); puzzleList(dailyPack!, lv, () => packLevels(dailyPack!, dailyBack)); } }, t('dailyOpen')) : null)));
-  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
-  document.body.append(box);
-  Gamepads.modal(box, () => box.remove(), box.querySelector('.btn.primary') as HTMLElement ?? undefined);
+/** the rainbow itself, drawn: pale until a size of the day is done */
+function rainbowArt(): Element {
+  const tpl = document.createElement('template');
+  const c = ['#e8433a', '#f39a2c', '#e8c21a', '#3cb557', '#1f9be0', '#8a52c8'];
+  tpl.innerHTML = `<svg class="rb-art" viewBox="0 0 300 120" aria-hidden="true">${c.map((k, i) => `<path style="--i:${i}" pathLength="1" d="M${18 + i * 11} 119 A${132 - i * 11} ${108 - i * 11} 0 0 1 ${282 - i * 11} 119" stroke="${k}" stroke-width="10.6" fill="none"/>`).join('')}</svg>`;
+  return tpl.content.firstElementChild!;
 }
-/** on the daily's list: per size how far, and its rainbow bonus */
-function rainbowRow(): HTMLElement | null {
-  const r = rainbowState(), wm = weekMode();
-  // the mode of the week too: what gives more this week
-  const week = h('div', { class: 'week-line', title: t('weekModeHelp') }, tinyArt(wm), h('span', {}, h('small', {}, t('weekMode')), h('b', {}, modeLabel(wm))), h('span', { class: 'wm-pts' }, '+' + Math.round(WEEK_BONUS * 100) + ' %'));
-  return h('div', { class: 'daily-rainbow card' },
-    r.length ? h('b', {}, '🌈 ' + t('rainbow')) : null,
-    // per size: a tap shows which modes are solved today and which are still missing
-    r.length ? h('div', { class: 'rb-sizes' }, ...r.map(x => h('button', { class: 'rb-size' + (x.done === x.n ? ' got' : ''), onClick: () => rainbowSize(x) },
-      h('b', {}, x.title), h('small', {}, x.done === x.n ? '✓ +' + x.bonus : `${x.done}/${x.n} · +${x.bonus}`)))) : null,
-    r.length ? h('small', {}, t('rainbowHelp')) : null,
-    week);
+/** the daily's page: the rainbow with today's bonus, a card per size (a cell per puzzle, in its mode's colour once
+ *  solved today), the mode of the week. An earlier day: the cards only */
+function dailyPage(pack: Pack, levels: PackLevel[], open: (lv: PackLevel) => void): HTMLElement {
+  const today = !!dailyDate && dailyDate === dayKey(new Date());
+  const r = today ? rainbowState() : [], wm = weekMode();
+  const best = r.filter(x => x.n && x.done === x.n).sort((a, b) => b.bonus - a.bonus)[0];
+  const most = Math.max(0, ...r.map(x => x.bonus));
+  const card = (lv: PackLevel) => {
+    const x = r.find(q => lv.id.endsWith('-' + q.size));
+    const cells = x ? x.modes : lv.puzzles.map(z => ({ m: modeOf(z.id), ok: !!progressOf(pack, z).cleared }));
+    const done = cells.filter(c => c.ok).length, full = done === cells.length && done > 0;
+    const which = h('span', { class: 'dz-cells' }, ...cells.map(c => h('i', { class: c.ok ? 'ok ms-' + c.m : '', title: modeLabel(c.m) })));
+    return h('button', { class: 'daily-size' + (full ? ' full' : ''), onClick: () => open(lv) },
+      h('b', {}, pickAny(lv.title, packLang())), which,
+      h('span', { class: 'dz-line' }, h('span', {}, full ? t('sizeDone') : `${done} / ${cells.length}`), x && !blind() ? h('em', {}, '🌈 +' + x.bonus) : null));
+  };
+  return h('div', { class: 'daily-page' },
+    r.length && !blind() ? h('div', { class: 'rb-hero' + (best ? ' got' : '') }, rainbowArt(), h('b', {}, best ? '+' + best.bonus : t('upTo', { n: most })), h('p', {}, t('rainbowHelp'))) : null,
+    h('div', { class: 'daily-sizes' }, ...levels.map(card)),
+    blind() ? null : h('div', { class: 'week-card ms-' + wm, title: t('weekModeHelp') }, tinyArt(wm), h('span', { class: 'wk-text' }, h('small', {}, t('weekMode')), h('b', {}, modeLabel(wm))), h('span', { class: 'wm-pts' }, '+' + Math.round(WEEK_BONUS * 100) + ' %')));
 }
 
 /**
@@ -2667,49 +2714,50 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     await new Promise<void>(done => panel((box, close) => {
       const end = () => { close(); done(); };
       const btn = (label: string, fn: () => void, cls = 'btn') => { const b = h('button', { class: cls, onClick: fn }, label); return b; };
+      const cap = (m: Medal) => h('span', { class: 'cap ' + m }, t('maxMedal', { m: rulesName(m === 'bronze' ? 'easy' : m === 'silver' ? 'normal' : 'free') }));
+      const row = (label: string, ctl: Node, limit?: Medal | null) => h('div', { class: 'opt' }, h('div', { class: 'opt-label' }, h('span', {}, label, limit ? cap(limit) : null)), ctl);
+      const sw = (label: string, on: boolean, fn: () => void) => h('button', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(on), 'aria-label': label, onClick: fn }, h('i'));
+      queueMicrotask(() => box.closest('.modal')?.classList.add('sheet'));
       const draw = () => {
-        box.replaceChildren(h('h3', {}, t('menu')));
-        box.append(btn(t('resume'), end, 'btn primary'));
-        if (board.hasMarks()) {
-          if (!board.color) box.append(btn(t('fillMarks'), () => { end(); board.pushUndo(); if (board.fillMarks()) Snd.sfx('mistake'); view.invalidate(); updateInfo(); if (board.checkSolved()) solved(); }));
-          box.append(btn(t('clearMarks'), () => { end(); board.pushUndo(); board.clearMarks(); view.invalidate(); updateInfo(); }));
-        }
-        const helps: HTMLElement[] = [];
-        helps.push(btn(t('menuTips'), async () => { await setLogic(!logicOn); draw(); }, 'btn' + (logicOn ? ' on' : '')));
-        // one look at the mistakes per attempt; the next touch on the board clears the marks and play goes on
-        if (rules !== 'easy' && !usedWrong) helps.push(btn(t('menuErrors'), async () => {
-          if (!(await confirmBox(t(blind() ? 'wrongAskBlind' : 'wrongAsk'), t('wrongYes')))) return;
-          usedWrong = true; view.showWrong = true; view.invalidate(); board.rec?.('w');
-          end();
-        }));
-        helps.push(btn(t('menuLazy'), async () => {
+        box.replaceChildren(h('div', { class: 'sheet-head' }, h('h3', {}, t('pause')), h('span', { class: 'lcd' }, h('span', { class: 'time' }, formatTime(board.totalMs)))));
+        const rows = h('div', { class: 'opt-card' });
+        // (what a help costs is only said where it takes something away: with the medal played for now)
+        rows.append(row(t('menuTips'), sw(t('menuTips'), logicOn, async () => { await setLogic(!logicOn); draw(); }), rules === 'free' ? 'gold' : null));
+        rows.append(row(t('lazyOpt'), sw(t('lazyOpt'), lazyOn, async () => {
           if (!(await setLazy(!lazyOn))) return;
           if (board.solved) { end(); solved(); return; }
           draw();
-        }, 'btn' + (lazyOn ? ' on' : '')));
-        box.append(h('div', { class: 'menu-row' }, ...helps));
-        box.append(btn(settings.toolsRight ? t('toolsLeft') : t('toolsRight'), () => {
-          settings.toolsRight = !settings.toolsRight; saveSettings();
-          document.querySelector('.play')?.classList.toggle('tools-right', settings.toolsRight);
-          draw();
-        }));
-        box.append(btn(t('restart'), () => { end(); cleanup(); clearBoard(pack.id, lv.id, pz.id); play(pack, lv, index, back, undefined, true); }));
-        box.append(btn(t('endGame'), async () => {
-          asking = true;
+        }), rules === 'free' ? 'silver' : null));
+        // one look at the mistakes per attempt; the next touch on the board clears the marks and play goes on
+        if (rules !== 'easy' && !usedWrong) rows.append(row(t('menuErrors'), btn(t('show'), async () => {
+          if (!(await confirmBox(t(blind() ? 'wrongAskBlind' : 'wrongAsk'), t('wrongYes')))) return;
+          usedWrong = true; view.showWrong = true; view.invalidate(); board.rec?.('w');
           end();
-          // keep the board (continue later) or throw it away; nothing to ask about an untouched board
-          if (board.elapsedMs < 3000 && board.cells.every(v => v === 0)) { cleanup(); back(); return; }
-          let choice = 'stay' as 'save' | 'drop' | 'stay';
-          await choose(t('endAsk'), [[t('endSave'), () => { choice = 'save'; }], [t('endDrop'), () => { choice = 'drop'; }], [t('back'), () => {}]]);
-          if (choice === 'save') { keepBoard(); cleanup(); back(); }
-          else if (choice === 'drop') { cleanup(); clearBoard(pack.id, lv.id, pz.id); back(); }
-          else { board.rec?.('r'); last = performance.now(); running = true; }
-        }));
+        }), 'bronze'));
+        box.append(rows);
+        if (board.hasMarks()) {
+          box.append(h('div', { class: 'menu-row' },
+            board.color ? null : btn(t('fillMarks'), () => { end(); board.pushUndo(); if (board.fillMarks()) Snd.sfx('mistake'); view.invalidate(); updateInfo(); if (board.checkSolved()) solved(); }),
+            btn(t('clearMarks'), () => { end(); board.pushUndo(); board.clearMarks(); view.invalidate(); updateInfo(); })));
+        }
         box.append(nowPlaying());
         const dn = designNow(pack);
-        if (dn) box.append(h('p', { class: 'fine design-now' }, t('design') + ': ' + dn));
+        box.append(h('div', { class: 'menu-row' },
+          btn('↺ ' + t('restart'), async () => { if (!(await askRestart(board.totalMs))) return; end(); cleanup(); clearBoard(pack.id, lv.id, pz.id); play(pack, lv, index, back, undefined, true); }),
+          btn(t('endGame'), async () => {
+            // keep the board (continue later) or throw it away: asked each time; nothing to ask about an untouched one
+            let choice = 'stay' as 'save' | 'drop' | 'stay';
+            if (board.elapsedMs < 3000 && board.cells.every(v => v === 0)) choice = 'drop';
+            else await choose(t('endAsk'), [[t('endDrop'), () => { choice = 'drop'; }], [t('endSave'), () => { choice = 'save'; }], [t('cancel'), () => {}]]);
+            if (choice === 'stay') return; // (the pause menu is still open)
+            asking = true;
+            end();
+            if (choice === 'save') { keepBoard(); cleanup(); } else { cleanup(); clearBoard(pack.id, lv.id, pz.id); }
+            back();
+          })));
+        box.append(h('button', { class: 'btn primary big', onClick: end }, icon('play'), h('b', {}, t('resume'))));
         // almost hidden: a debug report of this moment (the menu closes for the screenshot, the clock stays stopped)
-        box.append(debugButton(() => box.closest<HTMLElement>('.modal')));
+        box.append(h('div', { class: 'sheet-foot' }, h('span', { class: 'fine' }, dn ? t('design') + ': ' + dn : ''), debugButton(() => box.closest<HTMLElement>('.modal'))));
       };
       draw();
       return end; // back: continue playing
@@ -2836,7 +2884,7 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
   const cv = h('canvas', { class: 'solved-pic' });
   const anim = new PictureAnimator(pz as any, pck, pack.id);
   const best = progressOf(pack, pz).best;
-  // the next one is solved already: a ✓ on the button, and a way on to the next one not solved yet. Both go to the
+  // the next one is solved already: straight on to the next one not solved yet. Both go to the
   // puzzle's start screen, not straight into it: its mode (the daily changes it one to the next) and rules first
   const nextPr = index + 1 < lv.puzzles.length ? progressOf(pack, lv.puzzles[index + 1]) : null;
   const open = lv.puzzles.findIndex((z, k) => k > index && !progressOf(pack, z).cleared);
@@ -2844,7 +2892,7 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
   const next = rnd ? h('button', { class: 'btn primary', onClick: () => { stop(); void randomNext(randomRun!.bucket, pz.rows, randomRun!.any); } }, '🎲 ' + t('next') + ' ›')
     : nextPr ? h('button', { class: 'btn' + (nextPr.cleared && open >= 0 ? '' : ' primary'), onClick: () => { stop(); puzzleStart(pack, lv, index + 1, back); } },
     t('next') + (nextPr.cleared ? ' ✓' : '') + ' ›') : null;
-  const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', onClick: () => { stop(); puzzleStart(pack, lv, open, back); } }, t('nextOpen') + ' ›') : null;
+  const nextOpen = !rnd && nextPr?.cleared && open >= 0 ? h('button', { class: 'btn primary', title: t('nextOpen'), onClick: () => { stop(); puzzleStart(pack, lv, open, back); } }, `${t('puzzleNo')} ${open + 1} ›`) : null;
   screen(h('div', { class: 'solved' },
     h('div', { class: 'stamp' }, t('cleared')),
     medal ? h('div', { class: 'medal-row' + (newMedal ? ' new' : '') }, medalEl(medal, true)) : null,
@@ -2862,9 +2910,9 @@ function showSolved(pack: Pack, lv: PackLevel, index: number, board: Board, unde
       score.week ? h('span', { class: 'pts bonus up', title: t('weekModeHelp') }, '+' + score.week + ' ' + t('weekBonusShort')) : null,
       score.rainbow ? h('span', { class: 'pts bonus up rainbow-pts', title: t('rainbowHelp') }, '🌈 +' + score.rainbow) : null,
       h('span', { class: 'elo' + (score.elo > 0 ? ' up' : score.elo < 0 ? ' down' : '') }, score.rated ? `${score.elo >= 0 ? '+' : ''}${score.elo} PixELO · ${score.now}` : t('unratedReplay'))) : null,
-    fastestOf(pack, pz),
+    fastestOf(pack, pz)
     // .back: the phone's/browser's back key and gamepad B go to the list instead of leaving the app
-    h('div', { class: 'row' }, h('button', { class: 'btn back', onClick: () => { stop(); back(); } }, t('toList')), next, nextOpen)));
+    ), h('div', { class: 'foot solved-foot' }, h('button', { class: 'btn back', onClick: () => { stop(); back(); } }, t('toList')), nextOpen ?? next));
   // menu music after the clear jingle; cancelled when the player moves on before (it would stop the next puzzle's song)
   const musicTimer = setTimeout(() => { Snd.stop(); usePack(pack, 'menu'); }, roleSongs(pack.theme, 'clear').length ? 4500 : 1500);
   let raf = 0, last = performance.now();
@@ -2911,7 +2959,7 @@ function packsScreen(back: () => void = home) {
     root: root(),
     packs: () => ctx.packs,
     setPacks: p => { ctx.packs = p; packsChanged(); },
-    header: (title: string) => header(title, back),
+    header: (title: string, right?: Node | null) => header(title, back, right),
     screen,
     openPack: (p: Pack) => openPack(p, () => packsScreen(back)),
   });
@@ -2935,7 +2983,6 @@ function upgradeSave(x: any): SaveFile | null {
 function saveSection(): HTMLElement {
   const me = activeProfile();
   const sum = progressSummary();
-  const total = [...sum.values()].reduce((a, b) => a + b, 0);
   const known = new Set([STARTER.id, ...ctx.packs.map(p => p.id)]);
   const waiting = [...sum.entries()].filter(([id, n]) => n && !known.has(id) && id !== 'daily').length;
   const exportSave = () => {
@@ -2951,15 +2998,15 @@ function saveSection(): HTMLElement {
     const r = importSave(s);
     scheduleRebuild(); // solves of an older rating formula in the file are worked out again
     await message(r.created ? t('saveNewProfile', { name: r.profile }) : t('saveMerged', { name: r.profile, a: r.packsTaken, b: r.packsKept }));
-    optionsScreen();
+    optionsScreen('save');
   };
   return h('div', { class: 'save-box' },
-    h('div', { class: 'opt' }, h('span', {}, t('profile')), h('button', { class: 'btn', onClick: () => profileDialog(optionsScreen) }, '👤 ' + me.name)),
-    h('p', { class: 'fine' }, `${total} ${t('puzzlesSolved')}` + (waiting ? ' · ' + t('saveWaiting', { n: waiting }) : '')),
+    h('div', { class: 'opt' }, h('span', {}, t('profile')), h('button', { class: 'btn', onClick: () => profileDialog(() => optionsScreen('save')) }, '👤 ' + me.name)),
+    waiting ? h('p', { class: 'fine' }, t('saveWaiting', { n: waiting })) : null,
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', onClick: exportSave }, '⤓ ' + t('saveExport')),
       h('button', { class: 'btn', onClick: importFile }, '⤒ ' + t('saveImport'))),
-    h('p', { class: 'fine' }, t('saveHelp')));
+    h('p', { class: 'fine' }, t('saveHelp', { name: me.name })));
 }
 
 export function serverError(e: any): string {
@@ -2975,23 +3022,15 @@ export function serverError(e: any): string {
 }
 
 /** all lessons in one place: the three tutorials and the three technique lessons, per mode */
-export function tutorialsScreen() {
+export function tutorialsScreen(from: () => void = () => practiceScreen()) {
   themeRoot(null);
-  const back = () => tutorialsScreen();
-  const item = (emoji: string, title: string, go: () => void) => h('button', { class: 'btn tut-item', onClick: go }, emoji + ' ' + title);
-  screen(header(t('tutorials'), () => practiceScreen()), h('div', { class: 'tut-menu' },
-    h('section', { class: 'opt-card' }, h('h2', {}, t('normalMode')),
-      item('🎓', t('tutorial'), () => tutorialScreen(back)), item('🧠', techniqueTitle('advanced'), () => techniqueScreen(back, 'advanced'))),
-    h('section', { class: 'opt-card' }, h('h2', {}, t('megaOn')),
-      item('🎓', t('tutorialMega'), () => tutorialScreen(back, 'mega')), item('🧠', techniqueTitle('megaAdvanced'), () => techniqueScreen(back, 'megaAdvanced'))),
-    h('section', { class: 'opt-card' }, h('h2', {}, t('colorOn')),
-      item('🎓', t('tutorialColor'), () => tutorialScreen(back, 'color')), item('🧠', techniqueTitle('colorAdvanced'), () => techniqueScreen(back, 'colorAdvanced'))),
-    h('section', { class: 'opt-card' }, h('h2', {}, t('torusOn')),
-      item('🎓', t('tutorialTorus'), () => tutorialScreen(back, 'torus')), item('🧠', techniqueTitle('torusAdvanced'), () => techniqueScreen(back, 'torusAdvanced'))),
-    // the clue-variant modes: one lesson each
-    ...(['sigma', 'shuffle', 'zebra', 'joker', 'duo', 'enigma'] as const).map(m => h('section', { class: 'opt-card' }, h('h2', {}, MODE_GLYPH[m] + ' ' + modeLabel(m)),
-      h('p', { class: 'fine left' }, t(m + 'Help')),
-      item('🎓', t('tutorialOf', { mode: modeLabel(m) }), () => tutorialScreen(back, m)), item('🧠', techniqueTitle((m + 'Advanced') as Technique), () => techniqueScreen(back, (m + 'Advanced') as Technique))))));
+  const back = () => tutorialsScreen(from);
+  // a line per mode: its tutorial, and the techniques for harder puzzles
+  const LESSON: Partial<Record<Mode, 'basic'>> = { normal: 'basic' };
+  screen(header(t('tutorials'), from), h('div', { class: 'tut-lines' }, ...MODES.map(m => h('div', { class: 'tut-line' }, tinyArt(m),
+    h('b', {}, modeLabel(m)),
+    h('button', { class: 'btn', onClick: () => tutorialScreen(back, (LESSON[m] ?? m) as any) }, t('tutorial')),
+    h('button', { class: 'btn', onClick: () => techniqueScreen(back, (m === 'normal' ? 'advanced' : m + 'Advanced') as Technique) }, t('techniques'))))));
 }
 
 /** the server: its address (this device), and the active profile's account there */
@@ -3018,7 +3057,7 @@ function serverSection(): HTMLElement {
       box.append(
         h('p', { class: 'fine left' }, '☁ ' + t('loggedIn', { name: a.name }) + ' · ' + (st.state === 'syncing' ? t('syncing') : t('syncedAt', { when }))),
         h('div', { class: 'row wrap' },
-          h('button', { class: 'btn primary', onClick: async () => { say(t('syncing')); const c = await Sync.sync(); const s = Sync.syncState(); say(s.error ? serverError(new Sync.ServerError(s.error, 0)) : t('syncedAt', { when: new Date().toLocaleString() }), !!s.error); if (c) optionsScreen(); else draw(); } }, '⟳ ' + t('syncNow')),
+          h('button', { class: 'btn primary', onClick: async () => { say(t('syncing')); const c = await Sync.sync(); const s = Sync.syncState(); say(s.error ? serverError(new Sync.ServerError(s.error, 0)) : t('syncedAt', { when: new Date().toLocaleString() }), !!s.error); if (c) optionsScreen('server'); else draw(); } }, '⟳ ' + t('syncNow')),
           h('button', { class: 'btn', onClick: async () => { await Sync.signOut(); draw(); } }, t('logout'))));
       if (st.error) say(serverError(new Sync.ServerError(st.error, 0)), true);
       if (a.admin) box.append(h('button', { class: 'btn ghost', onClick: () => accountsDialog() }, '👥 ' + t('accounts')));
@@ -3034,7 +3073,7 @@ function serverSection(): HTMLElement {
         try {
           Sync.setServerUrl(url.value);
           await Sync.signIn(name.value.trim(), pass.value, register ? invite.value.trim() : undefined, ask);
-          optionsScreen();
+          optionsScreen('server');
           askRecording();
         } catch (e) { say(serverError(e), true); }
       };
@@ -3192,11 +3231,8 @@ function songMenu() {
  */
 function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
   const body = h('div', { class: 'soundtest' });
-  const sc = screen(header(t('soundTest'), optionsScreen), body);
+  const sc = screen(header(t('soundTest'), () => optionsScreen('sound')), body);
   if (!settings.music || !settings.packMusic) body.append(h('p', { class: 'fine' }, t('soundTestOff')));
-  const bar = h('div', { class: 'st-bar' });
-  const host = h('div', { class: 'st-games' });
-  body.append(bar, host);
   const games = new Map<string, Array<{ p: Pack; ref: string }>>();
   for (const p of themePacks()) for (const ref of songsOf(p.theme)) {
     const k = trackKey(p.id, ref);
@@ -3204,63 +3240,75 @@ function soundTest(filter: 'all' | 'once' | 'off' = 'all') {
     if (!l.some(x => x.p === p)) l.push({ p, ref });
     games.set(k, l);
   }
-  const buttons: Array<[string, HTMLElement]> = [];
-  let drew = false;
-  const draw = () => {
+  // what is open: systems, games, and the songs whose settings are shown (they stay open when the list is redrawn)
+  const start = Snd.current(), now = themePacks().find(p => start.startsWith(p.id + '/'));
+  const open = new Set<string>(now ? ['s:' + now.source.platform, 'g:' + now.id] : []);
+  let search = '';
+  const find = h('input', { type: 'search', class: 'pack-search', placeholder: '🔍 ' + t('search'), 'aria-label': t('search') }) as HTMLInputElement;
+  find.addEventListener('input', () => { search = find.value.trim().toLowerCase(); draw(); });
+  const bar = h('div', { class: 'st-bar' }), host = h('div', { class: 'st-games' });
+  body.append(find, bar, host);
+  let buttons: Array<[string, HTMLElement]> = [];
+
+  /** a game's songs that the filter and the search let through */
+  const songsShown = (p: Pack): string[] => {
+    const seen = new Set<string>(), inTitle = !search || Object.values(p.title).some(x => x?.toLowerCase().includes(search)) || p.source.platform.toLowerCase().includes(search);
+    return songsOf(p.theme).filter(ref => {
+      const key = trackKey(p.id, ref);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      if (filter === 'once' && games.get(key)?.[0].p !== p) return false;
+      if (filter === 'off' && !isOff(p, ref) && !songMark(key)?.broken) return false;
+      return inTitle || trackName(ref).toLowerCase().includes(search);
+    });
+  };
+  const songRow = (p: Pack, ref: string, several: boolean) => {
+    const key = trackKey(p.id, ref), all = games.get(key) ?? [{ p, ref }], first = all[0].p !== p ? all[0].p : null, off = isOff(p, ref);
+    const clear = roleSongs(p.theme, 'clear').includes(ref), others = all.filter(x => x.p !== p), id = 't:' + p.id + '/' + ref;
+    const lenEl = h('small', { class: 'len' });
+    const extra = [several ? songPlatform(ref) : '', first ? t('sameAs', { game: pickAny(first.title, packLang()) }) : others.length ? t('alsoIn', { n: others.length }) : '', songMark(key)?.note ?? ''].filter(Boolean).join(' · ');
+    const playBtn = h('button', { class: 'btn track', title: others.length ? t('alsoInList') + '\n' + others.map(x => pickAny(x.p.title, packLang())).join('\n') : '',
+      onClick: () => { void Snd.playPack(p.id, ref, !clear && !/jingle|jng|_j_|jg_\d/i.test(ref)); } },
+      h('b', {}, '▶ ' + trackName(ref)), h('span', { class: 'song-info' }, lenEl, extra ? h('small', {}, extra) : null));
+    void lengthOf(p, ref).then(l => {
+      if (l && lenEl.isConnected) lenEl.textContent = mmss(l[0]) + (l[1] !== undefined && (l[1] > 0.5 || (l[2] ?? l[0]) < l[0] - 0.5) ? ` · ↻ ${mmss(l[1])}–${mmss(l[2] ?? l[0])}` : l[1] !== undefined ? ' · ↻' : '');
+    });
+    buttons.push([p.id + '/' + ref, playBtn]);
+    const set = h('button', { class: 'btn ghost song-set' + (open.has(id) ? ' on' : ''), 'aria-label': t('settingsOf'), title: t('settingsOf'), 'aria-expanded': String(open.has(id)),
+      onClick: () => { if (!open.delete(id)) open.add(id); draw(); } }, '⋮');
+    return h('div', { class: 'song' + (first ? ' dup' : '') + (off ? ' is-off' : '') + (songMark(key)?.broken ? ' broken' : '') }, playBtn, set, open.has(id) ? songTools(p, ref, all, draw) : null);
+  };
+  /** a part that opens and closes; what is in it is only made while it is open */
+  const fold = (id: string, cls: string, title: string, n: string, fill: () => Array<Node | null>, forced = false) => {
+    const is = forced || open.has(id);
+    return h('section', { class: cls }, h('button', { class: 'fold' + (is ? ' open' : ''), 'aria-expanded': String(is), onClick: () => { if (!open.delete(id)) open.add(id); draw(); } },
+      h('b', {}, title), h('small', {}, n), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next'))), ...(is ? fill() : []));
+  };
+  function draw() {
     const keep = sc.scrollTop;
     bar.replaceChildren(
-      h('button', { class: 'btn ghost', onClick: () => Snd.stop() }, '■ ' + t('stop')),
-      h('span', { class: 'gap' }),
       ...([['all', t('stAll')], ['once', t('stOnce')], ['off', t('stOff')]] as const).map(([f, label]) =>
-        h('button', { class: 'chip' + (filter === f ? ' on' : ''), onClick: () => { filter = f; draw(); } }, label)));
-    buttons.length = 0;
-    host.replaceChildren();
-    const playing = Snd.current();
+        h('button', { class: 'chip' + (filter === f ? ' on' : ''), onClick: () => { filter = f; draw(); } }, label)),
+      h('span', { class: 'gap' }), h('button', { class: 'btn ghost', 'aria-label': t('stop'), title: t('stop'), onClick: () => Snd.stop() }, '■'));
+    buttons = [];
+    const systems = new Map<string, Array<{ p: Pack; songs: string[] }>>();
     for (const p of themePacks()) {
-      const songs = songsOf(p.theme);
+      const songs = songsShown(p);
       if (!songs.length) continue;
-      const several = new Set(songs.map(songPlatform)).size > 1;
-      const list = h('div', { class: 'tracks' });
-      const seen = new Set<string>();
-      for (const ref of songs) {
-        const key = trackKey(p.id, ref);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const all = games.get(key) ?? [{ p, ref }];
-        const first = all[0].p !== p ? all[0].p : null;
-        const off = isOff(p, ref);
-        if (filter === 'once' && first) continue;
-        if (filter === 'off' && !off && !songMark(key)?.broken) continue;
-        const has = (role: SongRole) => roleSongs(p.theme, role).includes(ref);
-        const lenEl = h('small', { class: 'len' });
-        const others = all.filter(x => x.p !== p);
-        const extra = [several ? songPlatform(ref) : '', first ? t('sameAs', { game: pickAny(first.title, packLang()) }) : others.length ? t('alsoIn', { n: others.length }) : '', songMark(key)?.note ?? ''].filter(Boolean).join(' · ');
-        const playBtn = h('button', { class: 'btn track', title: others.length ? t('alsoInList') + '\n' + others.map(x => pickAny(x.p.title, packLang())).join('\n') : '',
-          onClick: () => { void Snd.playPack(p.id, ref, !has('clear') && !/jingle|jng|_j_|jg_\d/i.test(ref)); } },
-          h('b', {}, '▶ ' + trackName(ref)), lenEl, extra ? h('small', {}, extra) : null);
-        void lengthOf(p, ref).then(l => {
-          if (l && lenEl.isConnected) lenEl.textContent = mmss(l[0]) + (l[1] !== undefined && (l[1] > 0.5 || (l[2] ?? l[0]) < l[0] - 0.5) ? ` · ↻ ${mmss(l[1])}–${mmss(l[2] ?? l[0])}` : l[1] !== undefined ? ' · ↻' : '');
-        });
-        buttons.push([p.id + '/' + ref, playBtn]);
-        list.append(h('div', { class: 'song' + (first ? ' dup' : '') + (off ? ' is-off' : '') + (songMark(key)?.broken ? ' broken' : '') }, playBtn, songTools(p, ref, all, draw)));
-      }
-      if (!list.childElementCount) continue;
-      const open = playing.startsWith(p.id + '/');
-      host.append(h('details', { class: 'opt-card st-game' + (open ? ' playing' : ''), open: open ? true : undefined },
-        h('summary', {}, pickAny(p.title, packLang())), list));
+      const l = systems.get(p.source.platform) ?? [];
+      l.push({ p, songs }); systems.set(p.source.platform, l);
     }
-    if (!buttons.length) host.append(h('p', { class: 'fine' }, t('soundTestNone')));
-    mark(playing);
-    if (drew) sc.scrollTop = keep;
-    drew = true;
-  };
-  function mark(cur: string) {
-    for (const [id, b] of buttons) b.classList.toggle('on', id === cur);
-    for (const d of host.querySelectorAll('details.st-game')) d.classList.remove('playing');
-    const packId = cur.slice(0, cur.indexOf('/'));
-    const sec = [...host.querySelectorAll('details.st-game')].find(d => buttons.some(([id, b]) => id.startsWith(packId + '/') && d.contains(b) && id === cur));
-    if (sec) { sec.classList.add('playing'); (sec as HTMLDetailsElement).open = true; }
+    const narrow = !!search || filter === 'off';
+    host.replaceChildren(...[...systems.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) =>
+      fold('s:' + name, 'opt-lines fold-group', name, String(list.length), () => list.map(({ p, songs }) => {
+        const several = new Set(songsOf(p.theme).map(songPlatform)).size > 1;
+        return fold('g:' + p.id, 'st-game', pickAny(p.title, packLang()), String(songs.length), () => [h('div', { class: 'tracks' }, ...songs.map(ref => songRow(p, ref, several)))], filter === 'off');
+      }), narrow)));
+    if (!systems.size) host.append(h('p', { class: 'fine' }, t('soundTestNone')));
+    mark(Snd.current());
+    sc.scrollTop = keep;
   }
+  function mark(cur: string) { for (const [id, b] of buttons) b.classList.toggle('on', id === cur); }
   draw();
   const on = (id: string) => { if (body.isConnected) mark(id); else Snd.offChange(on); };
   queueMicrotask(() => Snd.onChange(on));
@@ -3288,14 +3336,17 @@ function recordingsRow(row: (label: string, ctl: Node, note?: string) => HTMLEle
   return box;
 }
 
-function optionsScreen() {
+type OptionsPage = '' | 'play' | 'controls' | 'look' | 'sound' | 'save' | 'server' | 'about';
+/** the options: one screen with what is switched often and a line per topic (with what is set now), each topic on a
+ *  short page of its own */
+function optionsScreen(page: OptionsPage = '') {
   setRoute('options');
   // a choice that redraws the options keeps the place on the page (it jumped back to the top)
   const redraw = () => {
     const top = document.querySelector<HTMLElement>('.screen')?.scrollTop ?? 0;
     // (and the focus stays on the choice just made: keyboard and gamepad would start from "back" again)
     const had = (document.activeElement as HTMLElement | null)?.dataset?.k;
-    optionsScreen();
+    optionsScreen(page);
     const sc = document.querySelector<HTMLElement>('.screen');
     if (sc) sc.scrollTop = top;
     if (had) document.querySelector<HTMLElement>(`[data-k="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
@@ -3320,66 +3371,94 @@ function optionsScreen() {
     if (ctl instanceof HTMLElement && !ctl.getAttribute('aria-label')) ctl.setAttribute('aria-label', label);
     return h('div', { class: 'opt' }, h('div', { class: 'opt-label' }, h('span', {}, label), note ? h('small', {}, note) : null), ctl);
   };
-  const card = (title: string, ...rows: Array<Node | null>) => h('section', { class: 'opt-card' }, h('h2', {}, title), ...rows);
-  screen(header(t('options'), home), h('div', { class: 'options' },
-    h('div', { class: 'opt-links' },
-      updateDot(h('button', { class: 'btn big opt-packs', onClick: () => packsScreen(optionsScreen) }, h('b', {}, '📦 ' + t('packs'))))),
-    card(t('secPlay'),
-      row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]])),
-      row(t('logicDefault'), toggle('logicDefault')),
-      row(t('lazyOpt'), toggle('lazy'), t('lazyHelp')),
-      row(t('blindOpt'), toggle('blind'), t('blindHelp')),
-      row(t('unlockAll'), toggle('unlockAll'))),
-    // how the board is played: the tools, and what a touch gives back
-    card(t('secControls'),
-      row(t('toolsRight'), toggle('toolsRight')),
-      row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
-      // only on a device a pen has been used on
-      settings.penSeen ? (settings.penButton = settings.penButton ?? 'hold', row(t('penButton'), seg('penButton', [['hold', t('penHold')], ['toggle', t('penToggle')]]), t('penButtonHelp'))) : null,
-      touchDevice() ? row(t('haptics'), toggle('haptics'), t('hapticsHelp')) : null),
-    card(t('secLook'),
-      row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook())),
-      row(t('design'), h('div', { class: 'design-pick' },
-        h('div', { class: 'seg mini' }, ...([['game', t('designGame')], ['momogram', t('designMomo')], ...(designPacks().length ? [['fixed', t('designFixed')], ['random', t('designRandom')]] as const : [])] as const).map(([v, l]) => {
-          const now = !settings.packColors ? 'momogram' : settings.designPack === RANDOM_DESIGN ? 'random' : settings.designPack ? 'fixed' : 'game';
-          return h('button', { class: 'segbtn' + (now === v ? ' on' : ''), onClick: () => {
-            settings.packColors = v !== 'momogram';
-            settings.designPack = v === 'random' ? RANDOM_DESIGN : v === 'fixed' ? (settings.designPack && settings.designPack !== RANDOM_DESIGN ? settings.designPack : designPacks()[0]?.id ?? '') : '';
-            saveSettings(); redraw();
-          } }, l);
-        })),
-        settings.packColors && settings.designPack && settings.designPack !== RANDOM_DESIGN ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
-          settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
-          const d = designOf(settings.designPack); if (d) await loadExtras(d.pack);
-        } }, ...designGroups().map(({ design, all }) => {
-          const on = all.some(x => designId(x) === settings.designPack);
-          return h('option', { value: on ? settings.designPack : designId(design), selected: on ? true : undefined, title: all.length > 1 ? all.map(designName).join(', ') : undefined },
-            designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
-        })) : null)),
-      row(t('colorAssist'), toggle('colorAssist', () => setColorAssist(settings.colorAssist === true)), t('colorAssistHelp')),
-      row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]])),
-      row(t('language'), langSel)),
-    card(t('secSound'),
-      row(t('music'), toggle('music', () => { if (settings.music) menuMusic(null, true); else Snd.stop(); redraw(); })),
-      // the music's own settings only while it plays
-      settings.music ? row(t('volume'), vol) : null,
-      settings.music ? row(t('musicMode'), seg('musicMode', [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]])) : null,
-      settings.music ? row(t('soundTest'), h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('open'))) : null,
-      row(t('sfx'), toggle('sfx')),
-      settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null),
-    card(t('secSave'), saveSection()),
-    card(t('secServer'), serverSection(), Sync.account() ? recordingsRow(row, toggle) : null,
-      h('details', { class: 'opt-more' }, h('summary', {}, t('more')), h('p', { class: 'fine left' }, t('serverHelp')))),
-    card(t('secAbout'),
-      row(t('version'), h('b', { class: 'version' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION)),
-      h('button', { class: 'btn', onClick: () => galleryScreen() }, '🔍 ' + t('gallery')),
-      h('details', { class: 'opt-more' }, h('summary', {}, t('more')),
-        h('p', { class: 'fine left' }, t('controls')),
-        h('p', { class: 'fine left' }, t('musicNote')),
-        h('p', { class: 'fine left' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION + ' · GPL-3.0 · ' + t('noGameData'))),
-      /[?&]debug/.test(location.search) ? h('button', { class: 'btn', onClick: () => textureInspector(screen, header('3DS textures', optionsScreen)) }, '3DS textures (debug)') : null,
-      // almost hidden: a debug report (the last puzzle played is in it), and for admins the reports sent here
-      h('div', { class: 'row debug-row-opt' }, debugButton(), Sync.account()?.admin ? h('button', { class: 'btn ghost debug-btn', onClick: () => void reportsDialog() }, '🐞 ' + t('debugReports')) : null))));
+  const show = (title: string, ...cards: Array<Node | null>) => screen(header(title, () => optionsScreen()), h('div', { class: 'options' }, ...cards));
+  const card = (...rows: Array<Node | null>) => h('section', { class: 'opt-card' }, ...rows);
+  const capped = (label: string, medal: string) => h('span', { class: 'cap ' + medal }, t('maxMedal', { m: label }));
+  const designChoice = !settings.packColors ? 'momogram' : settings.designPack === RANDOM_DESIGN ? 'random' : settings.designPack ? 'fixed' : 'game';
+  const designs = [['game', t('designGame')], ['momogram', t('designMomo')], ...(designPacks().length ? [['fixed', t('designFixed')], ['random', t('designRandom')]] : [])] as Array<[string, string]>;
+  const songs: Array<[string, string]> = [['random-pack', t('musicRandomPack')], ['random-all', t('musicRandomAll')], ['fixed', t('musicFixed')]];
+  // a group of choices under its label, over the full width
+  const wide = (el: HTMLElement) => { el.classList.add('stacked'); return el; };
+  const limited = (el: HTMLElement, chip: HTMLElement) => { el.querySelector('.opt-label > span')!.append(' ', chip); return el; };
+
+  if (page === 'play') { show(t('secPlay'), card(
+    wide(row(t('hints'), seg('hints', [['ask', t('ask')], ['always', t('always')], ['never', t('never')]]))),
+    limited(row(t('logicDefault'), toggle('logicDefault')), capped(t('hard'), 'gold')),
+    limited(row(t('lazyOpt'), toggle('lazy'), t('lazyHelp')), capped(t('normal'), 'silver')),
+    row(t('blindOpt'), toggle('blind'), t('blindHelp')),
+    row(t('unlockAll'), toggle('unlockAll')))); return; }
+  // how the board is played: the tools, and what a touch gives back
+  if (page === 'controls') { show(t('secControls'), card(
+    row(t('toolsRight'), toggle('toolsRight')),
+    row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
+    // only on a device a pen has been used on
+    settings.penSeen ? (settings.penButton = settings.penButton ?? 'hold', wide(row(t('penButton'), seg('penButton', [['hold', t('penHold')], ['toggle', t('penToggle')]]), t('penButtonHelp')))) : null,
+    touchDevice() ? row(t('haptics'), toggle('haptics')) : null)); return; }
+  if (page === 'look') { show(t('secLook'), card(
+    wide(row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook()))),
+    wide(row(t('design'), h('div', { class: 'design-pick' },
+      h('div', { class: 'seg mini' }, ...designs.map(([v, l]) =>
+        h('button', { class: 'segbtn' + (designChoice === v ? ' on' : ''), 'data-k': 'design=' + v, onClick: () => {
+          settings.packColors = v !== 'momogram';
+          settings.designPack = v === 'random' ? RANDOM_DESIGN : v === 'fixed' ? (settings.designPack && settings.designPack !== RANDOM_DESIGN ? settings.designPack : designPacks()[0]?.id ?? '') : '';
+          saveSettings(); redraw();
+        } }, l))),
+      settings.packColors && settings.designPack && settings.designPack !== RANDOM_DESIGN ? h('select', { 'aria-label': t('designPick'), onChange: async (e: Event) => {
+        settings.designPack = (e.target as HTMLSelectElement).value; saveSettings();
+        const d = designOf(settings.designPack); if (d) await loadExtras(d.pack);
+      } }, ...designGroups().map(({ design, all }) => {
+        const on = all.some(x => designId(x) === settings.designPack);
+        return h('option', { value: on ? settings.designPack : designId(design), selected: on ? true : undefined, title: all.length > 1 ? all.map(designName).join(', ') : undefined },
+          designName(design) + (all.length > 1 ? ` +${all.length - 1}` : ''));
+      })) : null))),
+    wide(row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]]))),
+    row(t('colorAssist'), toggle('colorAssist', () => setColorAssist(settings.colorAssist === true))))); return; }
+  if (page === 'sound') { show(t('secSound'), card(
+    row(t('music'), toggle('music', () => { if (settings.music) menuMusic(null, true); else Snd.stop(); redraw(); })),
+    // the music's own settings only while it plays
+    settings.music ? row(t('volume'), vol) : null,
+    settings.music ? wide(row(t('musicMode'), seg('musicMode', songs))) : null,
+    row(t('sfx'), toggle('sfx', redraw)),
+    settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null),
+    settings.music ? h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('soundTest')) : null); return; }
+  if (page === 'save') { show(t('secSave'), card(saveSection())); return; }
+  if (page === 'server') { show(t('secServer'), card(serverSection(), Sync.account() ? recordingsRow(row, toggle) : null,
+    h('details', { class: 'opt-more' }, h('summary', {}, t('more')), h('p', { class: 'fine left' }, t('serverHelp'))))); return; }
+  if (page === 'about') { show(t('secAbout'),
+    card(h('p', { class: 'about-name' }, 'MomoGram ' + (window as any).MOMOGRAM_VERSION),
+      h('details', { class: 'opt-more' }, h('summary', {}, t('secControls')), h('p', { class: 'fine left' }, t('controls'))),
+      h('details', { class: 'opt-more' }, h('summary', {}, t('moreHelp')), h('p', { class: 'fine left' }, t('musicNote')), h('p', { class: 'fine left' }, t('noGameData') + ' · GPL-3.0'))),
+    h('button', { class: 'btn', onClick: () => tutorialsScreen(() => optionsScreen('about')) }, '🎓 ' + t('tutorials')),
+    h('button', { class: 'btn', onClick: () => galleryScreen() }, '🔍 ' + t('gallery')),
+    /[?&]debug/.test(location.search) ? h('button', { class: 'btn', onClick: () => textureInspector(screen, header('3DS textures', () => optionsScreen('about'))) }, '3DS textures (debug)') : null,
+    // almost hidden: a debug report (the last puzzle played is in it), and for admins the reports sent here
+    h('div', { class: 'row debug-row-opt' }, debugButton(), Sync.account()?.admin ? h('button', { class: 'btn ghost debug-btn', onClick: () => void reportsDialog() }, '🐞 ' + t('debugReports')) : null)); return; }
+
+  // ---- the overview
+  const quick = (key: 'music' | 'sfx' | 'haptics', art: string, colour: string, label: string, after?: () => void) => h('button', { class: 'quick-tile' + (settings[key] ? ' on' : ''), style: `--c:${colour}`,
+    role: 'switch', 'aria-checked': String(!!settings[key]), 'data-k': 'q-' + key, onClick: () => { settings[key] = !settings[key]; saveSettings(); after?.(); redraw(); } }, pix(art), h('b', {}, label), h('small', {}, t(settings[key] ? 'on' : 'off')));
+  const LOOKS = ['auto', 'light', 'dark'] as const, look = (settings.look ?? 'auto') as typeof LOOKS[number];
+  const line = (art: string, colour: string, label: string, value: string, go: OptionsPage) => h('button', { class: 'opt-line', 'data-k': 'p-' + go, onClick: () => optionsScreen(go) },
+    pixTile(art, colour), h('b', {}, label), h('small', {}, value), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next')));
+  const a = Sync.account();
+  screen(header(t('options'), home), h('div', { class: 'options main' },
+    h('div', { class: 'quick-tiles' },
+      quick('music', 'note', '#1a7fbd', t('music'), () => { if (settings.music) menuMusic(null, true); else Snd.stop(); }),
+      quick('sfx', 'speaker', '#2a8a4d', t('effects')),
+      h('button', { class: 'quick-tile', 'data-k': 'q-look', onClick: () => { settings.look = LOOKS[(LOOKS.indexOf(look) + 1) % 3]; saveSettings(); applyLook(); redraw(); } },
+        pix('moon'), h('b', {}, t('look')), h('small', {}, t(look === 'auto' ? 'lookAuto' : look === 'light' ? 'lookLight' : 'lookDark')))),
+    h('section', { class: 'opt-lines' },
+      line('pad', '#c4690b', t('secPlay'), settings.blind ? t('blindOpt') : settings.lazy ? t('lazyOpt') : '', 'play'),
+      line('hand', '#2f9a55', t('secControls'), t(settings.toolsRight ? 'toolsRight' : 'toolsLeft'), 'controls'),
+      line('palette', '#cf3f85', t('secLook'), designs.find(d => d[0] === designChoice)?.[1] ?? '', 'look'),
+      line('note', '#1a7fbd', t('secSound'), settings.music ? songs.find(x => x[0] === settings.musicMode)?.[1] ?? '' : t('off'), 'sound'),
+      h('label', { class: 'opt-line' }, pixTile('globe', '#17938f'), h('b', {}, t('language')), langSel)),
+    h('section', { class: 'opt-lines' },
+      updateDot(h('button', { class: 'opt-line', 'data-k': 'packs', onClick: () => packsScreen(() => optionsScreen()) }, pixTile('box', '#a8642a'), h('b', {}, t('packs')), h('small', {}, String(ctx.packs.length)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next')))),
+      h('button', { class: 'opt-line', 'data-k': 'editor', onClick: () => editorScreen() }, pixTile('pen', '#2f9a55'), h('b', {}, t('editor')), h('small'), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next'))),
+      line('man', '#8a52c8', t('secSave'), activeProfile().name, 'save'),
+      line('cloud', '#2f6fd0', t('secServer'), a ? a.name : t('loggedOutShort'), 'server'),
+      line('bulb', '#b98200', t('secAbout'), (window as any).MOMOGRAM_VERSION, 'about'))));
 }
 
 /**
@@ -3389,10 +3468,9 @@ function optionsScreen() {
 function galleryScreen(mode: 'games' | 'designs' = 'games') {
   setRoute('check');
   const body = h('div', { class: 'gallery' });
-  screen(header(t('gallery'), optionsScreen), body);
+  screen(header(t('gallery'), () => optionsScreen('about')), body);
   body.append(h('div', { class: 'seg mini gal-mode' }, ...(['games', 'designs'] as const).map(v =>
     h('button', { class: 'segbtn' + (mode === v ? ' on' : ''), onClick: () => galleryScreen(v) }, t(v === 'games' ? 'galleryGames' : 'galleryDesigns')))));
-  body.append(h('p', { class: 'fine' }, t(mode === 'games' ? 'galleryHelp' : 'galleryDesignsHelp')));
   const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); (e.target as any).__load?.(); } }, { rootMargin: '400px' });
   if (mode === 'designs') { void designGallery(body, io); return; }
   for (const pack of allPacks()) {
