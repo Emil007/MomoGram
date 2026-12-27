@@ -64,11 +64,16 @@ function gameCard(p: Pack, onOpen: () => void): HTMLElement {
     h('b', {}, pickAny(p.title, packLang()), megaOrb([p]), hasUpdate(p) ? h('span', { class: 'update-orb', title: t('updateAvailable'), 'aria-label': t('updateAvailable') }) : null),
     cardFoot([p], a, b));
 }
-/** under a card's title: the icons of its games, how many puzzles are solved, the bar */
-const cardFoot = (packs: Pack[], a: number, b: number) => h('span', { class: 'game-foot' },
-  h('span', { class: 'game-row' }, ...packs.slice(0, 3).map(p => hasIcon(p) ? iconCanvas(p.icon!) : markIcon(p)),
-    h('small', { class: 'count', 'aria-label': t('solvedCount', { a, b }) }, `${a}/${b}`)),
-  h('span', { class: 'bar-outer slim' }, h('span', { class: 'bar-inner', style: `width:${b ? (a / b) * 100 : 0}%` })));
+/** under a card's title: the icons of its games (the first ones and "+7" for the rest), then the bar with how many
+ *  puzzles are solved. The numbers have their line's room: the bar gives way, never they */
+const cardFoot = (packs: Pack[], a: number, b: number) => {
+  const shown = packs.length > 4 ? 3 : packs.length;
+  return h('span', { class: 'game-foot' },
+    h('span', { class: 'game-row' }, ...packs.slice(0, shown).map(p => hasIcon(p) ? iconCanvas(p.icon!) : markIcon(p)),
+      packs.length > shown ? h('small', { class: 'more-games', 'aria-label': t('gamesCount', { n: packs.length }) }, `+${packs.length - shown}`) : null),
+    h('span', { class: 'game-bar' }, h('span', { class: 'bar-outer slim' }, h('span', { class: 'bar-inner', style: `width:${b ? (a / b) * 100 : 0}%` })),
+      h('small', { class: 'count', 'aria-label': t('solvedCount', { a, b }) }, `${a}/${b}`)));
+};
 
 /**
  * The library grid: single games as cards, several games of a series (or system) as a folder. While arranging, a tap

@@ -318,9 +318,10 @@ export class Board {
         const any = Array.from({ length: cells.length }, (_, i) => i + 1), dom = this.letterDomains();
         done = fixedDone(rule.c.map(v => (rule.k === 'e' ? dom?.(v) ?? any : v ? [v] : any)), shut);
       }
-      // Zebra: the first and last block, and the gaps between the blocks, from either end
-      else if (!whole && r.feasible && rule.k === 'z') done = zebraDone(rule.a, rule.gaps, rule.b, shut);
-      li = { feasible: r.feasible, done, progress };
+      // Zebra: the first and last block, and the gaps between the blocks, from either end. A gap's number counts empty
+      // cells: it greys out once they are crossed, not already while they are blank
+      const shown = r.feasible && rule.k === 'z' ? zebraDone(rule.a, rule.gaps, rule.b, whole ? cells.map(v => (v === FILL ? FILL : CROSS)) : shut, cells) : undefined;
+      li = { feasible: r.feasible, done: whole || !shown ? done : shown, shown, progress };
       this.cache.set(key, li);
     }
     if (!li) {
@@ -370,8 +371,8 @@ export class Board {
     return li;
   }
   /** which clue numbers are certainly done (greyed out); for a pair of lines: per number of the pair */
-  rowDone(y: number): boolean[] { const d = this.line('r', y).done; return this.hideDone ? d.map(() => false) : d; }
-  colDone(x: number): boolean[] { const d = this.line('c', x).done; return this.hideDone ? d.map(() => false) : d; }
+  rowDone(y: number): boolean[] { const l = this.line('r', y), d = l.shown ?? l.done; return this.hideDone ? d.map(() => false) : d; }
+  colDone(x: number): boolean[] { const l = this.line('c', x), d = l.shown ?? l.done; return this.hideDone ? d.map(() => false) : d; }
   /** no clue number turns grey (practice: finding the mistakes must not be given away) */
   hideDone = false;
   /** finished lines: the cells that are still open become crosses */
@@ -520,6 +521,8 @@ export interface LineInfo {
   feasible: boolean;
   /** per clue number: its block is certainly in place, the only place left and completely filled (or the line is complete) */
   done: boolean[];
+  /** what the board greys out, where that is less than `done` (Zebra's gap numbers wait for their ✕) */
+  shown?: boolean[];
   /** some empty cell is forced (filled or crossed) by this line's clue and marks alone */
   progress: boolean;
   /** per cell: some placement fills it / leaves it empty (only when feasible and clues given) */
@@ -533,8 +536,9 @@ export interface LineInfo {
 /** for sorted numbers (Shuffle, a Duo pool): which are done, given the finished blocks in the lines (a run of
  *  filled cells with ✕ or the edge on both sides); as many of each length as there are such blocks */
 /** Zebra: which of its numbers (first block, gaps, last block) are done, from either end of the line: a block closed by ✕
- *  or the edge, a gap once the block after it has begun; every cell up to there decided */
-export function zebraDone(first: number, gaps: number[], last: number, cells: ArrayLike<number>): boolean[] {
+ *  or the edge, a gap once the block after it has begun and its cells are crossed on the board (`marks`); every cell up to
+ *  there decided */
+export function zebraDone(first: number, gaps: number[], last: number, cells: ArrayLike<number>, marks: ArrayLike<number> = cells): boolean[] {
   const done = Array<boolean>(gaps.length + 2).fill(false), n = cells.length;
   for (const rev of [false, true]) {
     const at = (i: number) => cells[rev ? n - 1 - i : i], tok = (k: number) => (rev ? done.length - 1 - k : k);
@@ -547,9 +551,10 @@ export function zebraDone(first: number, gaps: number[], last: number, cells: Ar
       if (k === 0) { if (i - s !== (rev ? last : first)) break; done[tok(0)] = true; }
       if (k === gaps.length) break; // the last block: the other end's walk marks it
       const g = i;
-      while (i < n && at(i) === CROSS) i++;
+      let crossed = true;
+      while (i < n && at(i) === CROSS) { if (marks[rev ? n - 1 - i : i] !== CROSS) crossed = false; i++; }
       if (i >= n || at(i) !== FILL || i - g !== gaps[rev ? gaps.length - 1 - k : k]) break;
-      done[tok(k + 1)] = true;
+      if (crossed) done[tok(k + 1)] = true;
     }
   }
   return done;

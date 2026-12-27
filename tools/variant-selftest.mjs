@@ -7,7 +7,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(tmpdir(), `momogram-variants-${process.pid}.mjs`);
-await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', absWorkingDir: root });
+await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter'; export { Board } from './src/game/board';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', absWorkingDir: root });
 const V = await import(pathToFileURL(out).href);
 unlinkSync(out);
 let bad = 0;
@@ -94,6 +94,14 @@ for (const lv of (process.env.STARTER ? V.STARTER.levels : [])) for (const z of 
     const d = V.variantCheck(mode, z.rows);
     if (d !== null) { per[mode] ??= [0, 0]; per[mode][0]++; if (d && mode !== 'j' && mode !== 'd') per[mode][1]++; }
   }
+}
+// 4) Zebra: a gap's number greys out once the gap is crossed, not while it is blank (lazy mode still finishes the line)
+{
+  const rows = ['##.#..###.', '##########'], want = (b, w, what) => { const g = b.rowDone(0).map(Number).join(''); if (g !== w) { bad++; console.log('zebra', what, g, 'not', w); } };
+  const board = m => { const b = new V.Board(rows, 'free', undefined, undefined, false, V.buildVariant('z', rows, '')); for (const [i, v] of Object.entries(m)) b.cells[i] = v; b.touch(); return b; };
+  const full = { 0: 1, 1: 1, 3: 1, 6: 1, 7: 1, 8: 1 };
+  want(board({}), '0000', 'blank'); want(board(full), '1001', 'filled'); want(board({ ...full, 2: 2, 4: 2 }), '1101', 'one gap'); want(board({ ...full, 2: 2, 4: 2, 5: 2 }), '1111', 'all gaps');
+  const lazy = board(full); lazy.lazy = true; lazy.crossSolvedLines(); want(lazy, '1111', 'lazy');
 }
 console.log('4x4 accepted', acc, 'checked', tried);
 console.log('starter per mode [plays, of them mixed]', per, (Date.now() - t0) + ' ms');
