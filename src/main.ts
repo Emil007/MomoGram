@@ -9,6 +9,9 @@ declare const __VERSION__: string;
 // replaced with package.json's version when building
 (window as any).MOMOGRAM_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 Gamepads.start();
+// two fingers must not zoom the page: touch-action (style.css) does it in Chrome, Safari needs its own events stopped
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 // a full browser storage: setItem throws, and the action that saved would stop half-way. Instead the write is
 // skipped and the player is told once, so they can export or sync before anything is lost.
 {

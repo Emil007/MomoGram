@@ -57,7 +57,7 @@ function ensure(): boolean {
     (window as any).__audioLevel = () => { const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); return Math.sqrt(b.reduce((a, v) => a + v * v, 0) / b.length); };
   }
   if (!sfxAc) {
-    try { sfxAc = new AudioContext(); sfxGain = sfxAc.createGain(); sfxGain.gain.value = 0.25; sfxGain.connect(sfxAc.destination); } catch { sfxAc = null; }
+    try { sfxAc = new AudioContext(); sfxGain = sfxAc.createGain(); sfxGain.gain.value = settings.sfxVolume / 2; sfxGain.connect(sfxAc.destination); } catch { sfxAc = null; }
   }
   return true;
 }
@@ -291,6 +291,7 @@ export const Audio = {
   /** "packId/ref" of the track playing (or queued) */
   current: () => current,
   setVolume(v: number) { if (master) master.gain.value = v; },
+  setSfxVolume(v: number) { if (sfxGain) sfxGain.gain.value = v / 2; },
   /**
    * Quiet, soft sounds (synthesised: sine tones through a low-pass, short fade): placing a cell, a cross, switching
    * the tool, a menu button, a finished line, a solved puzzle, a mistake. Board sounds follow "sound effects",

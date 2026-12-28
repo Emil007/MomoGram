@@ -36,7 +36,7 @@ try {
   await pg.keyboard.press('Escape');
   await pg.waitForTimeout(400);
   check(await pg.locator('.mode-pick').count() === 0 && await pg.locator('.home').count() === 1, 'Escape closes only the picker');
-  await pg.getByText(/Options$/).first().click();
+  await pg.locator('.gear-key').click();
   await pg.waitForTimeout(300);
   check(await pg.locator('.opt-line').count() > 7 && await pg.locator('.quick-tile').count() === 3, 'options');
   // every topic opens its page, and back goes to the overview, then home

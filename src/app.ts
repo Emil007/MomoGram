@@ -45,6 +45,8 @@ import { practiceScreen } from './ui/practice';
 import { libEdit, libraryMenu, pageLibrary, libraryPacks, libPrefs, libGroupKey, megaDot, megaOrbLevels, progressText, renderLibrary } from './ui/library';
 
 const TIME_LIMIT = 60 * 60_000;
+/** how long a finished board stays, from the finger's lifting to the solved screen (ms) */
+const SOLVED_WAIT = 800;
 
 interface Ctx {
   packs: Pack[];
@@ -424,14 +426,16 @@ document.addEventListener('visibilitychange', () => {
   if (slot) { lastCheck = 0; showUpdate(slot); }
 });
 
-/** the profile button: the name, and below it the PixELO of the mode being played (provisional: fewer than 15 rated solves) */
-function profileChip(): HTMLElement {
-  if (blind()) return h('button', { class: 'btn profile-chip', onClick: () => profileDialog(home), title: t('profile') }, h('span', {}, '👤 ' + activeProfile().name));
-  const st = localStats(curMode());
-  const prov = st.rated < 15;
-  return h('button', { class: 'btn profile-chip', onClick: () => profileDialog(home), title: t('profile') + (st.rated ? ' · ' + `${st.points} ${t('pointsShort')}` : '') },
-    h('span', {}, '👤 ' + activeProfile().name),
-    h('small', { class: 'elo-line' + (prov ? ' prov' : ''), title: prov ? t('provisional') : '' }, 'PixELO ' + (st.rated ? st.elo + (prov ? '?' : '') : '–')));
+/** home: points and PixELO of the mode being played (provisional: fewer than 15 rated solves); a tap opens the high scores,
+ *  without a server the player's own page */
+function scoreChip(): HTMLElement | null {
+  if (blind()) return null;
+  const st = localStats(curMode()), prov = st.rated < 15;
+  const online = !!Sync.account();
+  return h('button', { class: 'btn score-key', onClick: () => { if (online) void scoresScreen(); else playerScreen(activeProfile().name, curMode(), true); } },
+    pix('cup'),
+    h('span', {}, h('b', {}, t('scoresShort')),
+      h('small', { title: prov ? t('provisional') : '' }, h('span', { class: 'unit' }, `${st.points} ${t('pointsShort')} · `), 'PixELO ' + (st.rated ? st.elo + (prov ? '?' : '') : '–'))));
 }
 /** "just for fun": no PixELO, points, par times or rankings on screen. Only what is shown changes: every solve is
  * still saved, synced and rated as usual, so turning it off shows everything as if it had never been on. */
@@ -750,8 +754,8 @@ export function home() {
     h('div', { class: 'chips' },
       megaSwitch(),
       h('span', { class: 'gap' }),
-      profileChip(),
-      syncChip()),
+      scoreChip(),
+      updateDot(gearKey())),
     logo(),
     h('div', { class: 'home-progress' },
       h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (solved / total) * 100 : 0}%` })),
@@ -767,14 +771,9 @@ export function home() {
   renderLibrary(lib, null, packs);
   const arrange = h('button', { class: 'btn ghost more-btn', 'aria-label': t('arrange'), title: t('arrange'), onClick: () => libraryMenu(home) }, '⋮');
   const pager = h('span', { class: 'lib-pager' });
-  // below the ways to play: the high scores and the options (packs and the editor are in there)
-  const more = h('div', { class: 'home-more' },
-    Sync.account() && !blind() ? moreKey('cup', '#b98200', t('scores'), () => scoresScreen()) : null,
-    updateDot(moreKey('gear', '#5b6b7b', t('options'), () => optionsScreen())));
-
   const upd = h('div', { class: 'update-slot' });
   showUpdate(upd);
-  screen(h('div', { class: 'home' }, upd, top, quick, more,
+  screen(h('div', { class: 'home' }, upd, top, quick,
     h('div', { class: 'section-row' }, h('h2', { class: 'section-title' }, t('library')), pager, arrange), lib,
     nowPlaying()));
   pageLibrary(lib, pager);
@@ -782,7 +781,6 @@ export function home() {
   if (!newsOpen) setTimeout(askRecording, 800);
 }
 
-const moreKey = (art: string, colour: string, label: string, go: () => void) => h('button', { class: 'btn more-key', onClick: go }, pixTile(art, colour), h('b', {}, label));
 /** the paused puzzle in one line: which one, its size and the time so far */
 function quickLine(q: QuickSave): string {
   const tg = quickTarget(q);
@@ -1213,33 +1211,34 @@ function syncErrorBox() {
     if (st === 0 && s.error === 'offline') void Sync.whyNoAnswer().then(w => { why.textContent = t('noAnswer.' + w); });
   });
 }
-/** home: is this profile in sync with the server? tap to sync now */
-function syncChip(): HTMLElement | null {
-  const gone = Sync.loggedOut();
-  if (!Sync.account() && gone) return h('button', { class: 'btn sync-chip bad', onClick: () => optionsScreen('server') }, '⚠ ' + t('loggedOutChip'));
-  if (!Sync.account()) return null;
-  // (after an error a tap says what went wrong first, and offers to try again)
-  const b = h('button', { class: 'btn sync-chip', onClick: () => { if (Sync.syncState().state === 'error') syncErrorBox(); else void Sync.sync(); } });
-  const draw = () => {
-    const a = Sync.account(), s = Sync.syncState();
-    if (!a) {
-      // the server logged this profile out: say so (tap → Options)
-      if (Sync.loggedOut()) { b.className = 'btn sync-chip bad'; b.textContent = '⚠ ' + t('loggedOutChip'); b.onclick = () => optionsScreen('server'); }
-      else b.remove();
-      return;
-    }
-    const ago = a.synced ? Math.round((Date.now() - Date.parse(a.synced)) / 60000) : -1;
-    b.className = 'btn sync-chip' + (s.state === 'error' ? ' bad' : '');
-    // short: "Sync", "OK", "5 min" (the details are in the tooltip)
-    const err = s.state === 'error' ? serverError(new Sync.ServerError(s.error, 0)) : '';
-    const since = ago < 60 ? t('agoMin', { n: ago }) : ago < 48 * 60 ? t('agoHours', { n: Math.round(ago / 60) }) : t('agoDays', { n: Math.round(ago / 1440) });
-    b.textContent = s.state === 'syncing' ? '☁ ' + t('syncShort') : s.state === 'error' ? '⚠ ' + t('syncErrShort') : '☁ ' + (ago < 0 ? '–' : ago < 1 ? t('syncOkShort') : since);
-    b.title = t('loggedIn', { name: a.name }) + (err ? '\n' + err : ago >= 0 ? '\n' + (ago < 1 ? t('syncedNow') : t('syncedAgo', { n: since })) : '');
-  };
+/** how the sync with the server stands: for the gear's badge ('' = no server) and in short words */
+function syncStatus(): { kind: '' | 'ok' | 'old' | 'busy' | 'bad'; short: string; long: string } {
+  const a = Sync.account(), s = Sync.syncState();
+  // (the server logged this profile out: say so)
+  if (!a) return Sync.loggedOut() ? { kind: 'bad', short: t('loggedOutChip'), long: t('loggedOutChip') } : { kind: '', short: '', long: '' };
+  const ago = a.synced ? Math.round((Date.now() - Date.parse(a.synced)) / 60000) : -1;
+  const since = ago < 60 ? t('agoMin', { n: ago }) : ago < 48 * 60 ? t('agoHours', { n: Math.round(ago / 60) }) : t('agoDays', { n: Math.round(ago / 1440) });
+  if (s.state === 'syncing') return { kind: 'busy', short: t('syncShort'), long: t('syncing') };
+  if (s.state === 'error') return { kind: 'bad', short: t('syncErrShort'), long: serverError(new Sync.ServerError(s.error, 0)) };
+  return { kind: ago >= 0 && ago < 60 ? 'ok' : 'old', short: ago < 0 ? '–' : ago < 1 ? t('syncOkShort') : since, long: ago < 0 ? '–' : ago < 1 ? t('syncedNow') : t('syncedAgo', { n: since }) };
+}
+/** redraw with every change of the sync, as long as the element is on screen (then the listener goes too) */
+function followSync(el: HTMLElement, draw: () => void) {
   draw();
-  // one chip per home screen: the listener goes when the chip is gone (else every visit home added one more)
-  const watch = () => { if (b.isConnected) draw(); else Sync.offSyncChange(watch); };
+  const watch = () => { if (el.isConnected) draw(); else Sync.offSyncChange(watch); };
   Sync.onSyncChange(watch);
+}
+/** home: the options; its badge says how the sync stands (it turns while syncing) */
+function gearKey(): HTMLElement {
+  const badge = h('i', { class: 'sync-badge', 'aria-hidden': 'true' });
+  const b = h('button', { class: 'btn gear-key', onClick: () => optionsScreen() }, pix('gear'), badge);
+  followSync(b, () => {
+    const s = syncStatus();
+    b.dataset.sync = s.kind;
+    badge.textContent = s.kind === 'ok' ? '✓' : s.kind === 'bad' ? '!' : '';
+    b.title = t('options') + (s.long ? '\n☁ ' + s.long : '');
+    b.setAttribute('aria-label', t('options') + (s.long ? ', ' + s.long : ''));
+  });
   return b;
 }
 
@@ -2690,23 +2689,29 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   document.addEventListener('visibilitychange', onHide);
   window.addEventListener('pagehide', onLeave);
 
-  function cleanup() {
+  /** no clock, keys or buttons any more; the board is still drawn */
+  function stopPlay() {
     window.clearTimeout(rouletteWait);
-    if (leaveScreen === leaveHere) leaveScreen = null;
-    setPlayContext(null);
+    leaveScreen = null;
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onLeave);
     finished = true;
     clearTimeout(timerId);
-    ro.disconnect();
-    view.destroy();
     window.removeEventListener('keydown', key);
     window.removeEventListener('keyup', keyUp);
     gp();
+    if (board.solved) boardWrap.parentElement?.classList.add('done');
+  }
+  function cleanup() {
+    stopPlay();
+    setPlayContext(null);
+    ro.disconnect();
+    view.destroy();
   }
 
   /** the game menu: stays open for music and hints; "End" asks whether to keep the board */
   async function pauseMenu() {
+    if (finished) return;
     running = false;
     board.rec?.('p');
     // "End" closes the menu and then asks what to do with the board: the clock stays stopped until that's answered
@@ -2786,10 +2791,10 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
     else if (ask === 'ask') { running = false; choose(t('useHints'), [[t('yes'), () => { go(); }], [t('no'), () => {}]]).then(() => { last = performance.now(); if (!view.spinning) running = true; }); }
   }
 
-  function solved() {
+  async function solved() {
+    if (finished) return;
     finished = true;
-    if (roleSongs(pack.theme, 'clear').length && settings.packMusic) usePack(pack, 'clear', false);
-    else { Snd.stop(); Snd.sfx('clear'); }
+    Snd.sfx('line');
     const under = board.totalMs < TIME_LIMIT;
     const medal: Medal = rules === 'easy' || usedWrong ? 'bronze' : rules === 'normal' || usedLazy ? 'silver' : usedHints ? 'gold' : 'platinum';
     // points and PixELO once on the original puzzle; daily UI links via origin (no second recordClear)
@@ -2852,7 +2857,25 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
       if (done) { rainbow = addDailyBonus(today, 'rainbow', 'day', done.bonus); rainbowOf = done.title; }
     }
     clearBoard(pack.id, lv.id, pz.id);
+    // everything is saved already. The finished board stays until the finger is off it, and a moment longer
+    stopPlay();
+    let left = false;
+    leaveScreen = () => { left = true; cleanup(); };
+    const pause = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+    // (ten seconds at most, should the system never report the finger as lifted)
+    await Promise.race([view.released(), pause(10_000)]);
+    // a new tap or key goes on at once (not in the first moment: a fast player's next stroke isn't meant for this)
+    let skip = () => {};
+    const tapped = new Promise<void>(r => { skip = () => r(); });
+    const wait = pause(SOLVED_WAIT);
+    await pause(250);
+    window.addEventListener('pointerdown', skip); window.addEventListener('keydown', skip);
+    await Promise.race([wait, tapped]);
+    window.removeEventListener('pointerdown', skip); window.removeEventListener('keydown', skip);
+    if (left) return;
     cleanup();
+    if (roleSongs(pack.theme, 'clear').length && settings.packMusic) usePack(pack, 'clear', false);
+    else { Snd.stop(); Snd.sfx('clear'); }
     showSolved(pack, lv, index, board, under, pckOf(pack), back, medal, newMedal, { elo: after.elo - before.elo, rated: !wasRated, points: after.points - before.points, total: after.points, now: after.elo, bonus, week, rainbow, rainbowOf });
   }
 }
@@ -3361,8 +3384,9 @@ function optionsScreen(page: OptionsPage = '') {
   };
   const seg = (key: keyof typeof settings, opts: Array<[string, string]>, after?: () => void) => h('div', { class: 'seg mini', role: 'group' }, ...opts.map(([v, l]) =>
     h('button', { class: 'segbtn' + (String(settings[key]) === v ? ' on' : ''), 'aria-pressed': String(String(settings[key]) === v), 'data-k': `${String(key)}=${v}`, onClick: () => { (settings as any)[key] = v; saveSettings(); after?.(); redraw(); } }, l)));
-  const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: settings.musicVolume, 'aria-label': t('volume'),
-    onInput: (e: Event) => { settings.musicVolume = +(e.target as HTMLInputElement).value; saveSettings(); Snd.setVolume(settings.musicVolume); } });
+  const vol = (key: 'musicVolume' | 'sfxVolume', on: boolean, art: string, label: string, set: (v: number) => void, after?: () => void) => h('label', { class: 'vol' + (on ? '' : ' off') }, pix(art),
+    h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: settings[key], disabled: on ? undefined : true, 'aria-label': label, 'data-k': key,
+      onInput: (e: Event) => { settings[key] = +(e.target as HTMLInputElement).value; saveSettings(); set(settings[key]); }, onChange: () => after?.() }));
   const langSel = h('select', { 'aria-label': t('language'), onChange: (e: Event) => { settings.lang = (e.target as HTMLSelectElement).value as any; saveSettings(); setLang((settings.lang || navigator.language.slice(0, 2)) as Lang); redraw(); } },
     ...[['', t('langAuto')], ...(Object.entries(LANG_NAMES) as Array<[string, string]>)].map(([v, l]) => h('option', { value: v, selected: (settings.lang ?? '') === v ? true : undefined },
       v && !hasTexts(v as Lang) ? `${l} (${t('titlesOnly')})` : l)));
@@ -3393,9 +3417,9 @@ function optionsScreen(page: OptionsPage = '') {
     row(t('quickTool'), toggle('quickTool'), t('quickToolHelp')),
     // only on a device a pen has been used on
     settings.penSeen ? (settings.penButton = settings.penButton ?? 'hold', wide(row(t('penButton'), seg('penButton', [['hold', t('penHold')], ['toggle', t('penToggle')]]), t('penButtonHelp')))) : null,
-    touchDevice() ? row(t('haptics'), toggle('haptics')) : null)); return; }
+    touchDevice() ? row(t('haptics'), toggle('haptics')) : null,
+    settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null)); return; }
   if (page === 'look') { show(t('secLook'), card(
-    wide(row(t('look'), seg('look', [['auto', t('lookAuto')], ['light', t('lookLight')], ['dark', t('lookDark')]], () => applyLook()))),
     wide(row(t('design'), h('div', { class: 'design-pick' },
       h('div', { class: 'seg mini' }, ...designs.map(([v, l]) =>
         h('button', { class: 'segbtn' + (designChoice === v ? ' on' : ''), 'data-k': 'design=' + v, onClick: () => {
@@ -3413,13 +3437,7 @@ function optionsScreen(page: OptionsPage = '') {
       })) : null))),
     wide(row(t('megaOrbOpt'), seg('megaMark', [['none', t('megaMarkNone')], ['mark', t('megaMarkDot')], ['only', t('megaMarkOnly')]]))),
     row(t('colorAssist'), toggle('colorAssist', () => setColorAssist(settings.colorAssist === true))))); return; }
-  if (page === 'sound') { show(t('secSound'), card(
-    row(t('music'), toggle('music', () => { if (settings.music) menuMusic(null, true); else Snd.stop(); redraw(); })),
-    // the music's own settings only while it plays
-    settings.music ? row(t('volume'), vol) : null,
-    settings.music ? wide(row(t('musicMode'), seg('musicMode', songs))) : null,
-    row(t('sfx'), toggle('sfx', redraw)),
-    settings.sfx ? row(t('uiSounds'), toggle('uiSounds')) : null),
+  if (page === 'sound') { show(t('secMusic'), card(wide(row(t('musicMode'), seg('musicMode', songs)))),
     settings.music ? h('button', { class: 'btn', onClick: () => soundTest() }, '♪ ' + t('soundTest')) : null); return; }
   if (page === 'save') { show(t('secSave'), card(saveSection())); return; }
   if (page === 'server') { show(t('secServer'), card(serverSection(), Sync.account() ? recordingsRow(row, toggle) : null,
@@ -3440,24 +3458,36 @@ function optionsScreen(page: OptionsPage = '') {
   const LOOKS = ['auto', 'light', 'dark'] as const, look = (settings.look ?? 'auto') as typeof LOOKS[number];
   const line = (art: string, colour: string, label: string, value: string, go: OptionsPage) => h('button', { class: 'opt-line', 'data-k': 'p-' + go, onClick: () => optionsScreen(go) },
     pixTile(art, colour), h('b', {}, label), h('small', {}, value), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next')));
-  const a = Sync.account();
+  // the server: who is logged in and how the sync stands; after an error the reason comes with its page
+  const serverLine = line('cloud', '#2f6fd0', t('secServer'), '', 'server');
+  const failed = () => !!Sync.account() && Sync.syncState().state === 'error';
+  serverLine.addEventListener('click', () => { if (failed()) syncErrorBox(); });
+  followSync(serverLine, () => {
+    const s = syncStatus(), a = Sync.account(), small = serverLine.querySelector('small')!;
+    small.textContent = a ? `${a.name} · ${s.short}` : s.short || t('loggedOutShort');
+    small.classList.toggle('bad', s.kind === 'bad');
+  });
   screen(header(t('options'), home), h('div', { class: 'options main' },
     h('div', { class: 'quick-tiles' },
       quick('music', 'note', '#1a7fbd', t('music'), () => { if (settings.music) menuMusic(null, true); else Snd.stop(); }),
       quick('sfx', 'speaker', '#2a8a4d', t('effects')),
       h('button', { class: 'quick-tile', 'data-k': 'q-look', onClick: () => { settings.look = LOOKS[(LOOKS.indexOf(look) + 1) % 3]; saveSettings(); applyLook(); redraw(); } },
         pix('moon'), h('b', {}, t('look')), h('small', {}, t(look === 'auto' ? 'lookAuto' : look === 'light' ? 'lookLight' : 'lookDark')))),
+    h('div', { class: 'vols' },
+      vol('musicVolume', settings.music, 'note', t('volume'), v => Snd.setVolume(v)),
+      // (letting go plays a sound at the new volume)
+      vol('sfxVolume', settings.sfx, 'speaker', t('sfxVolume'), v => Snd.setSfxVolume(v), () => Snd.sfx('tap'))),
     h('section', { class: 'opt-lines' },
       line('pad', '#c4690b', t('secPlay'), settings.blind ? t('blindOpt') : settings.lazy ? t('lazyOpt') : '', 'play'),
       line('hand', '#2f9a55', t('secControls'), t(settings.toolsRight ? 'toolsRight' : 'toolsLeft'), 'controls'),
       line('palette', '#cf3f85', t('secLook'), designs.find(d => d[0] === designChoice)?.[1] ?? '', 'look'),
-      line('note', '#1a7fbd', t('secSound'), settings.music ? songs.find(x => x[0] === settings.musicMode)?.[1] ?? '' : t('off'), 'sound'),
+      line('note', '#1a7fbd', t('secMusic'), settings.music ? songs.find(x => x[0] === settings.musicMode)?.[1] ?? '' : t('off'), 'sound'),
       h('label', { class: 'opt-line' }, pixTile('globe', '#17938f'), h('b', {}, t('language')), langSel)),
     h('section', { class: 'opt-lines' },
       updateDot(h('button', { class: 'opt-line', 'data-k': 'packs', onClick: () => packsScreen(() => optionsScreen()) }, pixTile('box', '#a8642a'), h('b', {}, t('packs')), h('small', {}, String(ctx.packs.length)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next')))),
       h('button', { class: 'opt-line', 'data-k': 'editor', onClick: () => editorScreen() }, pixTile('pen', '#2f9a55'), h('b', {}, t('editor')), h('small'), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('next'))),
       line('man', '#8a52c8', t('secSave'), activeProfile().name, 'save'),
-      line('cloud', '#2f6fd0', t('secServer'), a ? a.name : t('loggedOutShort'), 'server'),
+      serverLine,
       line('bulb', '#b98200', t('secAbout'), (window as any).MOMOGRAM_VERSION, 'about'))));
 }
 

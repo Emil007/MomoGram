@@ -192,6 +192,7 @@ export interface Settings {
   music: boolean;
   musicVolume: number;
   sfx: boolean;
+  sfxVolume: number;
   hints: 'ask' | 'always' | 'never';
   unlockAll: boolean;
   normalStyle: string; // unused (older versions)
@@ -238,7 +239,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  lang: '', music: true, musicVolume: 0.7, sfx: true, hints: 'ask', unlockAll: false,
+  lang: '', music: true, musicVolume: 0.7, sfx: true, sfxVolume: 0.5, hints: 'ask', unlockAll: false,
   normalStyle: 'stage_jazz_SEQ', freeStyle: 'stage_musicbox_SEQ', lefty: false, showTimer: true,
   packMusic: true, packColors: true, megaMark: 'mark', look: 'auto', mode: 'normal', tutAsked: [], difficulty: 'auto', logicDefault: false, lazy: false, toolsRight: false, uiSounds: true, haptics: true, colorAssist: false, musicMode: 'random-pack', mega: false, blind: false,
 };
@@ -249,7 +250,7 @@ function readJson<T>(k: string, def: T): T {
 
 export const settings: Settings = readJson('momogram.settings', DEFAULTS);
 /** settings that belong to this device and aren't synced with an account */
-const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
+const DEVICE_SETTINGS: Array<keyof Settings> = ['music', 'musicVolume', 'sfx', 'sfxVolume', 'lefty', 'toolsRight', 'quickTool', 'uiSounds', 'haptics', 'normalStyle', 'freeStyle', 'look', 'mode', 'mega'];
 // The shared settings belong to the profile (and its account): momogram.settings.<profile>, with their time in
 // momogram.settingstime.<profile>. momogram.settings keeps the device's own ones (and a copy of the rest).
 const SKEY_P = () => pk('settings'), STIME = () => pk('settingstime');

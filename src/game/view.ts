@@ -637,7 +637,16 @@ export class BoardView {
     this.dirty = true;
   }
 
+  private lifted: Array<() => void> = [];
+  /** when no finger (or mouse button) is on the board any more */
+  released(): Promise<void> { return this.pointers.size ? new Promise(r => { this.lifted.push(r); }) : Promise.resolve(); }
+
   private up(e: PointerEvent) {
+    this.lift(e);
+    if (!this.pointers.size) for (const r of this.lifted.splice(0)) r();
+  }
+
+  private lift(e: PointerEvent) {
     const hd = this.hold;
     if (hd && hd.pointer === e.pointerId) {
       // a short tap beside the grid: the quick tool switch
