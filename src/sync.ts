@@ -172,6 +172,24 @@ export async function signOut() {
   emit();
 }
 
+/** one sync: when, how long, what it did, or why it failed (HTTP status, request) */
+export interface SyncEntry { at: number; ms: number; got?: boolean; sent?: boolean; error?: string; status?: number; call?: string }
+const LOG_KEY = 'momogram.synclog', LOG_LEN = 30;
+let log: SyncEntry[] | null = null;
+/** the last syncs, oldest first (kept over a restart: an error is often looked for later) */
+export function syncLog(): SyncEntry[] {
+  if (!log) try { const l = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); log = Array.isArray(l) ? l : []; } catch { log = []; }
+  return log!;
+}
+function logSync(e: SyncEntry) {
+  const l = syncLog(); l.push(e); if (l.length > LOG_LEN) l.splice(0, l.length - LOG_LEN);
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(l)); } catch { /* full: only in memory */ }
+}
+/** something here is not on the server yet */
+export const unsent = (): boolean => dirty;
+/** what the running sync did so far */
+let did = { got: false, sent: false };
+
 let running: Promise<boolean> | null = null, again = false;
 /** bring this device and the server to the same state; returns true when something here changed */
 export function sync(): Promise<boolean> {
@@ -179,19 +197,22 @@ export function sync(): Promise<boolean> {
   running = (async () => {
     let changedHere = false;
     // a change made while this sync runs may not be in what it sent: it stays to be sent
-    const seen = changes;
+    const seen = changes, began = Date.now();
+    did = { got: false, sent: false };
     try {
       do {
         again = false;
         changedHere = (await syncOnce()) || changedHere;
       } while (again);
       lastError = ''; state = 'idle'; if (changes === seen) dirty = false;
+      if (account()) logSync({ at: Date.now(), ms: Date.now() - began, ...did });
       // the high scores are worked out from everyone's saves (the server's costliest answer): after a sync only while
       // they are on the screen, else at most every few minutes
       if (document.querySelector('.scores, .player-page') || Date.now() - scoresAt > 5 * 60_000) await refreshScores().catch(() => {});
     } catch (e: any) {
       lastError = e instanceof ServerError ? e.code : String(e?.message || e); state = 'error';
       lastFail = { status: e instanceof ServerError ? e.status : -1, call: e instanceof ServerError ? e.call ?? '' : '', at: Date.now() };
+      logSync({ at: Date.now(), ms: Date.now() - began, error: lastError, status: lastFail.status, call: lastFail.call });
     } finally { running = null; emit(); }
     return changedHere;
   })();
@@ -210,7 +231,7 @@ async function syncOnce(): Promise<boolean> {
     const got = await call('save', known ? { args: { have: known } } : {});
     // another profile became active meanwhile: its data must not go to this account
     if (activeProfile().id !== profileId) return changed;
-    if (isSaveFile(got.data) && got.data.profile.id === profileId) changed = mergeSave(got.data) || changed;
+    if (isSaveFile(got.data) && got.data.profile.id === profileId) { if (mergeSave(got.data)) { changed = true; did.got = true; } }
     const mine = makeSave();
     if (mine.profile.id !== profileId) return changed;
     // nothing new here: don't write the same thing back
@@ -221,6 +242,7 @@ async function syncOnce(): Promise<boolean> {
     if (got.rev && isSaveFile(got.data) && sameContent(got.data, mine)) { if (still()) storeAccount({ ...a, rev: got.rev, sent: print, synced: new Date().toISOString() }, profileId); return changed; }
     try {
       const put = await call('save', { method: 'PUT', json: mine, args: { rev: got.rev }, gzip: true });
+      did.sent = true;
       if (still()) storeAccount({ ...a, rev: put.rev, sent: print, synced: new Date().toISOString() }, profileId);
       return changed;
     } catch (e) {
@@ -260,8 +282,9 @@ async function flush() {
   const packed = await gzip(text);
   const size = packed?.length ?? text.length;
   if (size > 60000) { sync(); return; } // still too big for a keepalive request: try normally
+  const began = Date.now();
   call('save', { method: 'PUT', body: (packed ?? text) as BodyInit, args: { rev: a.rev }, keepalive: true, gzipped: !!packed })
-    .then(r => { if (account()?.token === a.token) storeAccount({ ...a, rev: r.rev, sent: fingerprint(save), synced: new Date().toISOString() }); })
+    .then(r => { logSync({ at: Date.now(), ms: Date.now() - began, sent: true }); if (account()?.token === a.token) storeAccount({ ...a, rev: r.rev, sent: fingerprint(save), synced: new Date().toISOString() }); })
     .catch(() => sync());
 }
 

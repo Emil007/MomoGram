@@ -7,7 +7,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(tmpdir(), `momogram-variants-${process.pid}.mjs`);
-await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter'; export { Board } from './src/game/board';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', absWorkingDir: root });
+await esbuild.build({ stdin: { contents: `export * from './src/game/variants'; export { STARTER } from './src/packs/starter'; export { Board } from './src/game/board'; export { bandItems, bandKey, analyzeBand, analyzeBandSeen } from './src/game/mega';`, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', absWorkingDir: root });
 const V = await import(pathToFileURL(out).href);
 unlinkSync(out);
 let bad = 0;
@@ -102,6 +102,29 @@ for (const lv of (process.env.STARTER ? V.STARTER.levels : [])) for (const z of 
   const full = { 0: 1, 1: 1, 3: 1, 6: 1, 7: 1, 8: 1 };
   want(board({}), '0000', 'blank'); want(board(full), '1001', 'filled'); want(board({ ...full, 2: 2, 4: 2 }), '1101', 'one gap'); want(board({ ...full, 2: 2, 4: 2, 5: 2 }), '1111', 'all gaps');
   const lazy = board(full); lazy.lazy = true; lazy.crossSolvedLines(); want(lazy, '1111', 'lazy');
+}
+// 5) Mega pairs: what the numbers of both lines allow, against brute force (their order between the lines isn't shown)
+for (let k = 0; k < 250; k++) {
+  const n = 6, bits = m => [...Array(n)].map((_, i) => (m >> i) & 1), A = bits(Math.floor(rnd() * 64)), B = bits(Math.floor(rnd() * 64)), items = V.bandItems(A, B), want = V.bandKey(items);
+  // (some cells known: rightly, or now and then at random)
+  const mark = l => l.map(v => { const r = rnd(); return r < .3 ? v : r < .34 ? 1 - v : -1; }), a = mark(A), b = mark(B);
+  const fill = new Uint8Array(12), free = new Uint8Array(12); let any = 0;
+  for (let m = 0; m < 4096; m++) {
+    const x = bits(m & 63), y = bits(m >> 6);
+    if (x.some((v, i) => a[i] >= 0 && a[i] !== v) || y.some((v, i) => b[i] >= 0 && b[i] !== v) || V.bandKey(V.bandItems(x, y)) !== want) continue;
+    any++; [...x, ...y].forEach((v, i) => { (v ? fill : free)[i] = 1; });
+  }
+  const r = V.analyzeBandSeen(items, a, b, v => v === 1, v => v === 0);
+  if (r.feasible !== any > 0 || r.canFill.join() !== fill.join() || r.canEmpty.join() !== free.join()) { bad++; console.log('mega pair', A.join(''), B.join(''), a.join(), b.join()); }
+}
+// 6) Try it: undo reaches back before it, a kept try is one step
+{
+  const b = new V.Board(['##', '#.'], 'free'), st = () => [...b.cells].join('') + (b.trial ? 't' : ''), want = (w, what) => { if (st() !== w) { bad++; console.log('try it:', what, st(), 'not', w); } };
+  const put = (x, y, v) => { b.pushUndo(); b.set(x, y, v); };
+  put(0, 0, 1); b.startTrial(); if (!b.trialEmpty()) bad++; b.discardTrial(); want('1000', 'on and off'); b.undo(); want('0000', 'undo after on and off');
+  put(0, 0, 1); b.startTrial(); put(1, 0, 1); put(1, 1, 2); b.undo(); b.undo(); want('1000t', 'undo inside'); b.undo(); want('1000', 'undo switches it off'); b.undo(); want('0000', 'and goes on');
+  put(0, 0, 1); b.startTrial(); put(1, 0, 1); put(1, 1, 2); b.commitTrial(); want('1102', 'kept'); b.undo(); want('1000', 'kept try is one step'); b.undo(); want('0000', 'before the try');
+  put(0, 0, 1); b.startTrial(); put(1, 0, 1); b.discardTrial(); want('1000', 'dropped'); b.undo(); want('0000', 'undo after dropping');
 }
 console.log('4x4 accepted', acc, 'checked', tried);
 console.log('starter per mode [plays, of them mixed]', per, (Date.now() - t0) + ' ms');

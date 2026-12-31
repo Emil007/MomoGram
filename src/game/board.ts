@@ -1,5 +1,5 @@
 // Puzzle state and the play rules (Normal: mistakes are caught and cost time; Free: no checks, "Try it out").
-import { MegaPairs, BandItem, bandItems, analyzeBand, pairOf } from './mega';
+import { MegaPairs, BandItem, bandItems, bandKey, analyzeBandSeen, pairOf } from './mega';
 import { ColorPuzzle, ColorClue, colorClues, colorLine } from './color';
 import { torusClue, torusLine } from './torus';
 import { Variant, analyzeRule, analyzePair, Domains } from './variants';
@@ -143,8 +143,16 @@ export class Board {
     return true;
   }
 
-  /** drop undo history (after starting/ending Try it so undo cannot revive a hidden trial) */
-  clearUndo() { this.undoStack.length = 0; }
+  /** Try it is over: its own steps go (undo must not revive a hidden trial), the steps from before it stay. What it
+   *  changed on the board is one step to undo; if it changed nothing, that step goes too */
+  private endTrialUndo() {
+    const u = this.undoStack;
+    while (u.length && u[u.length - 1].trial) u.pop();
+    const last = u[u.length - 1];
+    if (last && last.cells.every((v, i) => v === this.cells[i]) && last.colors.every((v, i) => v === this.colors[i])) u.pop();
+  }
+  /** nothing tried out yet (or all taken back) */
+  trialEmpty(): boolean { return !!this.trial && this.trial.every(v => !v); }
 
   /**
    * Apply a mark. Returns 'mistake' if Normal rules caught a wrong fill.
@@ -218,7 +226,8 @@ export class Board {
     this.rec?.('T');
     this.touch();
     if (!this.trial) {
-      this.clearUndo();
+      // (undoing back to here switches Try it off again)
+      this.pushUndo();
       this.trial = new Uint8Array(this.w * this.h);
       this.trialColors = new Uint8Array(this.w * this.h);
     }
@@ -228,7 +237,7 @@ export class Board {
     if (!this.trial) return;
     for (let i = 0; i < this.trial.length; i++) if (this.trial[i]) { this.cells[i] = this.trial[i]; this.colors[i] = this.trialColors?.[i] ?? 0; }
     this.trial = null; this.trialColors = null;
-    this.clearUndo();
+    this.endTrialUndo();
     this.version++; this.cache.clear();
   }
   /** the picture with the trial marks in it is finished (app.ts then keeps the trial: nobody wants to press
@@ -246,7 +255,7 @@ export class Board {
     this.rec?.('D');
     this.touch();
     this.trial = null; this.trialColors = null;
-    this.clearUndo();
+    this.endTrialUndo();
     this.version++; this.cache.clear();
   }
 
@@ -364,7 +373,7 @@ export class Board {
     if (!li) {
       const items = this.bands.get(key) ?? [];
       const cur = (l: number) => (kind === 'r' ? [...Array(this.w)].map((_, x) => this.at(x, l)) : [...Array(this.h)].map((_, y) => this.at(l, y)));
-      const r = analyzeBand(items, cur(first), cur(first + 1), v => v === FILL, v => v === CROSS);
+      const r = analyzeBandSeen(items, cur(first), cur(first + 1), v => v === FILL, v => v === CROSS);
       li = { feasible: r.feasible, done: r.itemDone ?? items.map(() => r.done), progress: r.progress };
       this.cache.set(key, li);
     }
@@ -470,7 +479,7 @@ export class Board {
     for (const [key, items] of this.bands) {
       const k = +key.slice(1);
       const got = key[0] === 'r' ? bandItems(this.rowOf(f, k), this.rowOf(f, k + 1)) : bandItems(this.colOf(f, k), this.colOf(f, k + 1));
-      if (got.map(i => i.kind + i.n).join() !== items.map(i => i.kind + i.n).join()) return false;
+      if (bandKey(got) !== bandKey(items)) return false;
     }
     const clueOf = this.torus ? torusClue : lineClues;
     for (let y = 0; y < this.h; y++) {

@@ -426,16 +426,22 @@ document.addEventListener('visibilitychange', () => {
   if (slot) { lastCheck = 0; showUpdate(slot); }
 });
 
-/** home: points and PixELO of the mode being played (provisional: fewer than 15 rated solves); a tap opens the high scores,
- *  without a server the player's own page */
-function scoreChip(): HTMLElement | null {
-  if (blind()) return null;
+/** home: the key to the high scores (without a server the player's own page), beside it the points and PixELO of the mode
+ *  being played (provisional: fewer than 15 rated solves) and how much is solved. "Just for fun": only the last */
+function scoreRow(solved: number, total: number): HTMLElement {
+  const bar = h('div', { class: 'home-progress' },
+    h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (solved / total) * 100 : 0}%` })),
+    h('small', {}, t('solvedCount', { a: solved, b: total })));
+  if (blind()) return bar;
   const st = localStats(curMode()), prov = st.rated < 15;
-  const online = !!Sync.account();
-  return h('button', { class: 'btn score-key', onClick: () => { if (online) void scoresScreen(); else playerScreen(activeProfile().name, curMode(), true); } },
-    pix('cup'),
-    h('span', {}, h('b', {}, t('scoresShort')),
-      h('small', { title: prov ? t('provisional') : '' }, h('span', { class: 'unit' }, `${st.points} ${t('pointsShort')} · `), 'PixELO ' + (st.rated ? st.elo + (prov ? '?' : '') : '–'))));
+  const open = () => { if (Sync.account()) void scoresScreen(); else playerScreen(activeProfile().name, curMode(), true); };
+  return h('div', { class: 'score-row' },
+    h('button', { class: 'btn score-key', onClick: open }, pix('cup'), h('b', {}, t('scoresShort'))),
+    // (a tap on the numbers goes there too)
+    h('div', { class: 'score-info', onClick: open },
+      h('div', { class: 'score-line' }, h('b', {}, `${st.points.toLocaleString()} ${t('pointsShort')}`),
+        h('b', { class: 'elo', title: prov ? t('provisional') : '' }, 'PixELO ' + (st.rated ? st.elo + (prov ? '?' : '') : '–'))),
+      bar));
 }
 /** "just for fun": no PixELO, points, par times or rankings on screen. Only what is shown changes: every solve is
  * still saved, synced and rated as usual, so turning it off shows everything as if it had never been on. */
@@ -754,12 +760,9 @@ export function home() {
     h('div', { class: 'chips' },
       megaSwitch(),
       h('span', { class: 'gap' }),
-      scoreChip(),
       updateDot(gearKey())),
     logo(),
-    h('div', { class: 'home-progress' },
-      h('div', { class: 'bar-outer' }, h('div', { class: 'bar-inner', style: `width:${total ? (solved / total) * 100 : 0}%` })),
-      h('small', {}, t('solvedCount', { a: solved, b: total }))));
+    scoreRow(solved, total));
 
   const quick = h('div', { class: 'menu quick' },
     qPack ? h('button', { class: 'btn primary big go-on', onClick: () => resumeQuick() }, icon('play'), h('span', { class: 'go-text' }, h('b', {}, t('continue')), h('small', {}, quickLine(q!)))) : null,
@@ -1195,20 +1198,67 @@ export function toolSwitchArt(): Element {
 }
 
 /** what the last sync failed on: in words, and the HTTP status, request and time; try again */
+/** a failed sync in words: the server's own when it has some, else what the HTTP status means */
+function syncErrorText(code: string, st: number): string {
+  const known = st > 0 && t('http.' + st) !== 'http.' + st ? t('http.' + st) : '';
+  return (/^http\d|^notmomogram$|^server$/.test(code) && known) || serverError(new Sync.ServerError(code, st));
+}
 function syncErrorBox() {
   const s = Sync.syncState(), f = s.fail;
   panel((box, close) => {
     const st = f?.status ?? 0;
-    const known = st > 0 && t('http.' + st) !== 'http.' + st ? t('http.' + st) : '';
-    // (the server's own words when it has some, else what the status means)
-    const own = /^http\d|^notmomogram$|^server$/.test(s.error) ? '' : serverError(new Sync.ServerError(s.error, st));
-    const why = h('p', { class: 'dialog-text' }, own || known || serverError(new Sync.ServerError(s.error, st)));
+    const why = h('p', { class: 'dialog-text' }, syncErrorText(s.error, st));
     const line = [st > 0 ? 'HTTP ' + st : st === 0 ? t('noStatus') : '', f?.call ? 'a=' + f.call : '', s.error, f ? new Date(f.at).toLocaleTimeString() : ''].filter(Boolean).join(' · ');
     box.append(h('h3', {}, '⚠ ' + t('syncFailed')), why, h('p', { class: 'sync-detail' }, line),
       h('button', { class: 'btn primary', onClick: () => { close(); void Sync.sync(); } }, '⟳ ' + t('syncRetry')),
       h('button', { class: 'btn', onClick: () => close() }, t('ok')));
     // no answer: find out more (offline, blocked on the way, or not reachable)
     if (st === 0 && s.error === 'offline') void Sync.whyNoAnswer().then(w => { why.textContent = t('noAnswer.' + w); });
+  });
+}
+/** a button that does something else when it is held (touch, mouse) or right-clicked */
+function onHold(b: HTMLElement, hold: () => void, tap: () => void) {
+  let timer = 0, sx = 0, sy = 0, quietUntil = 0;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  const go = () => {
+    stop();
+    if (performance.now() < quietUntil) return;
+    quietUntil = performance.now() + 900;
+    if (settings.haptics) try { navigator.vibrate?.(15); } catch { /* this device doesn't vibrate */ }
+    hold();
+  };
+  b.addEventListener('pointerdown', e => { if (e.button) return; sx = e.clientX; sy = e.clientY; stop(); timer = window.setTimeout(go, 450); });
+  b.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) stop(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+  b.addEventListener('contextmenu', e => { e.preventDefault(); go(); });
+  b.addEventListener('click', () => { if (performance.now() >= quietUntil) tap(); });
+}
+/** the sync, live: how it stands and what the last ones did */
+function syncLogBox() {
+  panel((box, close) => {
+    const now = h('p', { class: 'sync-now' }), list = h('ul', { class: 'sync-log' });
+    const again = h('button', { class: 'btn primary', onClick: () => void Sync.sync() }, '⟳ ' + t('syncNow'));
+    const today = new Date().toDateString();
+    const row = (e: Sync.SyncEntry) => {
+      const d = new Date(e.at);
+      const did = e.error ? syncErrorText(e.error, e.status ?? 0) : [e.got && t('syncGot'), e.sent && t('syncSent')].filter(Boolean).join(' + ') || t('syncSame');
+      const more = e.error ? [e.status && e.status > 0 ? 'HTTP ' + e.status : '', e.call ? 'a=' + e.call : '', /^http\d/.test(e.error) ? '' : e.error].filter(Boolean).join(' · ') : '';
+      return h('li', { class: e.error ? 'bad' : '' },
+        h('time', {}, (d.toDateString() === today ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' }) + ' ') + d.toLocaleTimeString()),
+        h('span', {}, (e.error ? '⚠ ' : '✓ ') + did, more ? h('small', {}, more) : null),
+        h('i', {}, (e.ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s'));
+    };
+    followSync(box, () => {
+      const s = syncStatus();
+      now.textContent = '☁ ' + s.long + (s.kind !== 'busy' && Sync.unsent() ? ' · ' + t('syncUnsent') : '');
+      now.dataset.sync = s.kind;
+      (again as HTMLButtonElement).disabled = s.kind === 'busy';
+      list.replaceChildren(...Sync.syncLog().slice().reverse().map(row));
+    });
+    // (also what changes without a sync: how long ago, something new to send)
+    const tick = window.setInterval(() => { if (!box.isConnected) { clearInterval(tick); return; } const s = syncStatus(); now.textContent = '☁ ' + s.long + (s.kind !== 'busy' && Sync.unsent() ? ' · ' + t('syncUnsent') : ''); }, 1000);
+    box.classList.add('sync-box');
+    box.append(h('h3', {}, 'Sync · ' + Sync.serverHost()), now, list, again, h('button', { class: 'btn', onClick: () => close() }, t('ok')));
   });
 }
 /** how the sync with the server stands: for the gear's badge ('' = no server) and in short words */
@@ -1219,7 +1269,7 @@ function syncStatus(): { kind: '' | 'ok' | 'old' | 'busy' | 'bad'; short: string
   const ago = a.synced ? Math.round((Date.now() - Date.parse(a.synced)) / 60000) : -1;
   const since = ago < 60 ? t('agoMin', { n: ago }) : ago < 48 * 60 ? t('agoHours', { n: Math.round(ago / 60) }) : t('agoDays', { n: Math.round(ago / 1440) });
   if (s.state === 'syncing') return { kind: 'busy', short: t('syncShort'), long: t('syncing') };
-  if (s.state === 'error') return { kind: 'bad', short: t('syncErrShort'), long: serverError(new Sync.ServerError(s.error, 0)) };
+  if (s.state === 'error') return { kind: 'bad', short: t('syncErrShort'), long: syncErrorText(s.error, s.fail?.status ?? 0) };
   return { kind: ago >= 0 && ago < 60 ? 'ok' : 'old', short: ago < 0 ? '–' : ago < 1 ? t('syncOkShort') : since, long: ago < 0 ? '–' : ago < 1 ? t('syncedNow') : t('syncedAgo', { n: since }) };
 }
 /** redraw with every change of the sync, as long as the element is on screen (then the listener goes too) */
@@ -1231,7 +1281,9 @@ function followSync(el: HTMLElement, draw: () => void) {
 /** home: the options; its badge says how the sync stands (it turns while syncing) */
 function gearKey(): HTMLElement {
   const badge = h('i', { class: 'sync-badge', 'aria-hidden': 'true' });
-  const b = h('button', { class: 'btn gear-key', onClick: () => optionsScreen() }, pix('gear'), badge);
+  const b = h('button', { class: 'btn gear-key' }, pix('gear'), badge);
+  // held (or right-clicked): how the sync is doing
+  onHold(b, () => { if (Sync.account()) syncLogBox(); else optionsScreen('server'); }, () => optionsScreen());
   followSync(b, () => {
     const s = syncStatus();
     b.dataset.sync = s.kind;
@@ -2551,20 +2603,28 @@ function playNow(pack: Pack, lv: PackLevel, index: number, back: () => void, res
   /** undo; taking back a wrong cell can finish the picture */
   function undo() {
     if (!board.undo()) return;
-    view.invalidate(); updateInfo();
+    showTrial(); view.invalidate(); updateInfo();
     if (board.checkSolved()) solved();
   }
 
   function trialToggle() {
-    if (!board.trial) { board.startTrial(); trialLabel.textContent = t('keep') + '?'; trialBtn?.classList.add('on'); }
+    if (!board.trial) board.startTrial();
+    // switched on by mistake, nothing tried: just off again
+    else if (board.trialEmpty()) board.discardTrial();
     else {
       choose(t('tryIt'), [[t('keep'), () => board.commitTrial()], [t('discard'), () => board.discardTrial()], [t('back'), () => { /* stay */ }]]).then(() => {
-        if (!board.trial) { trialLabel.textContent = t('tryIt'); trialBtn?.classList.remove('on'); }
+        showTrial();
         view.invalidate();
         if (board.checkSolved()) solved();
       });
     }
+    showTrial();
     view.invalidate();
+  }
+  /** the Try it button as the board is */
+  function showTrial() {
+    trialLabel.textContent = board.trial ? t('keep') + '?' : t('tryIt');
+    trialBtn?.classList.toggle('on', !!board.trial);
   }
 
   function updateInfo() {

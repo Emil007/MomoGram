@@ -175,6 +175,96 @@ export function analyzeBand(items: BandItem[], cellA: ArrayLike<number>, cellB: 
   return { feasible, canFill, canEmpty, done, progress, itemDone };
 }
 
+/** numbers of both lines side by side: which comes first can't be seen in the clue */
+const mixed = (items: BandItem[]) => items.some((it, i) => i > 0 && it.kind !== 'm' && items[i - 1].kind !== 'm' && items[i - 1].kind !== it.kind);
+/** what a band's clue says to the player, as text: each line's numbers in order, the mega numbers in both */
+export const bandKey = (items: BandItem[]): string => bandSides(items).map(l => l.map(x => (x.mega ? 'm' : '') + x.n).join()).join('/');
+
+/**
+ * analyzeBand for the board: only what the player sees counts. Each line has its numbers in order, but nothing says
+ * whether a number of the first line lies before or after one of the second, so both ways are fine. (The choice of the
+ * pairs, generateMega, stays with the strict order: the same pairs as ever.)
+ */
+export function analyzeBandSeen(items: BandItem[], cellA: ArrayLike<number>, cellB: ArrayLike<number>, filled: (v: number) => boolean, empty: (v: number) => boolean): BandInfo {
+  if (!mixed(items)) return analyzeBand(items, cellA, cellB, filled, empty);
+  const n = cellA.length;
+  // each line's numbers, as indexes into items (a mega number is in both)
+  const la: number[] = [], lb: number[] = [];
+  items.forEach((it, k) => { if (it.kind !== 'b') la.push(k); if (it.kind !== 'a') lb.push(k); });
+  // state: numbers finished per line, the open one (its index + 1, 0: none), its size, the lines it reached, the last column
+  const KA = la.length + 1, KB = lb.length + 1, KC = items.length + 1, KS = 2 * n + 1;
+  const enc = (i: number, j: number, c: number, size: number, seen: number, last: number) => ((((i * KB + j) * KC + c) * KS + size) * 4 + seen) * 4 + last;
+  const dec = (s: number) => {
+    const last = s % 4; s = (s - last) / 4; const seen = s % 4; s = (s - seen) / 4; const size = s % KS; s = (s - size) / KS;
+    const c = s % KC; s = (s - c) / KC; const j = s % KB; return { i: (s - j) / KB, j, c, size, seen, last };
+  };
+  void KA;
+  type S = ReturnType<typeof dec>;
+  /** the open number is complete: the lines' counters after it */
+  const close = (s: S): [number, number] | null => {
+    const it = items[s.c - 1];
+    if (s.size !== it.n || (it.kind === 'm' && s.seen !== 3)) return null;
+    return [s.i + (it.kind !== 'b' ? 1 : 0), s.j + (it.kind !== 'a' ? 1 : 0)];
+  };
+  const open = (i: number, j: number, p: number, out: number[]) => {
+    const a = la[i], b = lb[j];
+    if (p === 1 && a !== undefined && items[a].kind === 'a') out.push(enc(i, j, a + 1, 1, 1, 1));
+    if (p === 2 && b !== undefined && items[b].kind === 'b') out.push(enc(i, j, b + 1, 1, 2, 2));
+    if (a !== undefined && a === b && pop(p) <= items[a].n) out.push(enc(i, j, a + 1, pop(p), p, p));
+  };
+  const next = (s0: number, p: number): number[] => {
+    const s = dec(s0), out: number[] = [];
+    if (!s.c) { if (p) open(s.i, s.j, p, out); else out.push(s0); return out; }
+    if (p & s.last) {
+      const it = items[s.c - 1];
+      if ((it.kind === 'm' || p === (it.kind === 'a' ? 1 : 2)) && s.size + pop(p) <= it.n) out.push(enc(s.i, s.j, s.c, s.size + pop(p), s.seen | p, p));
+      return out;
+    }
+    const e = close(s);
+    if (e) { if (p) open(e[0], e[1], p, out); else out.push(enc(e[0], e[1], 0, 0, 0, 0)); }
+    return out;
+  };
+  const accept = (s0: number) => { const s = dec(s0), e = s.c ? close(s) : [s.i, s.j]; return !!e && e[0] === la.length && e[1] === lb.length; };
+  const pats = [...Array(n)].map((_, i) => [0, 1, 2, 3].filter(p => !((p & 1) ? empty(cellA[i]) : filled(cellA[i])) && !((p & 2) ? empty(cellB[i]) : filled(cellB[i]))));
+  const reach: Array<Set<number>> = [new Set([enc(0, 0, 0, 0, 0, 0)])];
+  for (let i = 0; i < n; i++) { const nx = new Set<number>(); for (const s of reach[i]) for (const p of pats[i]) for (const t of next(s, p)) nx.add(t); reach.push(nx); }
+  let good = new Set([...reach[n]].filter(accept));
+  const feasible = good.size > 0;
+  const canFill = new Uint8Array(2 * n), canEmpty = new Uint8Array(2 * n);
+  const at: Array<Set<number>> = [...Array(n)].map(() => new Set<number>());
+  if (feasible) for (let i = n - 1; i >= 0; i--) {
+    const g = new Set<number>();
+    for (const s of reach[i]) for (const p of pats[i]) for (const t of next(s, p)) {
+      if (!good.has(t)) continue;
+      const c = dec(t).c;
+      at[i].add(c ? (c - 1) * 4 + p : -1);
+      g.add(s);
+      if (p & 1) canFill[i] = 1; else canEmpty[i] = 1;
+      if (p & 2) canFill[n + i] = 1; else canEmpty[n + i] = 1;
+    }
+    good = g;
+  }
+  let progress = false, decided = feasible;
+  for (let j = 0; j < 2 * n && feasible; j++) {
+    if (canFill[j] && canEmpty[j]) { decided = false; continue; }
+    const v = j < n ? cellA[j] : cellB[j - n];
+    if (!filled(v) && !empty(v)) progress = true;
+  }
+  const done = decided && bandKey(bandItems([...Array(n)].map((_, i) => filled(cellA[i])), [...Array(n)].map((_, i) => filled(cellB[i])))) === bandKey(items);
+  const itemDone = items.map(() => done);
+  if (feasible && !done) {
+    const fixed = items.map(() => true), seen = items.map(() => false);
+    for (let i = 0; i < n; i++) for (const v of at[i]) {
+      if (v < 0) continue;
+      const k = v >> 2, p = v & 3;
+      seen[k] = true;
+      if (at[i].size !== 1 || ((p & 1) && !filled(cellA[i])) || ((p & 2) && !filled(cellB[i]))) fixed[k] = false;
+    }
+    items.forEach((_, k) => { itemDone[k] = seen[k] && fixed[k]; });
+  }
+  return { feasible, canFill, canEmpty, done, progress, itemDone };
+}
+
 /** for each line, the pair it belongs to: the pair's first line, or -1 */
 export function pairOf(pairs: number[] | undefined, len: number): Int32Array {
   const out = new Int32Array(len).fill(-1);
